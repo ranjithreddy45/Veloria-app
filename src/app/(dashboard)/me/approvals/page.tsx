@@ -25,7 +25,7 @@ export default async function MyApprovalsPage() {
     <div className="space-y-6">
       <PageHeader
         title="My approvals"
-        description="Expense claims sent to you. Check the bills, then approve, send back or reject. Every step is saved on the claim with your name and the time."
+        description="Check the claims sent to you and ask for missing bills before you approve. Every step is saved with your name and the time."
       />
       <ApprovalsList rows={rows} />
     </div>

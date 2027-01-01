@@ -1,18 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import {
-  MailIcon,
-  EyeIcon,
-  MousePointerClickIcon,
-  ClockIcon,
-} from "lucide-react";
 
+import { Face } from "@/components/ui/list-card";
 import { Progress } from "@/components/ui/progress";
+import { LOOK_LINE, LOOK_ROW_NAME, LOOK_ROW_SUB } from "@/lib/ui/workspace-look";
+import { cn } from "@/lib/utils";
 import type { TopEngagedContact } from "@/schemas/email-tracking.schema";
 
 // ============================================================
-// Contact Engagement Card Component
+// One contact in "Top engaged contacts": a row that opens the contact.
 // ============================================================
 
 interface ContactEngagementCardProps {
@@ -42,55 +39,38 @@ function timeAgo(dateStr: string | null): string {
 }
 
 export function ContactEngagementCard({ contact }: ContactEngagementCardProps) {
-  const openRate =
-    contact.totalOpens > 0
-      ? Math.min(
-          100,
-          Math.round((contact.totalOpens / Math.max(contact.totalOpens, 1)) * 100)
-        )
-      : 0;
-
   // Engagement score percentage (normalized: max score is capped at 100 for display)
   const engagementPct = Math.min(100, contact.engagementScore * 5);
+  const name = contact.contactName || "Unknown";
 
   return (
     <Link
       href={`/contacts/${contact.contactId}`}
-      className="block rounded-lg border p-3 transition-colors hover:bg-muted/50"
+      // A cell of the grid: a line under it and, beside another cell, a line on its right.
+      className={cn(LOOK_LINE, "items-start border-t-0 border-b first:border-t-0 md:border-r")}
     >
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-medium truncate">
-            {contact.contactName || "Unknown"}
-          </p>
-          <p className="text-xs text-muted-foreground truncate">
-            {contact.contactEmail || "--"}
-          </p>
-        </div>
-        <div className="flex items-center gap-1 text-xs text-muted-foreground shrink-0">
-          <ClockIcon className="size-3" />
-          {timeAgo(contact.lastEngagement)}
-        </div>
-      </div>
-
-      <div className="mt-2 flex items-center gap-4 text-xs">
-        <span className="flex items-center gap-1 text-green-600">
-          <EyeIcon className="size-3" />
-          {contact.totalOpens} opens
+      <Face name={name} seed={contact.contactId} />
+      <span className="min-w-0 flex-1">
+        <span className="flex items-baseline justify-between gap-2">
+          <span className={`${LOOK_ROW_NAME} min-w-0 truncate`}>{name}</span>
+          <span className="shrink-0 text-[12px] text-muted-foreground" suppressHydrationWarning>
+            {timeAgo(contact.lastEngagement)}
+          </span>
         </span>
-        <span className="flex items-center gap-1 text-blue-600">
-          <MousePointerClickIcon className="size-3" />
-          {contact.totalClicks} clicks
+        <span className={`${LOOK_ROW_SUB} truncate`}>{contact.contactEmail || "No email"}</span>
+        <span className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-muted-foreground">
+          <span>
+            <b className="font-[620] tabular-nums text-foreground">{contact.totalOpens}</b> {contact.totalOpens === 1 ? "open" : "opens"}
+          </span>
+          <span>
+            <b className="font-[620] tabular-nums text-foreground">{contact.totalClicks}</b> {contact.totalClicks === 1 ? "click" : "clicks"}
+          </span>
+          <span>
+            Score <b className="font-[620] tabular-nums text-foreground">{contact.engagementScore}</b>
+          </span>
         </span>
-        <span className="flex items-center gap-1 text-muted-foreground">
-          <MailIcon className="size-3" />
-          Score: {contact.engagementScore}
-        </span>
-      </div>
-
-      <div className="mt-2">
-        <Progress value={engagementPct} className="h-1.5" />
-      </div>
+        <Progress value={engagementPct} aria-label={`Engagement score ${contact.engagementScore}`} className="mt-2 h-1.5" />
+      </span>
     </Link>
   );
 }

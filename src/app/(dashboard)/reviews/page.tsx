@@ -29,10 +29,9 @@ export default async function ReviewsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        aura
         title="Reviews"
         help={<PageHelp id="reviews" />}
-        description="Moderate client reviews and manage public feedback."
+        description="Check star ratings and moderate customer reviews before publishing."
       />
 
       <ReviewsModerationList reviews={reviews} stats={stats} />

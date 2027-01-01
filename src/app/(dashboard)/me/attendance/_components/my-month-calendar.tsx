@@ -59,7 +59,7 @@ const STATUS_META: Record<AttendanceStatus, { label: string; cell: string }> = {
   HALF_DAY: { label: "Half day",  cell: "bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300" },
   ON_LEAVE: { label: "On leave",  cell: "bg-blue-100 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300" },
   ABSENT:   { label: "Absent",    cell: "bg-rose-100 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300" },
-  HOLIDAY:  { label: "Holiday",   cell: "bg-violet-100 text-violet-700 dark:bg-violet-950/50 dark:text-violet-300" },
+  HOLIDAY:  { label: "Holiday",   cell: "bg-[#eeeafb] text-[#6846a5] dark:bg-[#8d6ecf]/20 dark:text-[#c9b8f2]" },
   WEEKEND:  { label: "Week off",  cell: "bg-muted text-muted-foreground" },
 };
 
@@ -206,7 +206,7 @@ export function MyMonthCalendar({
        * than 375px, and without wrapping the arrows overflow the card. */}
       <div className="mb-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <div className="flex min-w-0 items-center gap-2.5">
-          <span className="grid size-9 place-items-center rounded-xl bg-violet-100 text-violet-600 dark:bg-violet-950/50 dark:text-violet-300">
+          <span className="grid size-[34px] place-items-center rounded-[10px] bg-accent text-primary">
             <CalendarDays className="size-4" />
           </span>
           <div>
@@ -263,12 +263,12 @@ export function MyMonthCalendar({
               title={title}
               onClick={() => setSelected(isSelected ? null : day)}
               className={cn(
-                "flex aspect-square flex-col items-center justify-center gap-0.5 rounded-xl border text-sm transition",
+                "flex aspect-square flex-col items-center justify-center gap-0.5 rounded-[10px] border text-sm transition lg:aspect-auto lg:h-[72px]",
                 meta ? meta.cell : "bg-transparent text-muted-foreground",
-                meta ? "border-transparent" : "border-dashed border-border",
+                meta ? "border-transparent" : "border-[color:var(--look-rule,var(--border))]",
                 isFuture && !meta && "opacity-40",
                 isSelected && "ring-2 ring-primary ring-offset-1 ring-offset-background",
-                isToday && !isSelected && "ring-2 ring-violet-400 ring-offset-1 ring-offset-background dark:ring-violet-500",
+                isToday && !isSelected && "ring-2 ring-primary/70 ring-offset-1 ring-offset-card",
                 "hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
               )}
             >
@@ -322,7 +322,7 @@ export function MyMonthCalendar({
                   target="_blank"
                   rel="noopener noreferrer"
                   title="Open check-in location in Google Maps"
-                  className="inline-flex items-center gap-1 font-medium text-indigo-600 hover:underline dark:text-indigo-400"
+                  className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
                 >
                   <MapPin className="size-3.5" />
                   <span className="numeric">{selectedRec.lat.toFixed(5)}, {selectedRec.lng.toFixed(5)}</span>

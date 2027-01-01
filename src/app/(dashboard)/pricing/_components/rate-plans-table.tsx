@@ -7,6 +7,7 @@ import { type ColumnDef } from "@tanstack/react-table";
 import {
   MoreHorizontalIcon,
   PencilIcon,
+  ReceiptTextIcon,
   StarIcon,
   Trash2Icon,
 } from "lucide-react";
@@ -16,7 +17,10 @@ import {
   DataTable,
   DataTableColumnHeader,
 } from "@/components/shared/data-table";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { RowTitle } from "@/components/ui/table";
+import { EmptyState } from "@/components/ui/empty-state";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -95,15 +99,18 @@ export function RatePlansTable({ data, tabs }: RatePlansTableProps) {
         <DataTableColumnHeader column={column} title="Plan name" />
       ),
       cell: ({ row }) => (
-        <div className="flex items-center gap-2">
-          <span className="font-medium text-zinc-900 dark:text-zinc-100">
+        <div className="flex items-center gap-2.5">
+          <RowTitle
+            href={`/pricing/rate-plans/${row.original.id}/edit`}
+            sub={row.original.venue?.name || "All Venues"}
+          >
             {row.original.name}
-          </span>
+          </RowTitle>
           {row.original.isDefault && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-900/30 dark:text-amber-400">
-              <StarIcon className="size-3" />
+            <Badge variant="gold">
+              <StarIcon aria-hidden />
               Default
-            </span>
+            </Badge>
           )}
         </div>
       ),
@@ -112,17 +119,8 @@ export function RatePlansTable({ data, tabs }: RatePlansTableProps) {
       accessorKey: "description",
       header: "Description",
       cell: ({ row }) => (
-        <span className="max-w-[250px] truncate text-sm text-zinc-500 dark:text-zinc-400">
+        <span className="block max-w-[280px] truncate text-muted-foreground">
           {row.original.description || "--"}
-        </span>
-      ),
-    },
-    {
-      accessorKey: "venue",
-      header: "Venue",
-      cell: ({ row }) => (
-        <span className="text-sm text-zinc-700 dark:text-zinc-300">
-          {row.original.venue?.name || "All Venues"}
         </span>
       ),
     },
@@ -132,9 +130,7 @@ export function RatePlansTable({ data, tabs }: RatePlansTableProps) {
         <DataTableColumnHeader column={column} title="Base rate" />
       ),
       cell: ({ row }) => (
-        <span className="text-sm font-medium">
-          {formatINR(row.original.baseRate)}
-        </span>
+        <b className="tabular-nums">{formatINR(row.original.baseRate)}</b>
       ),
     },
     {
@@ -143,24 +139,16 @@ export function RatePlansTable({ data, tabs }: RatePlansTableProps) {
         <DataTableColumnHeader column={column} title="Per guest" />
       ),
       cell: ({ row }) => (
-        <span className="text-sm font-medium">
-          {formatINR(row.original.perGuestRate)}
-        </span>
+        <b className="tabular-nums">{formatINR(row.original.perGuestRate)}</b>
       ),
     },
     {
       accessorKey: "isActive",
       header: "Status",
       cell: ({ row }) => (
-        <span
-          className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${
-            row.original.isActive
-              ? "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400"
-              : "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400"
-          }`}
-        >
+        <Badge variant={row.original.isActive ? "teal" : "grey"} dot>
           {row.original.isActive ? "Active" : "Inactive"}
-        </span>
+        </Badge>
       ),
     },
     {
@@ -173,9 +161,9 @@ export function RatePlansTable({ data, tabs }: RatePlansTableProps) {
         return (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon-xs" disabled={isDeleting}>
+              <Button variant="ghost" size="icon" className="size-10 md:size-8" disabled={isDeleting}>
                 <MoreHorizontalIcon className="size-4" />
-                <span className="sr-only">Actions</span>
+                <span className="sr-only">Actions for {plan.name}</span>
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-40">
@@ -211,7 +199,14 @@ export function RatePlansTable({ data, tabs }: RatePlansTableProps) {
         data={data}
         searchKey="name"
         searchPlaceholder="Search rate plans"
-      tabs={tabs}
+        tabs={tabs}
+        empty={
+          <EmptyState
+            icon={<ReceiptTextIcon className="size-5" />}
+            title="No rate plan here"
+            description="A rate plan holds a venue's base rate and its rate per guest. Add one from Rate plans."
+          />
+        }
       />
       <AlertDialog
         open={confirmPlan !== null}

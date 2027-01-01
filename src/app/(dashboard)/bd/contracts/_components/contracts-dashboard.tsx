@@ -4,25 +4,14 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import {
-  Plus,
-  FileText,
-  IndianRupee,
-  TrendingUp,
-  CalendarDays,
-  Search,
-  FilePen,
-  BadgeCheck,
-  Handshake,
-  PenLine,
-  CheckCircle2,
-  XCircle,
-} from "lucide-react";
+import { Plus, FileText } from "lucide-react";
+import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
-import { CardContent } from "@/components/ui/card";
-import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
-import { StatTile, type Accent } from "@/components/ui/stat-tile";
-import { cn } from "@/lib/utils";
+import { EmptyState } from "@/components/ui/empty-state";
+import { IconTile, ListBody, ListCard, ListSearch, ListTab, ListTabs, ListToolbar, SectionCard } from "@/components/ui/list-card";
+import { StatTile } from "@/components/ui/stat-tile";
+import { RowTitle, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableRowChevron } from "@/components/ui/table";
+import { LOOK_BUTTON, LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
 import { useRememberedState } from "@/hooks/use-remembered-state";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -91,25 +80,6 @@ const STATUS_HUE: Record<string, "slate" | "blue" | "indigo" | "emerald" | "ambe
   TERMINATED: "rose",
 };
 
-// StatTile accents + icons kept in step with the StatusPill hues above so the
-// same status reads the same colour everywhere on the page.
-const STATUS_ACCENT: Record<string, Accent> = {
-  DRAFT: "cyan",
-  APPROVED: "indigo",
-  NEGOTIATED: "amber",
-  SIGNED: "blue",
-  ACTIVE: "emerald",
-  TERMINATED: "rose",
-};
-const STATUS_ICON: Record<string, React.ComponentType<{ className?: string }>> = {
-  DRAFT: FilePen,
-  APPROVED: BadgeCheck,
-  NEGOTIATED: Handshake,
-  SIGNED: PenLine,
-  ACTIVE: CheckCircle2,
-  TERMINATED: XCircle,
-};
-
 function inr(n: number): string {
   if (n >= 1_00_00_000) return `₹${(n / 1_00_00_000).toFixed(2)} Cr`;
   if (n >= 1_00_000) return `₹${(n / 1_00_000).toFixed(1)} L`;
@@ -153,150 +123,140 @@ export function ContractsDashboard({
     });
   }, [contracts, filter, q]);
 
+  const searching = q.trim().length > 0 || filter !== "ALL";
+
   return (
-    <div className="flex flex-col gap-5">
-      {/* KPI tiles. Three of the four are rupee figures and StatTile renders its
-        * value at 28px inside an overflow-hidden card — a half-width tile at
-        * 375px has ~125px of usable width, which silently clips
-        * "₹1,25,00,000". Money rows stack on a phone, 2-up from sm: onward. */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <StatTile label="Active contract value" value={inr(stats?.activeValue ?? 0)} accent="emerald" icon={<IndianRupee className="size-4" />} />
-        <StatTile label="Upcoming value" value={inr(stats?.upcomingValue ?? 0)} accent="indigo" icon={<FileText className="size-4" />} />
+    <div className="flex flex-col gap-5 sm:gap-6">
+      <PageHeader title="Contracts" description="Move an acquisition agreement from drafting through approval and execution.">
+        <button type="button" onClick={() => setCreateOpen(true)} className={LOOK_BUTTON_MAIN}>
+          <Plus className="size-4" aria-hidden />
+          New agreement
+        </button>
+      </PageHeader>
+
+      {/* Headline figures: each its own thing, so a row of tiles. Compact rupee words ("₹1.25 Cr") fit two to a row on a phone. */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
+        <StatTile label="Active contract value" value={inr(stats?.activeValue ?? 0)} />
+        <StatTile label="Upcoming value" value={inr(stats?.upcomingValue ?? 0)} />
+        {/* A loss reads red, as it did before (the tile had a rose accent when the figure was below zero). */}
         <StatTile
           label="Terminated gain / loss"
           value={inr(stats?.terminatedGainLoss ?? 0)}
-          accent={(stats?.terminatedGainLoss ?? 0) < 0 ? "rose" : "emerald"}
-          icon={<TrendingUp className="size-4" />}
+          className={(stats?.terminatedGainLoss ?? 0) < 0 ? "[&_[data-part=value]]:text-destructive" : undefined}
         />
-        <StatTile label="Total contracts" value={contracts.length} accent="gold" icon={<CalendarDays className="size-4" />} />
+        <StatTile label="Total contracts" value={contracts.length} />
       </div>
 
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <h2 className="text-body font-semibold tracking-[-0.01em] text-foreground">
-          Contracts by status
-          <span className="ml-2 text-meta font-normal text-muted-foreground">click a tile to filter</span>
-        </h2>
-        <div className="flex items-center gap-2">
-          <div className="relative w-full sm:w-72">
-            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder="Search number, title, property, owner…"
-              className="h-9 w-full pl-9"
-            />
-          </div>
-          <Button size="sm" onClick={() => setCreateOpen(true)} className="shrink-0">
-            <Plus className="size-3.5" /> New
-          </Button>
-        </div>
-      </div>
-
-      {/* Status tiles — click to filter, click again to clear */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-        {ACQ_CONTRACT_LIFECYCLE.map((s) => {
-          const Icon = STATUS_ICON[s] ?? FileText;
-          const active = filter === s;
-          return (
-            <button
-              key={s}
-              type="button"
-              aria-pressed={active}
-              onClick={() => setFilter(active ? "ALL" : s)}
-              className="rounded-2xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <StatTile
-                label={ACQ_CONTRACT_LIFECYCLE_LABEL[s]}
-                value={stats?.byStatus[s] ?? 0}
-                accent={STATUS_ACCENT[s] ?? "indigo"}
-                icon={<Icon className="size-4" />}
-                className={cn("h-full", active && "ring-2 ring-primary/50")}
+      <div className="grid grid-cols-1 items-start gap-4 sm:gap-5 lg:grid-cols-3">
+        {/* The list: status tabs, search, then the agreements */}
+        <ListCard className="lg:col-span-2">
+          <ListTabs label="Contracts by status">
+            <ListTab active={filter === "ALL"} count={contracts.length} onClick={() => setFilter("ALL")}>
+              All
+            </ListTab>
+            {ACQ_CONTRACT_LIFECYCLE.map((s) => {
+              const active = filter === s;
+              return (
+                // Tap a status to see only it; tap it again to see all.
+                <ListTab key={s} active={active} count={stats?.byStatus[s] ?? 0} onClick={() => setFilter(active ? "ALL" : s)}>
+                  {ACQ_CONTRACT_LIFECYCLE_LABEL[s]}
+                </ListTab>
+              );
+            })}
+          </ListTabs>
+          <ListToolbar>
+            <ListSearch value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search number, title, property, owner" aria-label="Search contracts" />
+            <span className="ml-auto text-[12.5px] text-muted-foreground">
+              {filtered.length.toLocaleString("en-IN")} {filtered.length === 1 ? "record" : "records"}
+            </span>
+          </ListToolbar>
+          <ListBody>
+            {filtered.length === 0 ? (
+              <EmptyState
+                icon={<FileText />}
+                title={searching ? "No contract matches" : "No contracts yet"}
+                description={searching ? "Clear the search or choose All to see every agreement." : "Start one from an agreed deal with New agreement."}
+                action={
+                  searching ? (
+                    <button type="button" className={LOOK_BUTTON} onClick={() => { setQ(""); setFilter("ALL"); }}>
+                      Show all contracts
+                    </button>
+                  ) : undefined
+                }
+                className="py-12"
               />
-            </button>
-          );
-        })}
-      </div>
-
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
-        {/* Contract list */}
-        <Card className="gap-0 overflow-hidden py-0 lg:col-span-2">
-          <CardContent className="px-0 py-0">
-            <h2 className="px-5 py-4 text-body font-semibold tracking-[-0.01em] text-foreground">Contracts</h2>
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[640px] border-collapse text-body">
-                <thead>
-                  <tr className="border-b border-border bg-muted/40 text-left text-[12px] font-semibold text-muted-foreground">
-                    <th className="px-3 py-2 font-medium">Contract</th>
-                    <th className="px-3 py-2 font-medium">Phase</th>
-                    <th className="px-3 py-2 font-medium">Status</th>
-                    <th className="px-3 py-2 font-medium">Value</th>
-                    <th className="px-3 py-2 font-medium">Sign by</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filtered.length === 0 ? (
-                    <tr><td colSpan={5} className="px-3 py-10 text-center text-muted-foreground">No contracts.</td></tr>
-                  ) : (
-                    filtered.map((c) => (
-                      <tr key={c.id} className="border-b border-border last:border-0 hover:bg-muted/30">
-                        <td className="px-3 py-2.5">
-                          <Link href={`/bd/contracts/${c.id}`} className="font-medium text-foreground hover:underline">
-                            {c.title}
-                          </Link>
-                          <div className="text-meta text-muted-foreground">
-                            {c.contractNumber ? `${c.contractNumber} · ` : ""}{c.propertyName} · {c.ownerName}
-                          </div>
-                        </td>
-                        <td className="px-3 py-2.5 text-muted-foreground">{ACQ_CONTRACT_PHASE_LABEL[c.phase as keyof typeof ACQ_CONTRACT_PHASE_LABEL] ?? c.phase}</td>
-                        <td className="px-3 py-2.5">
-                          <StatusPill label={ACQ_CONTRACT_LIFECYCLE_LABEL[c.status as keyof typeof ACQ_CONTRACT_LIFECYCLE_LABEL] ?? c.status} hue={STATUS_HUE[c.status] ?? "slate"} size="xs" />
-                        </td>
-                        <td className="px-3 py-2.5 tabular-nums">{c.contractValue ? inr(Number(c.contractValue)) : "—"}</td>
-                        <td className="px-3 py-2.5 text-muted-foreground">{fmtDate(c.signByDate)}</td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </CardContent>
-        </Card>
+            ) : (
+              <Table className="min-w-[680px]">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Agreement</TableHead>
+                    <TableHead>Phase</TableHead>
+                    <TableHead className="text-right">Value</TableHead>
+                    <TableHead>Sign by</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead className="w-[34px]">
+                      <span className="sr-only">Open</span>
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {filtered.map((c) => (
+                    <TableRow key={c.id}>
+                      <TableCell>
+                        <RowTitle
+                          lead={<IconTile tone="purple"><FileText /></IconTile>}
+                          sub={`${c.contractNumber ? `${c.contractNumber} · ` : ""}${c.propertyName} · ${c.ownerName}`}
+                          href={`/bd/contracts/${c.id}`}
+                        >
+                          {c.title}
+                        </RowTitle>
+                      </TableCell>
+                      <TableCell>{ACQ_CONTRACT_PHASE_LABEL[c.phase as keyof typeof ACQ_CONTRACT_PHASE_LABEL] ?? c.phase}</TableCell>
+                      <TableCell className="text-right tabular-nums">{c.contractValue ? <b>{inr(Number(c.contractValue))}</b> : "—"}</TableCell>
+                      <TableCell>{fmtDate(c.signByDate)}</TableCell>
+                      <TableCell>
+                        <StatusPill label={ACQ_CONTRACT_LIFECYCLE_LABEL[c.status as keyof typeof ACQ_CONTRACT_LIFECYCLE_LABEL] ?? c.status} hue={STATUS_HUE[c.status] ?? "slate"} size="xs" />
+                      </TableCell>
+                      <TableRowChevron href={`/bd/contracts/${c.id}`} label={`Open ${c.title}`} />
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+          </ListBody>
+        </ListCard>
 
         {/* Right column: signing calendar + activity */}
-        <div className="flex flex-col gap-5">
-          <Card className="gap-0 py-0">
-            <CardContent className="space-y-3 px-5 py-5 text-body">
-              <h2 className="text-body font-semibold tracking-[-0.01em] text-foreground">Signing calendar</h2>
-              <MonthCalendar signings={stats?.upcomingSignings ?? []} />
-              <div className="space-y-1.5 border-t border-border/50 pt-2">
-                {stats && stats.upcomingSignings.length > 0 ? (
-                  stats.upcomingSignings.slice(0, 6).map((s) => (
-                    <Link key={s.id} href={`/bd/contracts/${s.id}`} className="flex items-center justify-between rounded-md px-1.5 py-1 hover:bg-muted/40">
-                      <span className="truncate pr-2 text-foreground">{s.title}</span>
-                      <span className="shrink-0 text-meta text-muted-foreground">{fmtDate(s.signByDate)}</span>
-                    </Link>
-                  ))
-                ) : (
-                  <p className="text-muted-foreground">No upcoming signings.</p>
-                )}
-              </div>
-            </CardContent>
-          </Card>
-          <Card className="gap-0 py-0">
-            <CardContent className="space-y-1.5 px-5 py-5 text-body">
-              <h2 className="pb-1.5 text-body font-semibold tracking-[-0.01em] text-foreground">Activity (90 days)</h2>
+        <div className="flex flex-col gap-4 sm:gap-5">
+          <SectionCard title="Signing calendar">
+            <MonthCalendar signings={stats?.upcomingSignings ?? []} />
+            <div className="mt-3 border-t border-[color:var(--look-rule,var(--border))] pt-2 text-[13px]">
+              {stats && stats.upcomingSignings.length > 0 ? (
+                stats.upcomingSignings.slice(0, 6).map((s) => (
+                  <Link key={s.id} href={`/bd/contracts/${s.id}`} className="flex min-h-10 items-center justify-between rounded-[8px] px-1.5 hover:bg-[color:var(--look-hover,transparent)]">
+                    <span className="truncate pr-2 font-[570] text-foreground">{s.title}</span>
+                    <span className="shrink-0 text-[12px] text-muted-foreground">{fmtDate(s.signByDate)}</span>
+                  </Link>
+                ))
+              ) : (
+                <p className="py-1 text-muted-foreground">No upcoming signings. Set a target sign date on a contract to see it here.</p>
+              )}
+            </div>
+          </SectionCard>
+          <SectionCard title="Activity (90 days)">
+            <div className="space-y-2 text-[13px]">
               {stats && Object.keys(stats.activityByType).length > 0 ? (
                 Object.entries(stats.activityByType).map(([type, count]) => (
-                  <div key={type} className="flex items-center justify-between">
-                    <span className="text-muted-foreground">{type.replaceAll("_", " ")}</span>
-                    <span className="font-medium tabular-nums">{count}</span>
+                  <div key={type} className="flex items-center justify-between gap-3">
+                    <span className="capitalize text-muted-foreground">{type.replaceAll("_", " ").toLowerCase()}</span>
+                    <b className="font-[650] tabular-nums text-foreground">{count}</b>
                   </div>
                 ))
               ) : (
                 <p className="text-muted-foreground">No activity yet.</p>
               )}
-            </CardContent>
-          </Card>
+            </div>
+          </SectionCard>
         </div>
       </div>
 
@@ -341,11 +301,11 @@ function MonthCalendar({ signings }: { signings: { id: string; title: string; si
           return (
             <div
               key={i}
-              className={`relative rounded py-1 text-meta ${count > 0 ? "bg-violet-100 font-semibold text-violet-700 dark:bg-violet-950/50 dark:text-violet-300" : isToday ? "bg-muted font-medium text-foreground" : "text-muted-foreground"}`}
+              className={`relative rounded py-1 text-meta ${count > 0 ? "bg-accent font-semibold text-primary" : isToday ? "bg-muted font-medium text-foreground" : "text-muted-foreground"}`}
               title={count > 0 ? `${count} signing${count > 1 ? "s" : ""}` : undefined}
             >
               {d}
-              {count > 0 && <span className="absolute right-0.5 top-0.5 size-1 rounded-full bg-violet-500" />}
+              {count > 0 && <span className="absolute right-0.5 top-0.5 size-1 rounded-full bg-primary" />}
             </div>
           );
         })}

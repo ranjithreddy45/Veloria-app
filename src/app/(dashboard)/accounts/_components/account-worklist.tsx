@@ -1,20 +1,15 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { format } from "date-fns";
 import { toast } from "sonner";
-import {
-  SearchIcon,
-  ClockIcon,
-  BadgeCheckIcon,
-  SendIcon,
-  Building2Icon,
-} from "lucide-react";
+import { BadgeCheckIcon, SendIcon, Building2Icon } from "lucide-react";
 
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Face, ListBody, ListCard, ListSearch, ListTab, ListTabs, ListToolbar } from "@/components/ui/list-card";
 import {
   Select,
   SelectContent,
@@ -24,12 +19,14 @@ import {
 } from "@/components/ui/select";
 import { StatusBadge } from "@/components/shared/status-badge";
 import {
+  RowTitle,
   Table,
   TableBody,
   TableCell,
   TableHead,
   TableHeader,
   TableRow,
+  TableRowChevron,
 } from "@/components/ui/table";
 import { enrollAccountReengage } from "@/actions/corporate-account.actions";
 import { useRememberedState } from "@/hooks/use-remembered-state";
@@ -123,119 +120,116 @@ export function AccountWorklist({ rows }: AccountWorklistProps) {
     }
   }
 
-  return (
-    <div className="space-y-4">
-      {/* Filters */}
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="relative min-w-[220px] flex-1">
-          <SearchIcon className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            placeholder="Search account or company…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="pl-8"
-          />
-        </div>
-        <Select value={tier} onValueChange={setTier}>
-          <SelectTrigger className="w-[160px]">
-            <SelectValue placeholder="Tier" />
-          </SelectTrigger>
-          <SelectContent>
-            {TIERS.map((t) => (
-              <SelectItem key={t} value={t}>
-                {t === "ALL" ? "All tiers" : t}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Button
-          type="button"
-          variant={dueOnly ? "default" : "outline"}
-          onClick={() => setDueOnly((v) => !v)}
-          className="gap-1.5"
-        >
-          <ClockIcon className="size-4" />
-          Due to re-engage
-        </Button>
-      </div>
+  const dueCount = React.useMemo(() => rows.filter((r) => r.isDue).length, [rows]);
 
-      {/* Table */}
-      <div className="rounded-lg border">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Account</TableHead>
-              <TableHead>Tier</TableHead>
-              <TableHead className="text-right">Lifetime</TableHead>
-              <TableHead className="text-center">Past</TableHead>
-              <TableHead className="text-center">Upcoming</TableHead>
-              <TableHead>Last event</TableHead>
-              <TableHead>Re-engage</TableHead>
-              <TableHead>Owner</TableHead>
-              <TableHead className="text-right">Actions</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {filtered.length === 0 ? (
+  return (
+    <ListCard>
+      {/* All / Due: the same switch the "Due to re-engage" button was. */}
+      <ListTabs label="Corporate accounts by re-engagement">
+        <ListTab active={!dueOnly} count={rows.length} onClick={() => setDueOnly(false)}>
+          All
+        </ListTab>
+        <ListTab active={dueOnly} count={dueCount} onClick={() => setDueOnly(true)}>
+          Due to re-engage
+        </ListTab>
+      </ListTabs>
+      <ListToolbar
+        end={
+          <Select value={tier} onValueChange={setTier}>
+            <SelectTrigger className="w-[160px]" aria-label="Tier">
+              <SelectValue placeholder="Tier" />
+            </SelectTrigger>
+            <SelectContent>
+              {TIERS.map((t) => (
+                <SelectItem key={t} value={t}>
+                  {t === "ALL" ? "All tiers" : t.charAt(0) + t.slice(1).toLowerCase()}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        }
+      >
+        <ListSearch
+          placeholder="Search account or company"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+      </ListToolbar>
+
+      <ListBody>
+        {filtered.length === 0 ? (
+          <EmptyState
+            icon={<Building2Icon />}
+            title={rows.length === 0 ? "No corporate accounts yet" : "No account matches these filters"}
+            description={
+              rows.length === 0
+                ? "Each account shows here with its tier, lifetime value and next re-engagement date."
+                : "Clear the search, pick All tiers, or switch back to All."
+            }
+          />
+        ) : (
+          <Table>
+            <TableHeader>
               <TableRow>
-                <TableCell colSpan={9} className="py-10 text-center text-muted-foreground">
-                  <Building2Icon className="mx-auto mb-2 size-6 opacity-40" />
-                  No corporate accounts match these filters.
-                </TableCell>
+                <TableHead>Company</TableHead>
+                <TableHead>Tier</TableHead>
+                <TableHead className="text-right">Lifetime</TableHead>
+                <TableHead className="text-center">Past</TableHead>
+                <TableHead className="text-center">Upcoming</TableHead>
+                <TableHead>Last event</TableHead>
+                <TableHead>Re-engage</TableHead>
+                <TableHead>Owner</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
+                <TableHead className="w-[34px]">
+                  <span className="sr-only">Open</span>
+                </TableHead>
               </TableRow>
-            ) : (
-              filtered.map((r) => (
+            </TableHeader>
+            <TableBody>
+              {filtered.map((r) => (
                 <TableRow key={r.id}>
                   <TableCell>
-                    <Link
+                    <RowTitle
+                      lead={<Face name={r.accountName} seed={r.id} />}
                       href={`/accounts/${r.id}`}
-                      className="font-medium text-blue-600 hover:underline"
+                      sub={
+                        <span className="inline-flex items-center gap-1.5">
+                          {r.contact ? `${r.contact.firstName} ${r.contact.lastName}` : "—"}
+                          {r.hasCommitment && (
+                            <span className="inline-flex items-center gap-0.5 text-[#166650] dark:text-[#8fdcc3]">
+                              <BadgeCheckIcon className="size-3" aria-hidden />
+                              {r.committedEventsPerYear > 0 ? `${r.committedEventsPerYear}/yr` : "locked"}
+                            </span>
+                          )}
+                        </span>
+                      }
                     >
                       {r.accountName}
-                    </Link>
-                    <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                      {r.contact
-                        ? `${r.contact.firstName} ${r.contact.lastName}`
-                        : "—"}
-                      {r.hasCommitment && (
-                        <span className="inline-flex items-center gap-0.5 text-emerald-600">
-                          <BadgeCheckIcon className="size-3" />
-                          {r.committedEventsPerYear > 0
-                            ? `${r.committedEventsPerYear}/yr`
-                            : "locked"}
-                        </span>
-                      )}
-                    </div>
+                    </RowTitle>
                   </TableCell>
                   <TableCell>
                     <StatusBadge status={r.tier} colorMap={CORPORATE_TIER_COLORS} />
                   </TableCell>
-                  <TableCell className="text-right font-medium tabular-nums">
-                    {inr(r.lifetimeRevenue)}
+                  <TableCell className="text-right tabular-nums">
+                    <b>{inr(r.lifetimeRevenue)}</b>
                   </TableCell>
                   <TableCell className="text-center tabular-nums">{r.pastEventCount}</TableCell>
-                  <TableCell className="text-center tabular-nums">
-                    {r.upcomingEventCount}
-                  </TableCell>
-                  <TableCell className="text-sm text-muted-foreground">
+                  <TableCell className="text-center tabular-nums">{r.upcomingEventCount}</TableCell>
+                  <TableCell>
                     {r.lastEventDate ? format(new Date(r.lastEventDate), "dd MMM yyyy") : "—"}
                   </TableCell>
                   <TableCell>
                     {r.isDue ? (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-700 dark:bg-amber-950/50 dark:text-amber-300">
-                        <ClockIcon className="size-3" /> Due
-                      </span>
+                      <Badge variant="gold" dot>
+                        Due
+                      </Badge>
                     ) : r.nextReengageAt ? (
-                      <span className="text-xs text-muted-foreground">
-                        {format(new Date(r.nextReengageAt), "dd MMM")}
-                      </span>
+                      format(new Date(r.nextReengageAt), "dd MMM")
                     ) : (
-                      <span className="text-xs text-muted-foreground">—</span>
+                      "—"
                     )}
                   </TableCell>
-                  <TableCell className="text-sm text-muted-foreground">
-                    {r.ownerName ?? "—"}
-                  </TableCell>
+                  <TableCell>{r.ownerName ?? "—"}</TableCell>
                   <TableCell className="text-right">
                     <Button
                       type="button"
@@ -249,12 +243,13 @@ export function AccountWorklist({ rows }: AccountWorklistProps) {
                       {enrolling === r.id ? "Enrolling…" : "Re-engage"}
                     </Button>
                   </TableCell>
+                  <TableRowChevron href={`/accounts/${r.id}`} label={`Open ${r.accountName}`} />
                 </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
-      </div>
-    </div>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </ListBody>
+    </ListCard>
   );
 }

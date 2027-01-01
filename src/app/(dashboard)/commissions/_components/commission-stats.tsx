@@ -4,10 +4,9 @@
 // (commissionAmount, status). No data-model or API changes.
 // ============================================================
 
-import { BanknoteIcon, ClockIcon, WalletIcon } from "lucide-react";
-
 import { StatTile } from "@/components/ui/stat-tile";
-import { StatusPill, type Hue } from "@/components/shared/status-pill";
+import { MetricStrip } from "@/components/ui/metric-strip";
+import { Badge } from "@/components/ui/badge";
 import { formatINR } from "@/lib/utils";
 
 export interface CommissionTotals {
@@ -18,13 +17,14 @@ export interface CommissionTotals {
 }
 
 // ------------------------------------------------------------
-// Status pill mapping (mirrors COMMISSION_STATUS_COLORS hues)
+// Status badge mapping
 // ------------------------------------------------------------
 
-const COMMISSION_STATUS_HUE: Record<string, Hue> = {
-  PENDING: "amber",
+// The design's pastel badge families.
+const COMMISSION_STATUS_TONE: Record<string, "gold" | "blue" | "teal"> = {
+  PENDING: "gold",
   APPROVED: "blue",
-  PAID: "emerald",
+  PAID: "teal",
 };
 
 const COMMISSION_STATUS_LABEL: Record<string, string> = {
@@ -35,17 +35,15 @@ const COMMISSION_STATUS_LABEL: Record<string, string> = {
 
 export function CommissionStatusPill({
   status,
-  size,
 }: {
   status: string;
+  /** @deprecated The badge has one size. */
   size?: "xs" | "sm";
 }) {
   return (
-    <StatusPill
-      label={COMMISSION_STATUS_LABEL[status] ?? status}
-      hue={COMMISSION_STATUS_HUE[status] ?? "neutral"}
-      size={size}
-    />
+    <Badge variant={COMMISSION_STATUS_TONE[status] ?? "grey"} dot>
+      {COMMISSION_STATUS_LABEL[status] ?? status}
+    </Badge>
   );
 }
 
@@ -55,28 +53,22 @@ export function CommissionStatusPill({
 
 export function CommissionStatStrip({ totals }: { totals: CommissionTotals }) {
   return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+    <MetricStrip>
       <StatTile
         label="Total commission"
         value={<span className="tabular-nums">{formatINR(totals.total)}</span>}
-        accent="emerald"
-        icon={<WalletIcon className="size-4" />}
         sub={`${totals.count} ${totals.count === 1 ? "entry" : "entries"}`}
       />
       <StatTile
         label="Pending approval"
         value={<span className="tabular-nums">{formatINR(totals.pending)}</span>}
-        accent="amber"
-        icon={<ClockIcon className="size-4" />}
         sub="Awaiting sign-off"
       />
       <StatTile
         label="Paid out"
         value={<span className="tabular-nums">{formatINR(totals.paid)}</span>}
-        accent="rose"
-        icon={<BanknoteIcon className="size-4" />}
         sub="Settled to payees"
       />
-    </div>
+    </MetricStrip>
   );
 }

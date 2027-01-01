@@ -14,7 +14,7 @@
 
 /** Cards drawn by shared panels inside the wrapper take the look's card: 17px corners, a 1px border, a soft shadow. Shape only; each card keeps its own padding. */
 export const CARDS_IN_LOOK =
-  "[&_[data-slot=card]]:rounded-[17px] [&_[data-slot=card]]:border [&_[data-slot=card]]:border-border [&_[data-slot=card]]:bg-card [&_[data-slot=card]]:shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304] [&_[data-slot=card]]:backdrop-blur-none [&_[data-slot=card-title]]:text-[15.5px] [&_[data-slot=card-title]]:font-bold [&_[data-slot=card-title]]:leading-snug [&_[data-slot=card-title]]:tracking-[-0.01em]";
+  "[&_[data-slot=card]]:rounded-[15px] [&_[data-slot=card]]:border [&_[data-slot=card]]:border-border [&_[data-slot=card]]:bg-card [&_[data-slot=card]]:shadow-[0_3px_5px_-3px_#4e35430b,0_1px_2px_#30212d04] [&_[data-slot=card]]:backdrop-blur-none [&_[data-slot=card-title]]:text-[17px] [&_[data-slot=card-title]]:font-[675] [&_[data-slot=card-title]]:leading-snug [&_[data-slot=card-title]]:tracking-[-0.03em]";
 
 /** With CARDS_IN_LOOK, on a page whose cards all use the plain header + content layout: the look's 20px card padding. */
 export const CARD_PADS_IN_LOOK =

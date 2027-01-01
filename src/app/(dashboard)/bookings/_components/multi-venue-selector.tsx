@@ -217,11 +217,11 @@ export function MultiVenueSelector({
   }
 
   return (
-    <Card className="border-indigo-200">
+    <Card className="border-primary/30">
       <CardHeader className="pb-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <NetworkIcon className="size-5 text-indigo-600" />
+            <NetworkIcon className="size-5 text-primary" />
             <div>
               <CardTitle className="text-base">Multi-venue event</CardTitle>
               <CardDescription>
@@ -247,7 +247,7 @@ export function MultiVenueSelector({
                   className={cn(
                     "flex items-center gap-3 rounded-lg border p-3 cursor-pointer transition-colors",
                     isSelected
-                      ? "border-indigo-300 bg-indigo-50"
+                      ? "border-primary/30 bg-accent"
                       : "hover:border-border"
                   )}
                   onClick={() => handleVenueToggle(venue.id, !isSelected)}
@@ -265,7 +265,7 @@ export function MultiVenueSelector({
                     </p>
                   </div>
                   {isSelected && (
-                    <BuildingIcon className="size-4 text-indigo-600 shrink-0" />
+                    <BuildingIcon className="size-4 text-primary shrink-0" />
                   )}
                 </div>
               );

@@ -7,13 +7,14 @@ import {
   AlertTriangleIcon,
   CheckCircleIcon,
   ClockIcon,
-  FilterIcon,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Badge } from "@/components/ui/badge";
-import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
+import { IconTile, SectionCard } from "@/components/ui/list-card";
+import { LOOK_ROW_NAME, LOOK_ROW_SUB } from "@/lib/ui/workspace-look";
+import { cn } from "@/lib/utils";
 import {
   Select,
   SelectContent,
@@ -143,15 +144,18 @@ export function IncidentList({ incidents, protocols }: IncidentListProps) {
 
   return (
     <>
-      <div className="space-y-4">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <h2 className="text-lg font-semibold text-foreground">
-            Emergency incidents
-          </h2>
-          <div className="flex items-center gap-2">
-            <FilterIcon className="size-4 text-muted-foreground" />
+      <SectionCard
+        title="Emergency incidents"
+        description={
+          incidents.length > 0
+            ? `${sortedFiltered.length} of ${incidents.length} shown`
+            : undefined
+        }
+        flush
+        action={
+          <>
             <Select value={filterStatus} onValueChange={setFilterStatus}>
-              <SelectTrigger className="w-[140px]">
+              <SelectTrigger className="w-[calc(50%-4px)] sm:w-[140px]" aria-label="Status">
                 <SelectValue placeholder="All statuses" />
               </SelectTrigger>
               <SelectContent>
@@ -162,7 +166,7 @@ export function IncidentList({ incidents, protocols }: IncidentListProps) {
               </SelectContent>
             </Select>
             <Select value={filterSeverity} onValueChange={setFilterSeverity}>
-              <SelectTrigger className="w-[130px]">
+              <SelectTrigger className="w-[calc(50%-4px)] sm:w-[130px]" aria-label="Severity">
                 <SelectValue placeholder="All severity" />
               </SelectTrigger>
               <SelectContent>
@@ -172,47 +176,58 @@ export function IncidentList({ incidents, protocols }: IncidentListProps) {
                 <SelectItem value="LOW">Low</SelectItem>
               </SelectContent>
             </Select>
-          </div>
-        </div>
-
+          </>
+        }
+      >
         {sortedFiltered.length === 0 ? (
-          <Card>
-            <CardContent className="py-12 text-center">
-              <CheckCircleIcon className="mx-auto size-10 text-green-300 dark:text-green-600" />
-              <p className="text-muted-foreground mt-3 text-sm">
-                No emergency incidents found. All clear!
-              </p>
-            </CardContent>
-          </Card>
+          <div className="border-t border-[color:var(--look-rule,var(--border))]">
+            <EmptyState
+              icon={<CheckCircleIcon />}
+              tone="success"
+              title={incidents.length === 0 ? "No incidents recorded" : "No incidents match these filters"}
+              description={
+                incidents.length === 0
+                  ? "All clear. An incident appears here when one is reported, so it can be followed up and resolved."
+                  : "Choose All statuses and All severity to see every incident."
+              }
+            />
+          </div>
         ) : (
-          <div className="space-y-3">
+          <ul className="border-t border-[color:var(--look-rule,var(--border))]">
             {sortedFiltered.map((incident) => (
-              <Card key={incident.id}>
-                <CardHeader className="pb-2">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex-1 min-w-0">
-                      <CardTitle className="text-sm flex items-center gap-2">
-                        {incident.status === "OPEN" && (
-                          <AlertTriangleIcon className="size-4 text-destructive flex-shrink-0" />
-                        )}
-                        {incident.status === "RESPONDING" && (
-                          <ClockIcon className="size-4 text-amber-500 flex-shrink-0" />
-                        )}
-                        {incident.status === "RESOLVED" && (
-                          <CheckCircleIcon className="size-4 text-green-500 flex-shrink-0" />
-                        )}
-                        <span className="truncate">
-                          {EMERGENCY_TYPE_LABELS[incident.type] ?? incident.type} Incident
-                        </span>
-                      </CardTitle>
-                      <p className="text-muted-foreground mt-0.5 text-xs">
+              <li
+                key={incident.id}
+                className="flex items-start gap-[11px] border-t border-[color:var(--look-rule,var(--border))] px-[15px] py-4 first:border-t-0 sm:px-[22px]"
+              >
+                <IconTile
+                  tone={
+                    incident.status === "OPEN"
+                      ? "red"
+                      : incident.status === "RESPONDING"
+                        ? "gold"
+                        : incident.status === "RESOLVED"
+                          ? "teal"
+                          : "grey"
+                  }
+                >
+                  {incident.status === "OPEN" && <AlertTriangleIcon />}
+                  {incident.status === "RESPONDING" && <ClockIcon />}
+                  {incident.status === "RESOLVED" && <CheckCircleIcon />}
+                </IconTile>
+                <div className="min-w-0 flex-1 space-y-2">
+                  <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1.5">
+                    <div className="min-w-0">
+                      <span className={cn(LOOK_ROW_NAME, "break-words")}>
+                        {EMERGENCY_TYPE_LABELS[incident.type] ?? incident.type} Incident
+                      </span>
+                      <p className={LOOK_ROW_SUB}>
                         Reported {formatDate(incident.createdAt)}
                         {incident.protocol && (
                           <> &middot; Protocol: {incident.protocol.name}</>
                         )}
                       </p>
                     </div>
-                    <div className="flex items-center gap-2 flex-shrink-0">
+                    <div className="flex shrink-0 items-center gap-2">
                       <StatusBadge
                         status={incident.severity}
                         colorMap={EMERGENCY_SEVERITY_COLORS}
@@ -223,14 +238,13 @@ export function IncidentList({ incidents, protocols }: IncidentListProps) {
                       />
                     </div>
                   </div>
-                </CardHeader>
-                <CardContent className="space-y-2">
-                  <p className="text-sm text-muted-foreground">
+
+                  <p className="text-[13px] leading-relaxed text-muted-foreground">
                     {incident.description}
                   </p>
 
                   {incident.notes && (
-                    <div className="rounded bg-muted p-2">
+                    <div className="rounded-[9px] bg-muted p-2.5">
                       <p className="text-xs font-medium text-muted-foreground">Resolution notes</p>
                       <p className="text-xs text-muted-foreground">
                         {incident.notes}
@@ -245,16 +259,17 @@ export function IncidentList({ incidents, protocols }: IncidentListProps) {
                   )}
 
                   {incident.bookingId && (
-                    <Badge variant="outline" className="text-meta">
+                    <Badge variant="grey">
                       Booking: {incident.bookingId.slice(0, 8)}...
                     </Badge>
                   )}
 
                   {incident.status !== "RESOLVED" && (
-                    <div className="pt-2 border-t">
+                    <div>
                       <Button
                         size="sm"
                         variant="outline"
+                        className="max-sm:h-10"
                         onClick={() => {
                           setResolveId(incident.id);
                           setResolveNotes("");
@@ -265,12 +280,12 @@ export function IncidentList({ incidents, protocols }: IncidentListProps) {
                       </Button>
                     </div>
                   )}
-                </CardContent>
-              </Card>
+                </div>
+              </li>
             ))}
-          </div>
+          </ul>
         )}
-      </div>
+      </SectionCard>
 
       {/* Resolve Incident Dialog */}
       <Dialog open={!!resolveId} onOpenChange={() => setResolveId(null)}>

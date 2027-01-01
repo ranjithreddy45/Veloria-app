@@ -12,14 +12,14 @@ import {
   Phone,
   UserCheck,
   UserPlus,
-  XCircle,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { StatTile } from "@/components/ui/stat-tile";
+import { MetricStrip } from "@/components/ui/metric-strip";
 import { EmptyState } from "@/components/ui/empty-state";
 import { TabsContent } from "@/components/ui/tabs";
 import { ListBody, ListCard, ListTabsList, ListTabsTrigger } from "@/components/ui/list-card";
-import { LOOK_TOOL } from "@/lib/ui/workspace-look";
+import { LOOK_LINK, LOOK_TOOL } from "@/lib/ui/workspace-look";
 import { RememberedTabs } from "@/components/view-memory/remembered-tabs";
 import {
   confirmSiteVisit,
@@ -45,14 +45,14 @@ interface Props {
 
 const STATUS_BADGE: Record<
   SiteVisitRow["status"],
-  { label: string; cls: string }
+  { label: string; tone: "gold" | "teal" | "purple" | "grey" | "red" | "blue" }
 > = {
-  REQUESTED: { label: "Requested", cls: "bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300" },
-  CONFIRMED: { label: "Confirmed", cls: "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300" },
-  COMPLETED: { label: "Completed", cls: "bg-violet-100 text-violet-700 dark:bg-violet-950/40 dark:text-violet-300" },
-  CANCELLED: { label: "Cancelled", cls: "bg-muted text-muted-foreground" },
-  NO_SHOW: { label: "No-show", cls: "bg-rose-100 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300" },
-  RESCHEDULED: { label: "Rescheduled", cls: "bg-sky-100 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300" },
+  REQUESTED: { label: "Requested", tone: "gold" },
+  CONFIRMED: { label: "Confirmed", tone: "teal" },
+  COMPLETED: { label: "Completed", tone: "purple" },
+  CANCELLED: { label: "Cancelled", tone: "grey" },
+  NO_SHOW: { label: "No-show", tone: "red" },
+  RESCHEDULED: { label: "Rescheduled", tone: "blue" },
 };
 
 export function SiteVisitsBoard({
@@ -65,14 +65,14 @@ export function SiteVisitsBoard({
   return (
     <div className="space-y-6">
       {stats && (
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-          <StatTile label="Upcoming" value={stats.upcoming} accent="gold" icon={<CalendarClock />} />
-          <StatTile label="Requested" value={stats.requested} accent="amber" icon={<Clock />} />
-          <StatTile label="Confirmed" value={stats.confirmed} accent="emerald" icon={<CalendarCheck />} />
-          <StatTile label="Completed" value={stats.completed} accent="indigo" icon={<CheckCircle2 />} />
-          <StatTile label="No-shows" value={stats.noShow} accent="rose" icon={<XCircle />} />
-          <StatTile label="Show rate" value={`${stats.showRate}%`} accent="emerald" pct={stats.showRate} />
-        </div>
+        <MetricStrip className="sm:grid-flow-row sm:grid-cols-3 lg:grid-flow-col lg:grid-cols-none">
+          <StatTile label="Upcoming" value={stats.upcoming} sub="From today" />
+          <StatTile label="Requested" value={stats.requested} sub="Waiting for a yes" />
+          <StatTile label="Confirmed" value={stats.confirmed} sub="Date agreed" />
+          <StatTile label="Completed" value={stats.completed} sub="Guest came" />
+          <StatTile label="No-shows" value={stats.noShow} sub="Guest did not come" />
+          <StatTile label="Show rate" value={`${stats.showRate}%`} sub="Of finished visits" />
+        </MetricStrip>
       )}
 
       {/* One list card: the two tabs, then the visits grouped by day. */}
@@ -124,8 +124,8 @@ function VisitList({
       <ListBody className="md:border-t-0">
         <EmptyState
           icon={<CalendarCheck className="size-6" />}
-          title="No site visits scheduled"
-          description="Prospects book venue tours and menu tastings themselves from the public scheduler. Share the /visit link, and requests will appear here for you to confirm and assign."
+          title="No site visits here"
+          description="People book venue tours and menu tastings themselves from the public scheduler. Share its link (the Public scheduler button above) and each request shows here for you to confirm and assign."
         />
       </ListBody>
     );
@@ -136,7 +136,7 @@ function VisitList({
       {groups.map(([day, dayRows]) => (
         <section key={day} className="border-b border-border last:border-b-0 max-md:mt-3 max-md:border-b-0">
           {/* The day: a faint band, as a table's heading row. */}
-          <p className="flex items-center gap-2 border-b border-border bg-muted/30 px-3 py-2 text-[12.5px] font-semibold text-muted-foreground max-md:rounded-[10px] max-md:border md:px-[19px]">
+          <p className="flex items-center gap-2 border-b border-[color:var(--look-rule,var(--border))] bg-[color:var(--look-band,transparent)] px-3 py-2.5 text-[12.5px] font-semibold text-muted-foreground max-md:rounded-[10px] max-md:border md:px-[22px]">
             <CalendarClock className="size-3.5" aria-hidden />
             {day}
           </p>
@@ -181,19 +181,17 @@ function VisitCard({
   const tool = `${LOOK_TOOL} disabled:pointer-events-none disabled:opacity-50`;
 
   return (
-    <div className="px-1 py-3.5 transition-colors hover:bg-muted/40 md:px-[19px]">
+    <div className="px-1 py-4 transition-colors hover:bg-[color:var(--look-hover,transparent)] md:px-[22px]">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-sm font-semibold text-foreground">
+            <span className="text-[13.7px] font-[620] tracking-[-0.012em] text-foreground">
               {row.customerName}
             </span>
-            <Badge variant="secondary" className="text-meta">
-              {row.kindLabel}
-            </Badge>
-            <span className={`rounded-full px-2 py-0.5 text-meta font-semibold ${badge.cls}`}>
+            <Badge variant="grey">{row.kindLabel}</Badge>
+            <Badge variant={badge.tone} dot>
               {badge.label}
-            </span>
+            </Badge>
           </div>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
             <span className="flex items-center gap-1">
@@ -222,9 +220,9 @@ function VisitCard({
           {row.leadId && (
             <a
               href={`/leads/${row.leadId}`}
-              className="inline-block text-meta font-medium text-primary hover:underline"
+              className={LOOK_LINK}
             >
-              View lead →
+              View lead
             </a>
           )}
         </div>

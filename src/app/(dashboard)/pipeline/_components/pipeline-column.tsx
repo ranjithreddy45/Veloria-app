@@ -8,7 +8,7 @@ import {
 } from "@dnd-kit/sortable";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
+import { LOOK_COUNT, LOOK_COUNT_OFF, LOOK_LANE_HEAD } from "@/lib/ui/workspace-look";
 import { cn } from "@/lib/utils";
 import { DealCard } from "./deal-card";
 import { AddDealDialog } from "./add-deal-dialog";
@@ -87,47 +87,35 @@ export function PipelineColumn({
   return (
     <div
       className={cn(
-        "flex h-full w-[300px] min-w-[300px] flex-col rounded-[17px] border border-border bg-muted/40 shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304] transition-colors",
-        isOver && "bg-primary/[0.04] border-primary/40",
-        isActive && "border-primary/20"
+        // The design's lane: a quiet grey column with a thin top edge in the stage's colour.
+        "flex h-full w-[284px] min-w-[284px] flex-col rounded-[14px] border-t-[3px] bg-[#eeecec] transition-colors dark:bg-white/[0.045]",
+        isOver && "bg-primary/[0.07] dark:bg-primary/15",
+        isActive && "ring-1 ring-primary/20"
       )}
+      style={{ borderTopColor: stage.color }}
     >
-      {/* Column Header */}
-      <div className="flex min-h-[46px] items-center justify-between gap-2 rounded-t-[16px] border-b border-border bg-card px-3.5 py-2.5">
-        <div className="flex min-w-0 items-center gap-2">
-          <span
-            className="inline-block size-2 shrink-0 rounded-full"
-            style={{ backgroundColor: stage.color }}
-            aria-hidden
-          />
-          <h3 className="truncate text-[13px] font-bold text-foreground">
-            {stage.name}
-          </h3>
-          <Badge
-            variant="outline"
-            className="h-4.5 min-w-[18px] justify-center rounded px-1 text-meta font-medium tabular-nums text-muted-foreground border-border bg-background"
-          >
-            {deals.length}
-          </Badge>
+      {/* Lane heading: the name and the count, then the money in this stage. */}
+      <div className="px-[14px] pb-1.5 pt-3">
+        <div className={LOOK_LANE_HEAD}>
+          <h3 className="truncate text-[13.5px] font-[650] leading-snug tracking-[-0.01em]">{stage.name}</h3>
+          <span className={cn(LOOK_COUNT, LOOK_COUNT_OFF)}>{deals.length}</span>
         </div>
-        {totalValue > 0 && (
-          <span className="flex flex-col items-end leading-tight">
-            <span className="text-meta font-semibold tabular-nums text-foreground/80">
-              ₹{formatIndianCurrency(totalValue)}
+        <p className="mt-1.5 px-[3px] text-[13.5px] font-[650] tabular-nums tracking-[-0.01em] text-foreground">
+          ₹{formatIndianCurrency(totalValue)}
+        </p>
+        <p className="mt-0.5 min-h-[17px] px-[3px] text-[11.5px] tabular-nums text-muted-foreground">
+          {weightedValue > 0 ? (
+            <span title="Each deal's value × its chance of closing">
+              ₹{formatIndianCurrency(Math.round(weightedValue))} weighted
             </span>
-            {weightedValue > 0 && (
-              <span className="text-meta tabular-nums text-indigo-500" title="Probability-weighted forecast">
-                ~₹{formatIndianCurrency(Math.round(weightedValue))}
-              </span>
-            )}
-          </span>
-        )}
+          ) : null}
+        </p>
       </div>
 
       {/* Deal Cards Container */}
       <div
         ref={setNodeRef}
-        className="flex flex-1 flex-col gap-2 overflow-y-auto p-2"
+        className="flex flex-1 flex-col gap-[10px] overflow-y-auto px-[11px] pb-[11px] pt-1"
       >
         <SortableContext items={dealIds} strategy={verticalListSortingStrategy}>
           {deals.map((deal) => (
@@ -141,8 +129,10 @@ export function PipelineColumn({
         </SortableContext>
 
         {deals.length === 0 && (
-          <div className="flex flex-1 items-center justify-center rounded-[12px] border border-dashed border-border py-8">
-            <p className="text-meta text-muted-foreground/70">Drop deals here</p>
+          <div className="flex flex-1 items-start px-[3px] pt-1">
+            <p className="text-[12.5px] leading-snug text-muted-foreground">
+              No deals at this stage. Drag one here{stage.isWonStage || stage.isLostStage ? "." : ", or add a new deal."}
+            </p>
           </div>
         )}
       </div>
@@ -154,11 +144,11 @@ export function PipelineColumn({
           not add a header pill that repeats it (R8). Won and lost stages are
           outcomes a deal is moved into, so they get no create. */}
       {!stage.isWonStage && !stage.isLostStage && (
-        <div className="border-t border-border p-2">
+        <div className="px-[11px] pb-[11px]">
           <Button
             variant="ghost"
             size="sm"
-            className="h-10 w-full justify-start gap-2 rounded-[10px] text-[13px] font-semibold text-muted-foreground hover:bg-primary/5 hover:text-primary"
+            className="h-10 w-full justify-start gap-2 rounded-[10px] text-[13px] font-semibold text-muted-foreground hover:bg-card hover:text-primary"
             onClick={() => setAddDialogOpen(true)}
           >
             <Plus className="size-4" />

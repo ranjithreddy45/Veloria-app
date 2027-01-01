@@ -15,7 +15,7 @@ export default async function PipelineSettingsPage() {
       <PageHeader
         title="Pipeline stages"
         help={<PageHelp id="pipeline-stages" />}
-        description="Manage the stages in your sales pipeline. Reorder, rename, or adjust colors."
+        description="Change stage labels, order and colours and review the pipeline."
       />
 
       <PipelineStageSettings

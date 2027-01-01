@@ -1,10 +1,11 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
-  Banknote, Download, Loader2, PauseCircle, PlayCircle, Info, Wallet, Ban,
+  Banknote, Download, Loader2, PauseCircle, PlayCircle, SearchX,
 } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { StatTile } from "@/components/ui/stat-tile";
@@ -13,7 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
-  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
+  RowTitle, Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
@@ -27,8 +28,11 @@ import {
 } from "@/components/ui/tooltip";
 import { toCSV, downloadCSV } from "@/lib/csv-export";
 import { holdSalary, releaseSalary, type DisbursementView as DisbData } from "@/actions/hr-salary-hold.actions";
-import { LOOK_BUTTON, LOOK_CARD, LOOK_CARD_TITLE } from "@/lib/ui/workspace-look";
-import { listToolClass } from "@/components/ui/list-card";
+import { LOOK_BUTTON, LOOK_BUTTON_MAIN, LOOK_CARD } from "@/lib/ui/workspace-look";
+import { Face, ListSearch, SectionCard } from "@/components/ui/list-card";
+import { MetricStrip } from "@/components/ui/metric-strip";
+import { EmptyState } from "@/components/ui/empty-state";
+import { PayrollSteps, type PayrollStep } from "../../_components/payroll-steps";
 
 const inr = (n: number) =>
   new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(n);
@@ -103,15 +107,27 @@ export function DisbursementView({
 
   const runStatus = data?.runStatus ?? null;
 
+  // Find an employee in the bank advice (name or code). Only narrows what is
+  // drawn: the export and the totals always cover the whole run.
+  const [q, setQ] = React.useState("");
+  const needle = q.trim().toLowerCase();
+  const shown = !data ? [] : needle
+    ? data.rows.filter((r) => r.name.toLowerCase().includes(needle) || r.empCode.toLowerCase().includes(needle))
+    : data.rows;
+
+  // Where this run stands on the payroll line, from the run's own status.
+  const step: PayrollStep = runStatus === "PAID" ? "paid" : "disburse";
+  const done: PayrollStep[] =
+    runStatus === "PAID" ? ["compute", "review", "lock", "disburse"]
+    : runStatus === "LOCKED" ? ["compute", "review", "lock"] : [];
+
   return (
     <div className="space-y-5">
       <PageHeader
-        icon={Banknote}
-        accent="emerald"
         title="Disbursement"
-        description="Bank advice for a payroll run. Held salaries stay computed and visible, but are left out of the bank advice until released."
+        description="Hold individual salaries and export the bank advice for the rest."
       >
-        <div className="w-full sm:w-[240px]">
+        <div className="w-full sm:w-[252px]">
           <Select value={selectValue} onValueChange={onSelectRun}>
             <SelectTrigger aria-label="Payroll run" className={`${LOOK_BUTTON} w-full justify-between font-medium`}>
               <SelectValue placeholder="Select a payroll run" />
@@ -129,59 +145,65 @@ export function DisbursementView({
             </SelectContent>
           </Select>
         </div>
+        {data?.runExists && (
+          <button type="button" className={LOOK_BUTTON} onClick={exportBankAdvice}>
+            <Download className="size-4" aria-hidden /> Export bank advice
+          </button>
+        )}
+        <Link href="/people/payroll" className={LOOK_BUTTON_MAIN}>Open payroll</Link>
       </PageHeader>
 
+      <PayrollSteps current={step} done={done} />
+
       {!data || !data.runExists ? (
-        <div className={`${LOOK_CARD} p-10 text-center text-sm text-muted-foreground`}>
-          {runs.length === 0
-            ? "No payroll runs yet. Create and compute a run first."
-            : "Select a payroll run to view its bank advice."}
+        <div className={LOOK_CARD}>
+          <EmptyState
+            icon={<Banknote />}
+            title={runs.length === 0 ? "No payroll runs yet" : "Pick a payroll run"}
+            description={runs.length === 0
+              ? "Create and compute a run on the payroll page first. Its bank advice then shows here."
+              : "Choose a run at the top of the page to see its bank advice."}
+            action={runs.length === 0 ? <Link href="/people/payroll" className={LOOK_BUTTON}>Open payroll</Link> : undefined}
+          />
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-            <StatTile
-              label="Payable"
-              value={inr(data.payableTotal)}
-              accent="emerald"
-              icon={<Wallet />}
-              sub={`${data.payableCount} employee${data.payableCount === 1 ? "" : "s"} · excludes held`}
-            />
+          <MetricStrip>
+            <StatTile label="Employees" value={data.rows.length} sub="in this run" />
             <StatTile
               label="On hold"
-              value={inr(data.heldTotal)}
-              accent="amber"
-              icon={<Ban />}
-              sub={`${data.heldCount} held · not disbursed`}
+              value={data.heldCount}
+              sub={data.heldCount > 0 ? `${inr(data.heldTotal)} not disbursed` : "None held"}
             />
             <StatTile
-              label="Run status"
-              value={runStatus ?? "—"}
-              accent={runStatus === "PAID" ? "emerald" : runStatus === "LOCKED" ? "indigo" : "amber"}
-              icon={<Banknote />}
-              sub={data.runLabel ?? undefined}
+              label="Eligible net"
+              value={inr(data.payableTotal)}
+              sub={`${data.payableCount} employee${data.payableCount === 1 ? "" : "s"} · excludes held`}
             />
-          </div>
+            <StatTile label="Pay month" value={data.runLabel ?? "—"} sub={runStatus ? `Run is ${runStatus.toLowerCase()}` : undefined} />
+          </MetricStrip>
 
-          <div className={`${LOOK_CARD} overflow-clip`}>
-            <div className="flex flex-col gap-3 border-b px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <h3 className={LOOK_CARD_TITLE}>Bank advice</h3>
-                <p className="text-detail text-muted-foreground">
-                  Net pay per employee. Hold a salary to remove it from the disbursement.
-                </p>
-              </div>
-              <div className="flex flex-col items-start gap-1.5 sm:items-end">
-                <button type="button" className={listToolClass()} onClick={exportBankAdvice}>
-                  <Download className="size-4 text-emerald-600" aria-hidden /> Export bank advice (CSV)
-                </button>
-                <p className="inline-flex items-center gap-1 text-meta text-warning">
-                  <Info className="size-3" /> Held salaries are excluded from the bank advice.
-                </p>
-              </div>
-            </div>
-
-            <div className="overflow-x-auto">
+          <SectionCard
+            title="Bank advice"
+            description="Net pay per employee. A held salary stays computed and visible, and is left out of the export until released."
+            action={
+              <ListSearch
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder="Find employee"
+                aria-label="Find employee"
+                className="w-full sm:w-[246px] md:flex-none"
+              />
+            }
+            flush
+          >
+            {shown.length === 0 ? (
+              <EmptyState
+                icon={<SearchX />}
+                title={needle ? "No employee matches" : "No payslips in this run"}
+                description={needle ? "Check the spelling, or clear the box to see everyone." : "Compute the run on the payroll page to fill its bank advice."}
+              />
+            ) : (
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -194,17 +216,16 @@ export function DisbursementView({
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {data.rows.map((r) => (
+                  {shown.map((r) => (
                     <TableRow key={r.payslipId} className={r.onHold ? "bg-warning/5" : undefined}>
                       <TableCell>
-                        <div className="font-medium">{r.name}</div>
-                        <div className="text-meta text-muted-foreground">{r.empCode}</div>
+                        <RowTitle lead={<Face name={r.name} seed={r.payslipId} />} sub={<span className="numeric">{r.empCode}</span>}>{r.name}</RowTitle>
                       </TableCell>
-                      <TableCell className="tabular-nums text-muted-foreground">
+                      <TableCell className="tabular-nums">
                         {r.bankAccountMasked ?? <span className="text-destructive">No bank a/c</span>}
                       </TableCell>
-                      <TableCell className="tabular-nums text-muted-foreground">{r.bankIfsc ?? "—"}</TableCell>
-                      <TableCell className="text-right font-semibold tabular-nums">{inr(r.net)}</TableCell>
+                      <TableCell className="tabular-nums">{r.bankIfsc ?? "—"}</TableCell>
+                      <TableCell className="text-right tabular-nums"><b>{inr(r.net)}</b></TableCell>
                       <TableCell>
                         {r.onHold ? (
                           <TooltipProvider delayDuration={150}>
@@ -247,8 +268,8 @@ export function DisbursementView({
                   ))}
                 </TableBody>
               </Table>
-            </div>
-          </div>
+            )}
+          </SectionCard>
         </>
       )}
 

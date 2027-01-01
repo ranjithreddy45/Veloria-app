@@ -94,7 +94,7 @@ export function SocialPostForm() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-lg">Create social post</CardTitle>
+        <CardTitle>Create social post</CardTitle>
         <CardDescription>
           Compose a new post for your social media channels.
         </CardDescription>

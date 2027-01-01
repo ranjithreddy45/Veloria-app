@@ -48,7 +48,8 @@ export function ReportsDashboard() {
       {/* Report sections; the period switch sits at the right end of the tab row */}
       <Tabs defaultValue="revenue" className="space-y-6">
         <ListTabsList
-          className="md:px-0"
+          // On a phone the period switch drops under the tabs, so the eight tabs keep the full width to scroll in.
+          className="max-sm:flex-col max-sm:items-stretch max-sm:gap-2 md:px-0"
           end={
             <ViewTabs
               variant="segment"

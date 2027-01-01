@@ -72,7 +72,7 @@ export function TaskColumn({ status, tasks }: TaskColumnProps) {
       className={cn(
         "flex h-full w-[300px] min-w-[300px] flex-col rounded-xl transition-colors",
         config.bgColor,
-        isOver && "ring-2 ring-indigo-200 bg-indigo-50/50"
+        isOver && "ring-2 ring-primary/40 bg-accent/60"
       )}
     >
       {/* Colored top bar */}
@@ -115,7 +115,7 @@ export function TaskColumn({ status, tasks }: TaskColumnProps) {
           <div
             className={cn(
               "flex flex-1 flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed py-10 text-center transition-colors",
-              isOver ? "border-indigo-300 bg-indigo-50/60" : "border-border"
+              isOver ? "border-primary/30 bg-accent/60" : "border-border"
             )}
           >
             <span

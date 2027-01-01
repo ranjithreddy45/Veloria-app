@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { CalendarDays, CalendarCheck2 } from "lucide-react";
+import { CalendarDays, CalendarCheck2, CalendarOff, UserRoundX } from "lucide-react";
 import { auth } from "@/../auth";
 import { hasPermission } from "@/lib/permissions";
 import { FEATURES } from "@/config/features";
@@ -10,7 +10,9 @@ import { getMyLeaveDashboard, getLeaveTypes, getHolidays } from "@/actions/hr-le
 import { LeaveHome } from "./_components/leave-home";
 import { LeaveSetup } from "./_components/leave-setup";
 import { LeaveAdminMenu } from "./_components/leave-admin-menu";
-import { LOOK_BUTTON } from "@/lib/ui/workspace-look";
+import { LeaveApplyButton } from "./_components/leave-apply-button";
+import { EmptyState } from "@/components/ui/empty-state";
+import { LOOK_BUTTON, LOOK_CARD } from "@/lib/ui/workspace-look";
 
 export const metadata: Metadata = { title: "Leave" };
 
@@ -27,6 +29,8 @@ export default async function LeavePage() {
     getHolidays(),
   ]);
   const needsSetup = types.length === 0;
+  // The same test that shows LeaveHome below (it holds the apply dialog).
+  const canApply = !needsSetup && !!dashboard && dashboard.linked !== false;
 
   // Upcoming holidays only (today onwards), serialized for the client.
   const startToday = new Date();
@@ -40,7 +44,7 @@ export default async function LeavePage() {
     <div className="space-y-6">
       <PageHeader
         title="Leave"
-        description="Apply for time off, track your balances, and see where each request stands. Holidays are handled for you."
+        description="Apply for time off, track your balances and see where each request stands."
       >
         <Link href="/people/leave/calendar" className={LOOK_BUTTON}><CalendarDays className="size-4 text-blue-600" aria-hidden /> Team calendar</Link>
         {canApprove && (
@@ -48,20 +52,27 @@ export default async function LeavePage() {
         )}
         {/* Balances, Leave types and Holidays: the HR set-up pages. */}
         {canAdmin && <LeaveAdminMenu />}
+        {/* The main action, only when the person has balances to apply against. */}
+        {canApply && <LeaveApplyButton />}
       </PageHeader>
 
       {needsSetup ? (
         canAdmin ? <LeaveSetup /> : (
-          <div className="rounded-[17px] border border-dashed border-border bg-card/40 p-10 text-center text-body text-muted-foreground">
-            Leave hasn’t been set up yet. Ask an HR Manager to configure leave types.
+          <div className={LOOK_CARD}>
+            <EmptyState icon={<CalendarOff />} title="Leave hasn’t been set up yet" description="Ask an HR Manager to set up the leave types." />
           </div>
         )
       ) : !dashboard ? (
-        <div className="rounded-[17px] border border-dashed border-border bg-card/40 p-10 text-center text-body text-muted-foreground">Please sign in.</div>
+        <div className={LOOK_CARD}>
+          <EmptyState icon={<UserRoundX />} title="Please sign in" description="Sign in again to see your leave." />
+        </div>
       ) : dashboard.linked === false ? (
-        <div className="rounded-[17px] border border-dashed border-border bg-card/40 p-10 text-center text-body text-muted-foreground">
-          Your account isn’t linked to an employee record yet, so there’s no leave balance to show.
-          {canApprove && " You can still review team requests from Approvals."}
+        <div className={LOOK_CARD}>
+          <EmptyState
+            icon={<UserRoundX />}
+            title="Your login is not linked to an employee record"
+            description={`There’s no leave balance to show until HR links your account.${canApprove ? " You can still review team requests from Approvals." : ""}`}
+          />
         </div>
       ) : (
         <LeaveHome
@@ -69,6 +80,8 @@ export default async function LeavePage() {
           requests={dashboard.requests as never}
           types={types as never}
           holidays={upcomingHolidays}
+          applyInHeading
+          filterRequests
         />
       )}
     </div>

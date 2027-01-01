@@ -107,12 +107,12 @@ export function BookingOpsLinks({ bookingId, covers, beoId, kitchenPlanId, contr
 
       {contractId ? (
         <Link href={`/contracts/${contractId}`} className={LOOK_BUTTON}>
-          <FileSignatureIcon className="size-4 text-violet-600 dark:text-violet-400" />
+          <FileSignatureIcon className="size-4 text-primary" />
           Contract
         </Link>
       ) : (
         <Link href={`/contracts/new?bookingId=${bookingId}`} className={LOOK_BUTTON}>
-          <FileSignatureIcon className="size-4 text-violet-600 dark:text-violet-400" />
+          <FileSignatureIcon className="size-4 text-primary" />
           Create contract
         </Link>
       )}

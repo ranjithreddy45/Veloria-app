@@ -9,8 +9,7 @@ import {
   PencilIcon,
   TrashIcon,
   EyeIcon,
-  CheckCircleIcon,
-  XCircleIcon,
+  BoxesIcon,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -19,6 +18,9 @@ import {
   DataTableColumnHeader,
 } from "@/components/shared/data-table";
 import { Badge } from "@/components/ui/badge";
+import { EmptyState } from "@/components/ui/empty-state";
+import { ListTab, ListTabs } from "@/components/ui/list-card";
+import { RowTitle } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -138,25 +140,16 @@ function ActionsCell({ resource }: { resource: Resource }) {
 const columns: ColumnDef<Resource>[] = [
   {
     accessorKey: "name",
+    meta: { label: "Resource" },
     header: ({ column }) => (
-      <DataTableColumnHeader column={column} title="Name" />
+      <DataTableColumnHeader column={column} title="Resource" />
     ),
     cell: ({ row }) => {
       const resource = row.original;
       return (
-        <div>
-          <Link
-            href={`/resources/${resource.id}`}
-            className="font-medium hover:underline"
-          >
-            {resource.name}
-          </Link>
-          {resource.description && (
-            <p className="text-muted-foreground text-xs truncate max-w-[200px]">
-              {resource.description}
-            </p>
-          )}
-        </div>
+        <RowTitle href={`/resources/${resource.id}`} sub={resource.description || undefined}>
+          {resource.name}
+        </RowTitle>
       );
     },
   },
@@ -166,10 +159,10 @@ const columns: ColumnDef<Resource>[] = [
       <DataTableColumnHeader column={column} title="Type" />
     ),
     cell: ({ row }) => (
-      <Badge variant="secondary" className="text-xs">
+      <span>
         {RESOURCE_TYPE_LABELS[row.getValue("type") as string] ??
           row.getValue("type")}
-      </Badge>
+      </span>
     ),
   },
   {
@@ -180,7 +173,7 @@ const columns: ColumnDef<Resource>[] = [
     cell: ({ row }) => {
       const rate = row.getValue("hourlyRate") as number | null;
       return (
-        <span className="text-sm">
+        <span className="numeric">
           {rate !== null && rate !== undefined ? formatINR(rate) : "--"}
         </span>
       );
@@ -188,19 +181,17 @@ const columns: ColumnDef<Resource>[] = [
   },
   {
     accessorKey: "isAvailable",
-    header: "Available",
+    header: "Availability",
     cell: ({ row }) => {
       const available = row.getValue("isAvailable") as boolean;
       return available ? (
-        <div className="flex items-center gap-1.5 text-sm text-green-700">
-          <CheckCircleIcon className="size-4" />
-          Yes
-        </div>
+        <Badge variant="teal" dot>
+          Available
+        </Badge>
       ) : (
-        <div className="flex items-center gap-1.5 text-sm text-red-600">
-          <XCircleIcon className="size-4" />
-          No
-        </div>
+        <Badge variant="gold" dot>
+          Not available
+        </Badge>
       );
     },
   },
@@ -211,7 +202,7 @@ const columns: ColumnDef<Resource>[] = [
     ),
     cell: ({ row }) => {
       const count = row.original._count.allocations;
-      return <span className="text-sm">{count}</span>;
+      return <span className="numeric">{count}</span>;
     },
   },
   {
@@ -229,13 +220,46 @@ interface ResourcesTableProps {
   data: Resource[];
 }
 
+type Tab = "all" | "available" | "unavailable";
+
 export function ResourcesTable({ data }: ResourcesTableProps) {
+  // The design's pill tabs: they only narrow the rows already on the page.
+  const [tab, setTab] = React.useState<Tab>("all");
+  const available = React.useMemo(() => data.filter((r) => r.isAvailable), [data]);
+  const unavailable = React.useMemo(() => data.filter((r) => !r.isAvailable), [data]);
+  const shown = tab === "available" ? available : tab === "unavailable" ? unavailable : data;
+
   return (
     <DataTable
       columns={columns}
-      data={data}
+      data={shown}
       searchKey="name"
-      searchPlaceholder="Search resources by name..."
+      searchPlaceholder="Search resources"
+      tabs={
+        <ListTabs label="Resources by availability">
+          <ListTab active={tab === "all"} count={data.length} onClick={() => setTab("all")}>
+            All
+          </ListTab>
+          <ListTab active={tab === "available"} count={available.length} onClick={() => setTab("available")}>
+            Available
+          </ListTab>
+          <ListTab active={tab === "unavailable"} count={unavailable.length} onClick={() => setTab("unavailable")}>
+            Not available
+          </ListTab>
+        </ListTabs>
+      }
+      empty={
+        <EmptyState
+          icon={<BoxesIcon className="size-6" />}
+          title={data.length === 0 ? "No resources yet" : "No resource matches"}
+          description={
+            data.length === 0
+              ? "Add staff, equipment, vehicles or add-ons with Add resource, then allocate them to bookings."
+              : "Try another tab or a different search."
+          }
+          className="py-8"
+        />
+      }
     />
   );
 }

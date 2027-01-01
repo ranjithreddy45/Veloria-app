@@ -172,7 +172,10 @@ function MonthPicker({
             disabled={disabled}
             aria-label={`${label}. Choose a month`}
             className={cn(
-              "-mx-1 inline-flex min-h-10 min-w-0 max-w-full items-center gap-1.5 rounded-[9px] px-1.5 text-[17px] font-semibold leading-none tracking-[-0.025em] text-foreground transition-colors hover:bg-muted/70 hover:text-primary disabled:pointer-events-none @min-[600px]/cal:gap-2 @min-[600px]/cal:px-2 @min-[600px]/cal:text-[22px]",
+              // max-w is the heading's width plus the two 4px negative margins:
+              // with max-w-full the button lost those 8px and "January 2027"
+              // was cut to "January 20…" even with room beside it.
+              "-mx-1 inline-flex min-h-10 min-w-0 max-w-[calc(100%+8px)] items-center gap-1.5 rounded-[9px] px-1.5 text-[17px] font-semibold leading-none tracking-[-0.025em] text-foreground transition-colors hover:bg-muted/70 hover:text-primary disabled:pointer-events-none @min-[600px]/cal:gap-2 @min-[600px]/cal:px-2 @min-[600px]/cal:text-[22px]",
               FOCUS
             )}
           >

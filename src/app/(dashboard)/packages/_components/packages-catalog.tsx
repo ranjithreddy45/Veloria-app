@@ -1,16 +1,14 @@
 "use client";
 
 import * as React from "react";
-import {
-  PackageIcon,
-  CheckCircle2Icon,
-  LayersIcon,
-  IndianRupeeIcon,
-} from "lucide-react";
+import { PackageIcon } from "lucide-react";
 
 import { formatINR } from "@/lib/utils";
 import { useRememberedState } from "@/hooks/use-remembered-state";
 import { StatTile } from "@/components/ui/stat-tile";
+import { MetricStrip } from "@/components/ui/metric-strip";
+import { ListSearch } from "@/components/ui/list-card";
+import { LOOK_CARD } from "@/lib/ui/workspace-look";
 import { EmptyState } from "@/components/ui/empty-state";
 import {
   SegmentedControl,
@@ -55,10 +53,16 @@ export function PackagesCatalog({ packages }: PackagesCatalogProps) {
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [packages]);
 
+  // The search box only narrows the packages already on the page.
+  const [query, setQuery] = React.useState("");
   const filtered = React.useMemo(() => {
-    if (eventType === ALL) return packages;
-    return packages.filter((p) => p.eventType === eventType);
-  }, [packages, eventType]);
+    const q = query.trim().toLowerCase();
+    return packages.filter((p) => {
+      if (eventType !== ALL && p.eventType !== eventType) return false;
+      if (!q) return true;
+      return `${p.name} ${p.description ?? ""} ${p.eventType ?? ""} ${p.tier}`.toLowerCase().includes(q);
+    });
+  }, [packages, eventType, query]);
 
   // Summary stats (existing data only).
   const total = packages.length;
@@ -84,61 +88,53 @@ export function PackagesCatalog({ packages }: PackagesCatalogProps) {
   ];
 
   return (
-    <div className="space-y-6">
-      {/* Summary strip */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatTile
-          label="Total packages"
-          value={<span className="tabular-nums">{total}</span>}
-          accent="indigo"
-          icon={<PackageIcon className="size-4" />}
-        />
-        <StatTile
-          label="Active"
-          value={<span className="tabular-nums">{active}</span>}
-          accent="emerald"
-          icon={<CheckCircle2Icon className="size-4" />}
-          sub={total > 0 ? `${total - active} inactive` : undefined}
-        />
-        <StatTile
-          label="Categories"
-          value={<span className="tabular-nums">{categories.length}</span>}
-          accent="gold"
-          icon={<LayersIcon className="size-4" />}
-        />
-        <StatTile
-          label="Price range"
-          value={<span className="text-lg">{priceValue}</span>}
-          accent="amber"
-          icon={<IndianRupeeIcon className="size-4" />}
-        />
-      </div>
+    <div className="space-y-5">
+      {/* The four numbers, joined into one strip */}
+      <MetricStrip>
+        <StatTile label="Total packages" value={total} sub="In the catalogue" />
+        <StatTile label="Active" value={active} sub={`${total - active} inactive`} />
+        <StatTile label="Categories" value={categories.length} sub={categories.length === 1 ? "Package group" : "Package groups"} />
+        <StatTile label="Price range" value={<span className="text-[19px] sm:text-[21px]">{priceValue}</span>} sub="Base price" />
+      </MetricStrip>
 
-      {/* Category filter */}
-      {categories.length > 0 && (
-        <div className="flex items-center justify-between gap-3">
+      {/* Occasion switch on the left, search on the right */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        {categories.length > 0 ? (
           <SegmentedControl
             options={filterOptions}
             value={eventType}
             onChange={setEventType}
             ariaLabel="Filter packages by category"
             size="sm"
+            className="max-w-full"
           />
-          <span className="text-xs text-muted-foreground tabular-nums">
+        ) : (
+          <span />
+        )}
+        <div className="flex w-full items-center gap-3 sm:w-auto">
+          <span className="shrink-0 text-[12.5px] text-muted-foreground tabular-nums max-sm:order-2">
             {filtered.length} {filtered.length === 1 ? "package" : "packages"}
           </span>
+          <ListSearch
+            placeholder="Search packages"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            className="sm:w-[246px] md:flex-none"
+          />
         </div>
-      )}
+      </div>
 
       {/* Grid */}
       {filtered.length === 0 ? (
-        <EmptyState
-          icon={<PackageIcon className="size-5" />}
-          title="No packages in this category"
-          description="Try a different category, or create a new package."
-        />
+        <div className={LOOK_CARD}>
+          <EmptyState
+            icon={<PackageIcon className="size-5" />}
+            title="No package matches"
+            description="Try another occasion or a different search, or add a new package."
+          />
+        </div>
       ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3 lg:gap-5">
           {filtered.map((pkg) => (
             <PackageCard key={pkg.id} pkg={pkg} />
           ))}

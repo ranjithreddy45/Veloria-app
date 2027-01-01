@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { SectionCard } from "@/components/ui/list-card";
-import { LOOK_BUTTON, LOOK_LABEL } from "@/lib/ui/workspace-look";
+import { Face, SectionCard } from "@/components/ui/list-card";
+import { LOOK_BUTTON, LOOK_LABEL, LOOK_ROW_NAME, LOOK_ROW_SUB } from "@/lib/ui/workspace-look";
 import { Input } from "@/components/ui/input";
 import { PageHeader } from "@/components/layout/page-header";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -47,10 +47,10 @@ export default async function FinanceAccountabilityPage({ searchParams }: { sear
   const filtered = !!(f.person || f.group || f.text);
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
+    <div className="space-y-6">
       <PageHeader
-        title="Finance accountability"
-        description="What Finance has to do each day, what is done, who is holding what, and everything that was recorded."
+        title="Accountability"
+        description="Track Finance's work for each day, who is holding what, and everything that was recorded."
       />
 
       <DayTasks v={tasks} hrefFor={(d) => `${href({ day: d })}#tasks`} />
@@ -109,7 +109,7 @@ export default async function FinanceAccountabilityPage({ searchParams }: { sear
             )}
           </form>
           {history.rows.length === 0 ? (
-            <p className="text-body text-muted-foreground">{filtered ? "Nothing matches. Clear the filters to see everything." : "Nothing was recorded this month."}</p>
+            <p className="py-6 text-center text-[13px] text-muted-foreground">{filtered ? "Nothing matches. Clear the filters to see everything." : "Nothing was recorded this month. Receipts, payments and decisions show here as they happen."}</p>
           ) : (
             <History rows={history.rows} />
           )}
@@ -129,7 +129,7 @@ export default async function FinanceAccountabilityPage({ searchParams }: { sear
 const amount = (n: number | null) => (n == null ? null : shortRupees(n));
 
 function People({ rows, hrefFor }: { rows: PersonRow[]; hrefFor: (id: string) => string }) {
-  const name = (p: PersonRow) => (p.key.startsWith("team:") ? p.name : <Link href={`${hrefFor(p.key)}#history`} className="underline-offset-4 hover:underline">{p.name}</Link>);
+  const name = (p: PersonRow) => (p.key.startsWith("team:") ? p.name : <Link href={`${hrefFor(p.key)}#history`} className="underline-offset-4 hover:text-primary hover:underline max-sm:inline-flex max-sm:min-h-10 max-sm:items-center">{p.name}</Link>);
   const judged = (p: PersonRow) => p.onTime + p.late + p.overdue;
   const bad = (n: number, word: string) => (n ? <span className="font-semibold text-destructive">{n} {word}</span> : null);
   const time = (p: PersonRow) =>
@@ -162,7 +162,7 @@ function People({ rows, hrefFor }: { rows: PersonRow[]; hrefFor: (id: string) =>
       <ul className="divide-y sm:hidden">
         {rows.map((p) => (
           <li key={p.key} className="space-y-2 py-3 text-body">
-            <p className="font-semibold">
+            <p className="flex flex-wrap items-center gap-x-2 font-semibold">
               {name(p)} <span className="text-meta font-normal text-muted-foreground">{p.roles}</span>
             </p>
             <dl className="grid grid-cols-2 gap-2 text-body">
@@ -186,9 +186,14 @@ function People({ rows, hrefFor }: { rows: PersonRow[]; hrefFor: (id: string) =>
           <TableBody>
             {rows.map((p) => (
               <TableRow key={p.key}>
-                <TableCell className="font-semibold">
-                  {name(p)}
-                  <span className="block text-meta font-normal text-muted-foreground">{p.roles}</span>
+                <TableCell>
+                  <span className="flex min-w-0 items-center gap-[11px]">
+                    <Face name={p.name} seed={p.key} />
+                    <span className="min-w-0">
+                      <span className={LOOK_ROW_NAME}>{name(p)}</span>
+                      <span className={LOOK_ROW_SUB}>{p.roles}</span>
+                    </span>
+                  </span>
                 </TableCell>
                 <TableCell className="text-right">{time(p)}</TableCell>
                 <TableCell className="text-right">{waited(p)}</TableCell>

@@ -4,7 +4,9 @@ import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Loader2, Search, ShieldAlert, UserX } from "lucide-react";
+import { Loader2, Search, ShieldAlert, ShieldCheck, UserX } from "lucide-react";
+import { EmptyState } from "@/components/ui/empty-state";
+import { ListTab, ListTabs } from "@/components/ui/list-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -37,17 +39,18 @@ import { useRememberedState } from "@/hooks/use-remembered-state";
 //   verify identity → (DELETE only) anonymise the contact → close with a note.
 // ============================================================
 
-const STATUS_BADGE: Record<PrivacyRequestStatus, "warning" | "secondary" | "success" | "destructive"> = {
-  OPEN: "warning",
-  IN_PROGRESS: "secondary",
-  DONE: "success",
-  REJECTED: "destructive",
+// The design's pastel status badges: open gold, in progress purple, done teal, rejected red.
+const STATUS_BADGE: Record<PrivacyRequestStatus, "gold" | "purple" | "teal" | "red"> = {
+  OPEN: "gold",
+  IN_PROGRESS: "purple",
+  DONE: "teal",
+  REJECTED: "red",
 };
 
-const KIND_BADGE: Record<PrivacyRequestRow["kind"], "default" | "destructive" | "secondary"> = {
-  ACCESS: "default",
-  DELETE: "destructive",
-  CORRECT: "secondary",
+const KIND_BADGE: Record<PrivacyRequestRow["kind"], "blue" | "red" | "grey"> = {
+  ACCESS: "blue",
+  DELETE: "red",
+  CORRECT: "grey",
 };
 
 type Filter = PrivacyRequestStatus | "ALL";
@@ -74,27 +77,36 @@ export function PrivacyQueue({ requests }: { requests: PrivacyRequestRow[] }) {
       : requests.filter((r) => r.status === filter);
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
+    <div>
+      <ListTabs label="Requests by status">
         {(["ALL", ...PRIVACY_REQUEST_STATUSES] as Filter[]).map((f) => (
-          <Button
+          <ListTab
             key={f}
-            type="button"
-            size="sm"
-            variant={filter === f ? "default" : "outline"}
+            active={filter === f}
             onClick={() => setFilter(f)}
+            count={f === "ALL" ? requests.length : requests.filter((r) => r.status === f).length}
           >
             {f === "ALL" ? "All" : PRIVACY_REQUEST_STATUS_LABEL[f]}
-          </Button>
+          </ListTab>
         ))}
-      </div>
+      </ListTabs>
 
       {visible.length === 0 ? (
-        <p className="py-8 text-center text-body text-muted-foreground">
-          No requests {filter === "ALL" ? "yet" : `with status “${PRIVACY_REQUEST_STATUS_LABEL[filter as PrivacyRequestStatus]}”`}.
-        </p>
+        <EmptyState
+          icon={<ShieldCheck />}
+          title={
+            filter === "ALL"
+              ? "No requests yet"
+              : `No requests with status “${PRIVACY_REQUEST_STATUS_LABEL[filter as PrivacyRequestStatus]}”`
+          }
+          description={
+            filter === "ALL"
+              ? "A request appears here when someone asks for their data on the public Privacy policy page."
+              : "Pick another status above to see the other requests."
+          }
+        />
       ) : (
-        <ul className="space-y-4">
+        <ul className="space-y-4 px-[15px] py-4 sm:px-[22px] sm:py-5">
           {visible.map((r) => (
             <li key={r.id}>
               <RequestCard request={r} />
@@ -132,13 +144,15 @@ function RequestCard({ request: r }: { request: PrivacyRequestRow }) {
   }
 
   return (
-    <div className="rounded-xl border border-border/80 bg-card p-4">
+    <div className="rounded-[11px] border border-[color:var(--look-rule,var(--border))] bg-card p-4">
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <Badge variant={KIND_BADGE[r.kind]}>{PRIVACY_REQUEST_KIND_LABEL[r.kind]}</Badge>
-            <Badge variant={STATUS_BADGE[r.status]}>{PRIVACY_REQUEST_STATUS_LABEL[r.status]}</Badge>
+            <Badge variant={STATUS_BADGE[r.status]} dot>
+              {PRIVACY_REQUEST_STATUS_LABEL[r.status]}
+            </Badge>
             {r.verifiedAt ? (
               <span className="text-meta text-success">Identity verified {fmt(r.verifiedAt)}</span>
             ) : (

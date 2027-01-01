@@ -4,11 +4,11 @@ import * as React from "react";
 import { Check, X, MessageCircleQuestion, History, Receipt } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
-  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
+  RowTitle, Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
 import { StatusPill } from "@/components/shared/status-pill";
 import { EmptyState } from "@/components/ui/empty-state";
-import { ListBody, ListCard, ListFooter, ListTab, ListTabs } from "@/components/ui/list-card";
+import { Face, ListBody, ListCard, ListFooter, ListTab, ListTabs } from "@/components/ui/list-card";
 import { ClaimDecisionDialog, type ClaimDecisionMode, type ClaimDecisionTarget } from "@/components/hr/claim-decision-dialog";
 import { ClaimTrailDialog } from "@/components/hr/claim-trail-dialog";
 import { CLAIM_STATUS_HUE, CLAIM_STATUS_LABEL } from "@/lib/hr/claim-labels";
@@ -89,7 +89,9 @@ export function ReimbursementsTable({ rows }: { rows: ReimbursementRow[] }) {
           <EmptyState
             icon={<Receipt />}
             title={rows.length === 0 ? "No reimbursement claims yet" : "No claims match this filter"}
-            description={rows.length === 0 ? "Employees submit these from self-service." : undefined}
+            description={rows.length === 0
+              ? "Employees raise a claim from My reimbursements. It shows here as soon as it is submitted."
+              : "Pick another status tab to see the other claims."}
           />
         </ListBody>
       ) : (
@@ -113,15 +115,14 @@ export function ReimbursementsTable({ rows }: { rows: ReimbursementRow[] }) {
                 return (
                   <TableRow key={r.id}>
                     <TableCell>
-                      <div className="font-medium">{r.name}</div>
-                      <div className="text-detail text-muted-foreground">{r.empCode}</div>
+                      <RowTitle lead={<Face name={r.name} seed={r.empCode} />} sub={<span className="numeric">{r.empCode}</span>}>{r.name}</RowTitle>
                     </TableCell>
-                    <TableCell className="max-w-[240px] whitespace-normal">
+                    <TableCell className="min-w-[190px] max-w-[240px] whitespace-normal">
                       <div className="text-body">{r.title}</div>
                       <div className="text-detail text-muted-foreground">{r.category}</div>
                       {r.taxable && <div className="text-meta font-medium text-warning">Taxable</div>}
                     </TableCell>
-                    <TableCell className="text-right font-semibold tabular-nums">{inr(r.amount)}</TableCell>
+                    <TableCell className="text-right tabular-nums"><b>{inr(r.amount)}</b></TableCell>
                     <TableCell className="text-detail text-muted-foreground">
                       {new Date(r.claimDate).toLocaleDateString("en-IN")}
                     </TableCell>
@@ -144,7 +145,8 @@ export function ReimbursementsTable({ rows }: { rows: ReimbursementRow[] }) {
                       <StatusPill label={r.statusLabel ?? CLAIM_STATUS_LABEL[r.status] ?? r.status} hue={CLAIM_STATUS_HUE[r.status] ?? "slate"} size="xs" />
                     </TableCell>
                     <TableCell className="text-right">
-                      <div className="flex flex-wrap justify-end gap-1.5">
+                      {/* Phone: one line (the table scrolls sideways in its card), so a row is not four buttons tall. */}
+                      <div className="flex justify-end gap-1.5 md:flex-wrap">
                         {awaiting && (
                           <>
                             <Button size="sm" variant="outline" className="h-8 gap-1" onClick={() => decide(r, "APPROVED")}>
@@ -172,7 +174,10 @@ export function ReimbursementsTable({ rows }: { rows: ReimbursementRow[] }) {
       )}
 
       <ListFooter>
-        <span>Every claim and where it stands on its approval route. Finance pays once every stage is approved.</span>
+        <span>
+          Only the approver set for a step (and Super Admins) can approve here. Finance pays once every step is
+          approved: on a pay run, or as a direct payment under Accounting, Reimbursements.
+        </span>
       </ListFooter>
 
       <ClaimDecisionDialog claim={target} mode={mode} onClose={close} />

@@ -146,7 +146,7 @@ export function OkrBoard({
       )}
 
       {objectives.length === 0 ? (
-        <div className="rounded-[17px] border border-dashed border-border bg-card/40 p-12 text-center">
+        <div className="rounded-[13px] border border-border bg-card sm:rounded-[15px] p-12 text-center">
           <Target className="mx-auto mb-3 size-8 text-muted-foreground/60" />
           <p className="text-sm font-medium">No objectives yet</p>
           <p className="mt-1 text-body text-muted-foreground">

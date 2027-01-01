@@ -19,7 +19,7 @@ export function MyHrTasks({ rows }: { rows: Row[] }) {
   return (
     <SectionCard
       flush
-      icon={<ClipboardList className="text-indigo-600 dark:text-indigo-400" />}
+      icon={<ClipboardList className="text-primary" />}
       title="My HR tasks"
       description="HR work, not leads"
       action={

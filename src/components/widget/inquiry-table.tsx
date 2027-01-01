@@ -55,6 +55,8 @@ import {
 } from "@/actions/widget.actions";
 import { setEnquiryStatus } from "@/actions/enquiry.actions";
 import { ENQUIRY_STATUSES, ENQUIRY_STATUS_LABEL, type EnquiryStatus } from "@/lib/enquiry-status";
+import { Face, ListTab, ListTabs } from "@/components/ui/list-card";
+import { RowTitle } from "@/components/ui/table";
 import { CrmNotesPanel } from "@/components/crm/crm-notes-panel";
 import { ScheduleTaskDialog } from "@/components/crm/schedule-task-dialog";
 import { cn } from "@/lib/utils";
@@ -164,7 +166,7 @@ function InquiryDetailDialog({ inquiry }: { inquiry: InquiryData }) {
         </div>
         <div>
           <p className="mb-1 text-sm font-medium text-foreground/80">Message</p>
-          <p className="whitespace-pre-wrap rounded-md bg-zinc-50 p-3 text-sm text-zinc-600">
+          <p className="whitespace-pre-wrap rounded-[9px] bg-muted p-3 text-sm text-muted-foreground">
             {inquiry.message}
           </p>
         </div>
@@ -324,10 +326,9 @@ const columns: ColumnDef<InquiryData>[] = [
       <DataTableColumnHeader column={column} title="Name" />
     ),
     cell: ({ row }) => (
-      <div>
-        <p className="font-medium">{row.getValue("name")}</p>
-        <p className="text-xs text-muted-foreground">{row.original.email}</p>
-      </div>
+      <RowTitle lead={<Face name={row.original.name} />} sub={row.original.email}>
+        {row.getValue("name")}
+      </RowTitle>
     ),
   },
   {
@@ -373,16 +374,8 @@ const columns: ColumnDef<InquiryData>[] = [
     cell: ({ row }) => {
       const isProcessed = row.getValue("isProcessed") as boolean;
       return (
-        <Badge
-          variant="outline"
-          className={cn(
-            "border font-medium",
-            isProcessed
-              ? "bg-green-100 text-green-800 border-green-200"
-              : "bg-yellow-100 text-yellow-800 border-yellow-200"
-          )}
-        >
-          {isProcessed ? "Processed" : "Pending"}
+        <Badge variant={isProcessed ? "teal" : "gold"} dot>
+          {isProcessed ? "Processed" : "Unprocessed"}
         </Badge>
       );
     },
@@ -410,13 +403,42 @@ interface InquiryTableProps {
   data: InquiryData[];
 }
 
+type InquiryTab = "all" | "pending" | "processed";
+
 export function InquiryTable({ data }: InquiryTableProps) {
+  // The tabs carry the page's three counts and narrow the list. They only
+  // choose which of the already loaded rows are shown.
+  const [tab, setTab] = React.useState<InquiryTab>("all");
+  const pending = React.useMemo(() => data.filter((i) => !i.isProcessed), [data]);
+  const processed = React.useMemo(() => data.filter((i) => i.isProcessed), [data]);
+  const rows = tab === "pending" ? pending : tab === "processed" ? processed : data;
+
   return (
     <DataTable
       columns={columns}
-      data={data}
+      data={rows}
       searchKey="name"
-      searchPlaceholder="Search by name..."
+      searchPlaceholder="Search customers"
+      tabs={
+        <ListTabs label="Inquiries by status">
+          <ListTab active={tab === "all"} count={data.length} onClick={() => setTab("all")}>
+            All
+          </ListTab>
+          <ListTab active={tab === "pending"} count={pending.length} onClick={() => setTab("pending")}>
+            Unprocessed
+          </ListTab>
+          <ListTab active={tab === "processed"} count={processed.length} onClick={() => setTab("processed")}>
+            Processed
+          </ListTab>
+        </ListTabs>
+      }
+      empty={
+        tab === "pending"
+          ? "Nothing waiting. Every inquiry has been processed."
+          : tab === "processed"
+            ? "No processed inquiries yet."
+            : undefined
+      }
     />
   );
 }

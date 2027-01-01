@@ -50,7 +50,7 @@ export function PaymentGatewayStatus() {
       : "border-amber-300/70 bg-amber-50/60 dark:border-amber-800/50 dark:bg-amber-950/20";
 
   return (
-    <div className={`rounded-[17px] border px-5 py-4 shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304] transition-colors ${tone}`}>
+    <div className={`rounded-[15px] border px-5 py-4 shadow-[0_3px_5px_-3px_#4e35430b,0_1px_2px_#30212d04] transition-colors ${tone}`}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-start gap-3">
           <div className="mt-0.5">

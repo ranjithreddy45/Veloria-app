@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { isLandingPath, isRecordId, titleTakesDot } from "./title-dot";
 
-// The gold full stop after a page title belongs to landing and list pages
-// only. These are the rules TitleDot applies to the current path.
+// The path rules: which pages are landing or list pages (they take the
+// "Related work" line) and which are one record, a form or a portal page.
+// Page titles no longer end in a gold full stop.
 
 describe("isRecordId", () => {
   it("knows a cuid, a number and a uuid", () => {
@@ -54,20 +55,10 @@ describe("isLandingPath", () => {
 });
 
 describe("titleTakesDot", () => {
-  it("adds the full stop to a landing title", () => {
-    expect(titleTakesDot("Invoices", "/invoices")).toBe(true);
-    expect(titleTakesDot("Follow-ups", "/leads/followups")).toBe(true);
-  });
-
-  it("never doubles punctuation", () => {
-    for (const title of ["All done.", "Good morning, Asha!", "What is due today?", "Bookings (archived)", "Loading…"]) {
-      expect(titleTakesDot(title, "/my-work"), title).toBe(false);
-    }
-  });
-
-  it("adds nothing to an empty title or a record page", () => {
-    expect(titleTakesDot("  ", "/invoices")).toBe(false);
+  it("is false for every title: the design has no dot after a page title", () => {
+    expect(titleTakesDot("Invoices", "/invoices")).toBe(false);
+    expect(titleTakesDot("Follow-ups", "/leads/followups")).toBe(false);
+    expect(titleTakesDot("All done.", "/my-work")).toBe(false);
     expect(titleTakesDot("Sai Varma", "/contacts/cmyag6qpy000t0ekizp5uey9e")).toBe(false);
-    expect(titleTakesDot("New lead", "/leads/new")).toBe(false);
   });
 });

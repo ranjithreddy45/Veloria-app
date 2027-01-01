@@ -598,7 +598,7 @@ export function QuotationCalculator({
             <div className={field}>
               <Label>Link to lead (optional)</Label>
               <Select value={leadId || NONE} onValueChange={onPickLead} disabled={isRevise}>
-                <SelectTrigger><SelectValue placeholder="No lead" /></SelectTrigger>
+                <SelectTrigger className="w-full min-w-0 [&>span]:truncate"><SelectValue placeholder="No lead" /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value={NONE}>No lead</SelectItem>
                   {leads.map((l) => (
@@ -622,7 +622,7 @@ export function QuotationCalculator({
                 }}
                 disabled={placementLocked}
               >
-                <SelectTrigger><SelectValue placeholder="Select venue" /></SelectTrigger>
+                <SelectTrigger className="w-full min-w-0 [&>span]:truncate"><SelectValue placeholder="Select venue" /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value={NONE}>—</SelectItem>
                   {venues.map((v) => (
@@ -668,7 +668,7 @@ export function QuotationCalculator({
                   {mustPickOutsideRate && <span className="text-destructive"> *</span>}
                 </Label>
                 <Select value={outsideRate != null ? String(outsideRate) : NONE} onValueChange={(v) => setCustomTaxRate(v === NONE ? "" : v)}>
-                  <SelectTrigger>
+                  <SelectTrigger className="w-full min-w-0 [&>span]:truncate">
                     <SelectValue placeholder="Choose the GST rate" />
                   </SelectTrigger>
                   <SelectContent>
@@ -710,7 +710,7 @@ export function QuotationCalculator({
                     setTaxSlabId(v === NONE ? "" : v);
                   }}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger className="w-full min-w-0 [&>span]:truncate">
                     <SelectValue placeholder="Choose the GST rate" />
                   </SelectTrigger>
                   <SelectContent>
@@ -773,7 +773,7 @@ export function QuotationCalculator({
             <div className={field}>
               <Label>Time slot{placementLocked && <Lock className="ml-1 inline size-3 text-muted-foreground" />}</Label>
               <Select value={timeSlot || NONE} onValueChange={(v) => setTimeSlot(v === NONE ? "" : v)} disabled={placementLocked}>
-                <SelectTrigger><SelectValue placeholder="Select slot" /></SelectTrigger>
+                <SelectTrigger className="w-full min-w-0 [&>span]:truncate"><SelectValue placeholder="Select slot" /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value={NONE}>—</SelectItem>
                   {QUOTE_CATALOG.timeSlots.map((s) => (
@@ -834,7 +834,7 @@ export function QuotationCalculator({
                 <div className={field}>
                   <Label>Food plan (per plate × guests)</Label>
                   <Select value={foodPackageId || NONE} onValueChange={(v) => setFoodPackageId(v === NONE ? "" : v)}>
-                    <SelectTrigger><SelectValue placeholder="No food" /></SelectTrigger>
+                    <SelectTrigger className="w-full min-w-0 [&>span]:truncate"><SelectValue placeholder="No food" /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value={NONE}>No food</SelectItem>
                       {QUOTE_CATALOG.food.map((f) => (
@@ -854,7 +854,7 @@ export function QuotationCalculator({
                 <div className={field}>
                   <Label>Hall charge (per hour)</Label>
                   <Select value={hallRate || NONE} onValueChange={(v) => setHallRate(v === NONE ? "" : v)}>
-                    <SelectTrigger><SelectValue placeholder="Select hall rate" /></SelectTrigger>
+                    <SelectTrigger className="w-full min-w-0 [&>span]:truncate"><SelectValue placeholder="Select hall rate" /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value={NONE}>Select hall rate</SelectItem>
                       {QUOTE_CATALOG.hallRates.map((r) => (
@@ -884,7 +884,7 @@ export function QuotationCalculator({
             <div className={field}>
               <Label>Decor plan (fixed)</Label>
               <Select value={decorId || NONE} onValueChange={(v) => setDecorId(v === NONE ? "" : v)}>
-                <SelectTrigger><SelectValue placeholder="No decor" /></SelectTrigger>
+                <SelectTrigger className="w-full min-w-0 [&>span]:truncate"><SelectValue placeholder="No decor" /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value={NONE}>No decor</SelectItem>
                   {QUOTE_CATALOG.decor.map((d) => (
@@ -898,7 +898,7 @@ export function QuotationCalculator({
             <div className={field}>
               <Label>Photography / Videography</Label>
               <Select value={photographyId || NONE} onValueChange={(v) => setPhotographyId(v === NONE ? "" : v)}>
-                <SelectTrigger><SelectValue placeholder="None" /></SelectTrigger>
+                <SelectTrigger className="w-full min-w-0 [&>span]:truncate"><SelectValue placeholder="None" /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value={NONE}>None</SelectItem>
                   {QUOTE_CATALOG.photography.map((p) => (
@@ -917,7 +917,7 @@ export function QuotationCalculator({
             <div className={field}>
               <Label>Cake plan (rate/kg × kg)</Label>
               <Select value={cakeId || NONE} onValueChange={(v) => setCakeId(v === NONE ? "" : v)}>
-                <SelectTrigger><SelectValue placeholder="No cake" /></SelectTrigger>
+                <SelectTrigger className="w-full min-w-0 [&>span]:truncate"><SelectValue placeholder="No cake" /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value={NONE}>No cake</SelectItem>
                   {QUOTE_CATALOG.cake.map((c) => (
@@ -1017,7 +1017,7 @@ export function QuotationCalculator({
                           value={line.vendorPackageId || NONE}
                           onValueChange={(v) => v !== NONE && pickPackage(line.id!, v)}
                         >
-                          <SelectTrigger>
+                          <SelectTrigger className="w-full min-w-0 [&>span]:truncate">
                             <SelectValue placeholder={pkgOptions.length ? "Choose a package" : "No active packages"} />
                           </SelectTrigger>
                           <SelectContent>
@@ -1117,7 +1117,7 @@ export function QuotationCalculator({
                               }
                               disabled={!discountAllowed}
                             >
-                              <SelectTrigger>
+                              <SelectTrigger className="w-full min-w-0 [&>span]:truncate">
                                 <SelectValue placeholder={discountAllowed ? "No discount" : "Not allowed"} />
                               </SelectTrigger>
                               <SelectContent>

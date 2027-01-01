@@ -3,10 +3,9 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Plus, Loader2, LifeBuoy, Inbox, BookOpen, Headphones } from "lucide-react";
+import { Plus, Loader2, LifeBuoy, Inbox, BookOpen, Headphones, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
 } from "@/components/ui/dialog";
@@ -16,8 +15,11 @@ import { RememberedTabs } from "@/components/view-memory/remembered-tabs";
 import { StatusPill } from "@/components/shared/status-pill";
 import { formatDate } from "@/lib/utils";
 import { createTicket, seedHelpdeskCategories } from "@/actions/hr-helpdesk.actions";
-import { LOOK_CARD, LOOK_LABEL } from "@/lib/ui/workspace-look";
-import { ListTabsList, ListTabsTrigger } from "@/components/ui/list-card";
+import { LOOK_LABEL } from "@/lib/ui/workspace-look";
+import { ListBody, ListCard, ListTabsList, ListTabsTrigger, ListToolbar, listToolClass } from "@/components/ui/list-card";
+import { Badge } from "@/components/ui/badge";
+import { EmptyState } from "@/components/ui/empty-state";
+import { RowTitle, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableRowChevron } from "@/components/ui/table";
 
 export const HD_STATUS_HUE: Record<string, "slate" | "amber" | "blue" | "emerald" | "neutral"> = { OPEN: "slate", IN_PROGRESS: "amber", WAITING: "blue", RESOLVED: "emerald", CLOSED: "neutral" };
 export const HD_STATUS_LABEL: Record<string, string> = { OPEN: "Open", IN_PROGRESS: "In progress", WAITING: "Waiting", RESOLVED: "Resolved", CLOSED: "Closed" };
@@ -28,83 +30,118 @@ interface Cat { id: string; name: string; slaHours: number }
 interface Article { id: string; title: string; body: string; isPublished: boolean; category: { name: string } | null }
 
 export function HelpdeskHome({
-  mine, assigned, isAgent, queue, requesters, categories, articles, canAdmin,
+  mine, assigned, isAgent, queue, requesters, articles, canAdmin,
 }: {
   mine: Ticket[]; assigned: Ticket[]; isAgent: boolean; queue: Ticket[]; requesters: Record<string, { name: string | null }>;
-  categories: Cat[]; articles: Article[]; canAdmin: boolean;
+  articles: Article[]; canAdmin: boolean;
 }) {
   return (
-    <RememberedTabs name="helpdesk-home:tab" defaultValue="mine" values={isAgent ? ["mine", "queue", "kb"] : ["mine", "kb"]}>
-      <ListTabsList className="md:px-0">
-        <ListTabsTrigger value="mine" className="gap-1.5"><LifeBuoy className="size-3.5" /> My tickets</ListTabsTrigger>
-        {isAgent && <ListTabsTrigger value="queue" className="gap-1.5"><Headphones className="size-3.5" /> Agent queue{queue.length ? ` (${queue.length})` : ""}</ListTabsTrigger>}
-        <ListTabsTrigger value="kb" className="gap-1.5"><BookOpen className="size-3.5" /> Knowledge base</ListTabsTrigger>
-      </ListTabsList>
+    <ListCard>
+      <RememberedTabs name="helpdesk-home:tab" defaultValue="mine" values={isAgent ? ["mine", "queue", "kb"] : ["mine", "kb"]}>
+        <ListTabsList>
+          <ListTabsTrigger value="mine" icon={<LifeBuoy />} count={mine.length + (isAgent ? assigned.length : 0)}>My tickets</ListTabsTrigger>
+          {isAgent && <ListTabsTrigger value="queue" icon={<Headphones />} count={queue.length}>Agent queue</ListTabsTrigger>}
+          <ListTabsTrigger value="kb" icon={<BookOpen />} count={articles.length}>Knowledge base</ListTabsTrigger>
+        </ListTabsList>
 
-      <TabsContent value="mine" className="space-y-3">
-        <div className="flex justify-end"><RaiseDialog categories={categories} /></div>
-        {isAgent && assigned.length > 0 && (
-          <div>
-            <div className={`${LOOK_LABEL} mb-1.5`}>Assigned to you</div>
-            <TicketList tickets={assigned} />
-          </div>
-        )}
-        <div>
-          {isAgent && <div className={`${LOOK_LABEL} mb-1.5`}>Raised by you</div>}
-          {mine.length === 0 ? (
-            <div className="rounded-[17px] border border-dashed border-border bg-card/40 p-10 text-center text-body text-muted-foreground">No tickets yet. Raise one and HR will pick it up.</div>
-          ) : <TicketList tickets={mine} />}
-        </div>
-      </TabsContent>
-
-      {isAgent && (
-        <TabsContent value="queue" className="space-y-3">
-          {queue.length === 0 ? (
-            <div className="rounded-[17px] border border-dashed border-border bg-card/40 p-10 text-center text-body text-muted-foreground"><Inbox className="mx-auto size-7 text-muted-foreground/40" /><p className="mt-2">Queue is clear 🎉</p></div>
-          ) : <TicketList tickets={queue} showRequester requesters={requesters} />}
+        <TabsContent value="mine" className="mt-0">
+          {isAgent && assigned.length > 0 && (
+            <>
+              <div className={`${LOOK_LABEL} px-[15px] pb-2 pt-4 sm:px-[22px]`}>Assigned to you</div>
+              <ListBody><TicketList tickets={assigned} /></ListBody>
+            </>
+          )}
+          {isAgent && <div className={`${LOOK_LABEL} px-[15px] pb-2 pt-4 sm:px-[22px]`}>Raised by you</div>}
+          <ListBody>
+            {mine.length === 0 ? (
+              <EmptyState
+                icon={<LifeBuoy />}
+                title="No tickets yet"
+                description="Raise one with Raise a ticket and HR will pick it up. You can follow it here until it is closed."
+              />
+            ) : <TicketList tickets={mine} />}
+          </ListBody>
         </TabsContent>
-      )}
 
-      <TabsContent value="kb" className="space-y-3">
-        {canAdmin && <div className="flex justify-end"><Button variant="outline" size="sm" asChild><Link href="/people/helpdesk?kb=new">Manage articles</Link></Button></div>}
-        {articles.length === 0 ? (
-          <div className="rounded-[17px] border border-dashed border-border bg-card/40 p-10 text-center text-body text-muted-foreground">No articles yet. {canAdmin ? "Publish FAQs so staff self-serve." : ""}</div>
-        ) : (
-          <div className="space-y-2.5">
-            {articles.map((a) => (
-              <details key={a.id} className={`${LOOK_CARD} p-4`}>
-                <summary className="cursor-pointer font-medium">{a.title}{a.category ? <span className="ml-2 text-detail font-normal text-muted-foreground">{a.category.name}</span> : null}{!a.isPublished && <StatusPill label="Draft" hue="slate" size="xs" className="ml-2" />}</summary>
-                <p className="mt-2 whitespace-pre-wrap text-body text-muted-foreground">{a.body}</p>
-              </details>
-            ))}
-          </div>
+        {isAgent && (
+          <TabsContent value="queue" className="mt-0">
+            <ListBody>
+              {queue.length === 0 ? (
+                <EmptyState icon={<Inbox />} title="The queue is clear" description="New tickets from the team show here, the most urgent first." />
+              ) : <TicketList tickets={queue} showRequester requesters={requesters} />}
+            </ListBody>
+          </TabsContent>
         )}
-      </TabsContent>
-    </RememberedTabs>
+
+        <TabsContent value="kb" className="mt-0">
+          {canAdmin && (
+            <ListToolbar>
+              <Link href="/people/helpdesk?kb=new" className={listToolClass()}>Manage articles</Link>
+            </ListToolbar>
+          )}
+          <ListBody>
+            {articles.length === 0 ? (
+              <EmptyState
+                icon={<BookOpen />}
+                title="No articles yet"
+                description={canAdmin ? "Publish answers to common questions so the team can help themselves." : "HR has not published any answers yet. Raise a ticket instead."}
+              />
+            ) : (
+              <div className="divide-y divide-[color:var(--look-rule,var(--border))]">
+                {articles.map((a) => (
+                  <details key={a.id} className="group px-[15px] py-[14px] sm:px-[22px]">
+                    <summary className="flex min-h-10 cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-1 rounded-[8px] text-[13.7px] font-[620] text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+                      <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-90" aria-hidden />
+                      {a.title}
+                      {a.category ? <span className="text-[12px] font-normal text-muted-foreground">{a.category.name}</span> : null}
+                      {!a.isPublished && <Badge variant="grey">Draft</Badge>}
+                    </summary>
+                    <p className="mt-2 whitespace-pre-wrap pl-6 text-[13px] leading-relaxed text-muted-foreground">{a.body}</p>
+                  </details>
+                ))}
+              </div>
+            )}
+          </ListBody>
+        </TabsContent>
+      </RememberedTabs>
+    </ListCard>
   );
 }
 
 function TicketList({ tickets, showRequester, requesters }: { tickets: Ticket[]; showRequester?: boolean; requesters?: Record<string, { name: string | null }> }) {
   return (
-    <div className={`${LOOK_CARD} overflow-hidden divide-y`}>
-      {tickets.map((t) => (
-        <Link key={t.id} href={`/people/helpdesk/${t.id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-muted/40">
-          <span className="text-meta font-medium text-muted-foreground tabular-nums">#{t.number}</span>
-          <div className="min-w-0 flex-1">
-            <div className="truncate font-medium">{t.subject}</div>
-            <div className="text-detail text-muted-foreground">
-              {t.category?.name ?? "Uncategorised"}{showRequester && requesters?.[t.requesterId ?? ""] ? ` · ${requesters[t.requesterId!].name}` : ""} · {formatDate(t.createdAt)}
-            </div>
-          </div>
-          <StatusPill label={t.priority[0] + t.priority.slice(1).toLowerCase()} hue={HD_PRIO_HUE[t.priority]} size="xs" />
-          <StatusPill label={HD_STATUS_LABEL[t.status]} hue={HD_STATUS_HUE[t.status]} size="xs" />
-        </Link>
-      ))}
-    </div>
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead>Subject</TableHead>
+          <TableHead>Topic</TableHead>
+          {showRequester && <TableHead>Raised by</TableHead>}
+          <TableHead>Raised on</TableHead>
+          <TableHead>Priority</TableHead>
+          <TableHead>Status</TableHead>
+          <TableHead className="w-[34px]"><span className="sr-only">Open</span></TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {tickets.map((t) => (
+          <TableRow key={t.id}>
+            <TableCell>
+              <RowTitle sub={<span className="numeric">#{t.number}</span>} href={`/people/helpdesk/${t.id}`}>{t.subject}</RowTitle>
+            </TableCell>
+            <TableCell>{t.category?.name ?? "Uncategorised"}</TableCell>
+            {showRequester && <TableCell>{requesters?.[t.requesterId ?? ""]?.name ?? "—"}</TableCell>}
+            <TableCell>{formatDate(t.createdAt)}</TableCell>
+            <TableCell><StatusPill label={t.priority[0] + t.priority.slice(1).toLowerCase()} hue={HD_PRIO_HUE[t.priority]} size="xs" /></TableCell>
+            <TableCell><StatusPill label={HD_STATUS_LABEL[t.status]} hue={HD_STATUS_HUE[t.status]} size="xs" /></TableCell>
+            <TableRowChevron href={`/people/helpdesk/${t.id}`} label={`Open ticket ${t.number}`} />
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
   );
 }
 
-function RaiseDialog({ categories }: { categories: Cat[] }) {
+export function RaiseDialog({ categories }: { categories: Cat[] }) {
   const router = useRouter();
   const [open, setOpen] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
@@ -159,7 +196,7 @@ export function SeedCategoriesButton() {
   const router = useRouter();
   const [busy, setBusy] = React.useState(false);
   return (
-    <Button variant="outline" size="sm" disabled={busy} onClick={async () => { setBusy(true); await seedHelpdeskCategories(); setBusy(false); router.refresh(); }}>
+    <Button variant="outline" disabled={busy} onClick={async () => { setBusy(true); await seedHelpdeskCategories(); setBusy(false); router.refresh(); }}>
       {busy ? <Loader2 className="size-3.5 animate-spin" /> : "Set up categories"}
     </Button>
   );

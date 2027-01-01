@@ -94,7 +94,7 @@ export default async function VendorPerformancePage() {
                           <BuildingIcon className="size-4 text-primary" />
                         </div>
                         <div>
-                          <CardTitle className="text-base">
+                          <CardTitle>
                             {vendor?.name || "Unknown Vendor"}
                           </CardTitle>
                           <p className="text-xs text-muted-foreground">

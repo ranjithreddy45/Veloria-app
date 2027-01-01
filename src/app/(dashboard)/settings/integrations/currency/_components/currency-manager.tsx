@@ -223,7 +223,7 @@ export function CurrencyManager({ currencies }: CurrencyManagerProps) {
       <Card>
         <CardHeader className="flex flex-row items-center justify-between">
           <div>
-            <CardTitle className="text-lg">Currencies</CardTitle>
+            <CardTitle>Currencies</CardTitle>
             <CardDescription>
               All exchange rates are relative to INR (Indian Rupee) as the base
               currency.
@@ -447,7 +447,7 @@ export function CurrencyManager({ currencies }: CurrencyManagerProps) {
       {/* Currency Conversion Calculator */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-lg">Currency converter</CardTitle>
+          <CardTitle>Currency converter</CardTitle>
           <CardDescription>
             Quickly convert amounts between configured currencies.
           </CardDescription>

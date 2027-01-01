@@ -12,22 +12,22 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { toast } from "sonner";
 import {
-  ShieldAlert,
-  ShieldCheck,
-  ShieldQuestion,
   ScanLine,
   Check,
   Ban,
   ExternalLink,
   Sparkles,
 } from "lucide-react";
-import { formatINR, cn } from "@/lib/utils";
-import { ShieldAlertIcon } from "lucide-react";
+import { formatINR } from "@/lib/utils";
 import { PageHeader } from "@/components/layout/page-header";
 import { StatTile } from "@/components/ui/stat-tile";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Button } from "@/components/ui/button";
-import { SegmentedControl, type SegmentOption } from "@/components/ui/segmented-control";
+import { type SegmentOption } from "@/components/ui/segmented-control";
+import { Badge } from "@/components/ui/badge";
+import { MetricStrip } from "@/components/ui/metric-strip";
+import { ListBody, ListCard, ListTab, ListTabs } from "@/components/ui/list-card";
+import { LOOK_LINK, LOOK_ROW_NAME, LOOK_ROW_SUB } from "@/lib/ui/workspace-look";
 import {
   Table,
   TableHeader,
@@ -41,7 +41,6 @@ import {
   setAnomalyStatus,
   type AnomalyRow,
 } from "@/actions/finance-anomaly.actions";
-import { HEAD_BUTTONS } from "@/app/(dashboard)/finance/_lib/look";
 
 type StatusParam = "all" | "open" | "resolved" | "ignored";
 type Severity = "LOW" | "MEDIUM" | "HIGH";
@@ -53,17 +52,11 @@ const FILTER_OPTIONS: SegmentOption<StatusParam>[] = [
   { value: "ignored", label: "Ignored", tone: "na" },
 ];
 
-const SEVERITY_PILL: Record<Severity, string> = {
-  HIGH: "bg-destructive/12 text-destructive",
-  MEDIUM: "bg-warning/15 text-warning",
-  LOW: "bg-muted text-muted-foreground",
-};
-
-const STATUS_PILL: Record<string, string> = {
-  OPEN: "bg-destructive/10 text-destructive",
-  RESOLVED: "bg-success/12 text-success",
-  IGNORED: "bg-muted text-muted-foreground",
-};
+// The design's pastel badge families.
+const SEVERITY_TONE: Record<Severity, "red" | "gold" | "grey"> = { HIGH: "red", MEDIUM: "gold", LOW: "grey" };
+const SEVERITY_WORD: Record<Severity, string> = { HIGH: "High", MEDIUM: "Medium", LOW: "Low" };
+const STATUS_TONE: Record<string, "red" | "teal" | "grey"> = { OPEN: "red", RESOLVED: "teal", IGNORED: "grey" };
+const STATUS_WORD: Record<string, string> = { OPEN: "Open", RESOLVED: "Resolved", IGNORED: "Ignored" };
 
 const TYPE_LABEL: Record<string, string> = {
   DUPLICATE_PAYMENT: "Duplicate payment",
@@ -137,74 +130,40 @@ export function AnomaliesWorkspace({ canWrite, anomalies, stats, filter }: Props
   return (
     <div className="space-y-6">
       <PageHeader
-        className={HEAD_BUTTONS}
-        icon={ShieldAlertIcon}
-        accent="rose"
         title="Anomalies"
-        description="Automated fraud and irregularity checks across payments and the ledger, with a simple review queue."
-      >
-        {canWrite && (
-          <Button onClick={runDetection} disabled={running}>
-            <ScanLine className="size-4" />
-            {running ? "Scanning…" : "Run detection"}
-          </Button>
-        )}
-      </PageHeader>
+        description="Investigate unusual payments and ledger entries, then resolve or ignore each alert."
+        actions={
+          canWrite ? (
+            <Button onClick={runDetection} disabled={running}>
+              <ScanLine className="size-4" />
+              {running ? "Scanning…" : "Run detection"}
+            </Button>
+          ) : undefined
+        }
+      />
 
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <StatTile
-          label="Open anomalies"
-          value={stats.open}
-          accent="rose"
-          icon={<ShieldAlert className="size-4" />}
-          sub="Awaiting review"
-        />
-        <StatTile
-          label="High severity"
-          value={stats.high}
-          accent="rose"
-          icon={<ShieldAlert className="size-4" />}
-          sub="Likely fraud"
-        />
-        <StatTile
-          label="Medium severity"
-          value={stats.medium}
-          accent="amber"
-          icon={<ShieldQuestion className="size-4" />}
-          sub="Worth a look"
-        />
-        <StatTile
-          label="Low severity"
-          value={stats.low}
-          accent="cyan"
-          icon={<ShieldCheck className="size-4" />}
-          sub="Informational"
-        />
-      </div>
+      {/* The review queue in one line (the owner's design). */}
+      <MetricStrip>
+        <StatTile label="Open anomalies" value={stats.open} sub="Awaiting review" />
+        <StatTile label="High severity" value={stats.high} sub="Likely fraud" />
+        <StatTile label="Medium severity" value={stats.medium} sub="Worth a look" />
+        <StatTile label="Low severity" value={stats.low} sub="Informational" />
+      </MetricStrip>
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <SegmentedControl
-          options={FILTER_OPTIONS}
-          value={filter}
-          onChange={setFilter}
-          ariaLabel="Filter anomalies by status"
-          size="sm"
-        />
-        <p className="text-xs text-muted-foreground">
-          Accountant view —{" "}
-          <Link href="/finance/reports" className="font-medium text-foreground underline-offset-2 hover:underline">
-            shareable statements
-          </Link>{" "}
-          live in Reports.
-        </p>
-      </div>
-
-      <div className="overflow-hidden rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304]">
+      {/* One list card: the status filter is its tab row. */}
+      <ListCard>
+        <ListTabs label="Filter anomalies by status">
+          {FILTER_OPTIONS.map((o) => (
+            <ListTab key={o.value} active={filter === o.value} count={o.value === "open" ? stats.open : null} onClick={() => setFilter(o.value)}>
+              {o.label}
+            </ListTab>
+          ))}
+        </ListTabs>
         {anomalies.length === 0 ? (
           <EmptyState
             tone="success"
             icon={<Sparkles className="size-5" />}
-            title="No anomalies — clean books ✨"
+            title="No anomalies: the books look clean"
             description={
               filter === "all"
                 ? canWrite
@@ -214,16 +173,16 @@ export function AnomaliesWorkspace({ canWrite, anomalies, stats, filter }: Props
             }
           />
         ) : (
+          <ListBody>
           <Table>
             <TableHeader>
               <TableRow>
+                <TableHead>Alert</TableHead>
                 <TableHead className="w-[120px]">Severity</TableHead>
-                <TableHead className="w-[170px]">Type</TableHead>
-                <TableHead>Detail</TableHead>
-                <TableHead className="text-right w-[140px]">Amount</TableHead>
+                <TableHead className="w-[140px] text-right">Amount</TableHead>
                 <TableHead className="w-[130px]">Detected</TableHead>
-                <TableHead className="w-[110px]">Status</TableHead>
-                {canWrite && <TableHead className="text-right w-[180px]">Actions</TableHead>}
+                <TableHead className="w-[120px]">Status</TableHead>
+                {canWrite && <TableHead className="w-[200px] text-right">Actions</TableHead>}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -232,37 +191,22 @@ export function AnomaliesWorkspace({ canWrite, anomalies, stats, filter }: Props
                 const busy = pendingId === a.id;
                 return (
                   <TableRow key={a.id}>
+                    {/* The finding is read in full, so it wraps under the alert's name. */}
+                    <TableCell className="min-w-[240px] max-w-[460px] whitespace-normal py-3">
+                      <span className={LOOK_ROW_NAME}>{TYPE_LABEL[a.type] ?? a.type}</span>
+                      <span className={LOOK_ROW_SUB}>{a.message}</span>
+                    </TableCell>
                     <TableCell>
-                      <span
-                        className={cn(
-                          "inline-flex items-center rounded-full px-2 py-0.5 text-meta font-medium",
-                          SEVERITY_PILL[sev],
-                        )}
-                      >
-                        {sev}
-                      </span>
+                      <Badge variant={SEVERITY_TONE[sev]} dot>{SEVERITY_WORD[sev]}</Badge>
                     </TableCell>
-                    <TableCell className="text-sm font-medium">
-                      {TYPE_LABEL[a.type] ?? a.type}
+                    <TableCell className="text-right numeric">
+                      {a.amount === null ? "—" : <b>{formatINR(a.amount)}</b>}
                     </TableCell>
-                    <TableCell className="max-w-[420px] text-sm text-muted-foreground">
-                      {a.message}
-                    </TableCell>
-                    <TableCell className="text-right text-sm numeric">
-                      {a.amount === null ? "—" : formatINR(a.amount)}
-                    </TableCell>
-                    <TableCell className="text-sm numeric text-muted-foreground">
+                    <TableCell className="numeric">
                       {fmtDate(a.detectedAt)}
                     </TableCell>
                     <TableCell>
-                      <span
-                        className={cn(
-                          "inline-flex items-center rounded-full px-2 py-0.5 text-meta font-medium",
-                          STATUS_PILL[a.status] ?? STATUS_PILL.OPEN,
-                        )}
-                      >
-                        {a.status}
-                      </span>
+                      <Badge variant={STATUS_TONE[a.status] ?? "red"} dot>{STATUS_WORD[a.status] ?? a.status}</Badge>
                     </TableCell>
                     {canWrite && (
                       <TableCell className="text-right">
@@ -271,6 +215,7 @@ export function AnomaliesWorkspace({ canWrite, anomalies, stats, filter }: Props
                             <Button
                               size="sm"
                               variant="outline"
+                              className="max-sm:h-10"
                               disabled={busy}
                               onClick={() => changeStatus(a.id, "RESOLVED")}
                             >
@@ -280,6 +225,7 @@ export function AnomaliesWorkspace({ canWrite, anomalies, stats, filter }: Props
                             <Button
                               size="sm"
                               variant="ghost"
+                              className="max-sm:h-10"
                               disabled={busy}
                               onClick={() => changeStatus(a.id, "IGNORED")}
                             >
@@ -293,7 +239,7 @@ export function AnomaliesWorkspace({ canWrite, anomalies, stats, filter }: Props
                             variant="ghost"
                             disabled={busy}
                             onClick={() => changeStatus(a.id, "RESOLVED")}
-                            className="text-muted-foreground"
+                            className="text-muted-foreground max-sm:h-10"
                           >
                             Reopen as resolved
                           </Button>
@@ -305,12 +251,20 @@ export function AnomaliesWorkspace({ canWrite, anomalies, stats, filter }: Props
               })}
             </TableBody>
           </Table>
+          </ListBody>
         )}
-      </div>
+      </ListCard>
 
-      <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-        <ExternalLink className="size-3" />
-        Anomalies are flagged heuristically — always confirm against source documents before acting.
+      <p className="flex items-start gap-1.5 text-[12px] leading-relaxed text-muted-foreground">
+        <ExternalLink aria-hidden className="mt-0.5 size-3 shrink-0" />
+        <span>
+          Anomalies are flagged by simple rules. Always confirm against source documents before acting. Shareable statements for
+          the accountant live in{" "}
+          <Link href="/finance/reports" className={LOOK_LINK}>
+            Reports
+          </Link>
+          .
+        </span>
       </p>
     </div>
   );

@@ -9,7 +9,7 @@ import {
   getOrgDocuments, getDocumentCategories, getDocumentTemplates, getExpiringDocuments,
 } from "@/actions/hr-documents.actions";
 import { prisma } from "@/lib/prisma";
-import { DocumentsHome } from "./_components/documents-home";
+import { DocumentActions, DocumentsHome } from "./_components/documents-home";
 
 export const metadata: Metadata = { title: "Documents" };
 
@@ -34,11 +34,17 @@ export default async function DocumentsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Documents"
-        description="Company policies with read-acknowledgement tracking, employee documents, expiry reminders, and mail-merge letter templates."
-      />
+        description="Manage employee files, expiring documents, policy acknowledgements and letter templates."
+      >
+        <DocumentActions
+          categories={categories as never}
+          employees={lookups.managers as never}
+          canWrite={canWrite}
+          canAdmin={canAdmin}
+        />
+      </PageHeader>
       <DocumentsHome
         docs={docs as never}
-        categories={categories as never}
         employees={lookups.managers as never}
         templates={templates as never}
         expiring={expiring as never}

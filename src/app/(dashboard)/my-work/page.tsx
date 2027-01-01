@@ -1,11 +1,8 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowRight } from "lucide-react";
 import { auth } from "@/../auth";
 import { getMyWorkqueue } from "@/actions/workqueue.actions";
 import { PageHeader } from "@/components/layout/page-header";
-import { LOOK_BUTTON } from "@/lib/ui/workspace-look";
 import { Workqueue } from "./_components/workqueue";
 import { listMyOpenHrTasks } from "@/actions/hr-ops-followup.actions";
 import { MyHrTasks } from "./_components/my-hr-tasks";
@@ -24,23 +21,11 @@ export default async function MyWorkPage() {
   const [data, hrTasks, hrToday, hiring] = await Promise.all([getMyWorkqueue(), listMyOpenHrTasks().catch(() => []), getMyHrOpsToday().catch(() => ({ checklist: null, eod: null })), getMyHiringWaiting().catch(() => null)]);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
-        title="Workqueue"
-        description="Everything assigned to you, today and overdue: tasks, leads and bookings."
-      >
-        {/* The three shortcuts that used to sit in a strip under the number tiles. */}
-        {[
-          { href: "/leads", label: "My leads" },
-          { href: "/bookings", label: "My bookings" },
-          { href: "/tasks", label: "All tasks" },
-        ].map((l) => (
-          <Link key={l.href} href={l.href} className={`${LOOK_BUTTON} max-sm:flex-1 max-sm:px-2.5`}>
-            {l.label}
-            <ArrowRight className="size-3.5 text-muted-foreground" aria-hidden />
-          </Link>
-        ))}
-      </PageHeader>
+        title="My Work"
+        description="Finish today's assignments and follow up on your leads and bookings."
+      />
       <MyHrToday data={hrToday} />
       <MyHiringPart waiting={hiring} />
       <MyHrTasks rows={hrTasks} />

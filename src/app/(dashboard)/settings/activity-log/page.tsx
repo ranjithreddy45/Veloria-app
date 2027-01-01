@@ -23,9 +23,9 @@ export default async function ActivityLogPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Activity log"
+        title="Activity Log"
         help={<PageHelp id="activity-log" />}
-        description="Track all actions and changes across the system."
+        description="Filter the audit trail by record type or person to see who changed what."
       />
       <ActivityLogList
         initialLogs={logs}

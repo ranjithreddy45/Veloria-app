@@ -1,16 +1,19 @@
 "use client";
 
-import { Search, MessageCircle } from "lucide-react";
-import { Input } from "@/components/ui/input";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { MessageCircle } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Face, ListSearch, ListTab } from "@/components/ui/list-card";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
 import { formatDistanceToNow } from "date-fns";
 import type { ConversationSummary } from "@/actions/whatsapp.actions";
 import { useRememberedState } from "@/hooks/use-remembered-state";
+import { LOOK_ROW_SUB } from "@/lib/ui/workspace-look";
 
 // ============================================================
-// Conversation List — Left panel of the WhatsApp inbox (Weflux-style).
+// Conversation List: the left pane of the WhatsApp inbox and console
+// (owner's design, 1 Jan 2027): search, All | Unreplied | Replied, then one
+// row per person. The open conversation has the pale rose ground.
 // ============================================================
 
 interface ConversationListProps {
@@ -19,35 +22,7 @@ interface ConversationListProps {
   onSelect: (contactId: string) => void;
 }
 
-function getInitials(name: string): string {
-  if (!name) return "?";
-  return name
-    .trim()
-    .split(/\s+/)
-    .map((n) => Array.from(n)[0])
-    .filter(Boolean)
-    .slice(0, 2)
-    .join("")
-    .toUpperCase();
-}
-
-// Weflux gives each contact a coloured avatar; mirror that with a stable
-// per-name colour so the list reads the same at a glance.
-const AVATAR_COLORS = [
-  "bg-orange-100 text-orange-700 dark:bg-orange-950/50 dark:text-orange-300",
-  "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300",
-  "bg-blue-100 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300",
-  "bg-violet-100 text-violet-700 dark:bg-violet-950/50 dark:text-violet-300",
-  "bg-rose-100 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300",
-  "bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300",
-];
-function avatarColor(name: string): string {
-  let h = 0;
-  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
-  return AVATAR_COLORS[h % AVATAR_COLORS.length];
-}
-
-type Tab = "all" | "unreplied";
+type Tab = "all" | "unreplied" | "replied";
 
 export function ConversationList({
   conversations,
@@ -56,96 +31,79 @@ export function ConversationList({
 }: ConversationListProps) {
   const [search, setSearch] = useRememberedState("conversation-list:search", "");
   const [tab, setTab] = useRememberedState<Tab>("conversation-list:tab", "all", {
-    accept: (v) => v === "all" || v === "unreplied",
+    accept: (v) => v === "all" || v === "unreplied" || v === "replied",
   });
 
   // "Unreplied" = the customer sent the last message (mirrors Weflux's tab).
   const unrepliedCount = conversations.filter((c) => c.lastDirection === "INBOUND").length;
+  // "Replied" = the last message is ours. A contact with no message at all is in neither.
+  const isReplied = (c: ConversationSummary) => c.lastDirection === "OUTBOUND" && Boolean(c.lastMessageAt);
+  const repliedCount = conversations.filter(isReplied).length;
 
   const filtered = conversations.filter((c) => {
     if (tab === "unreplied" && c.lastDirection !== "INBOUND") return false;
+    if (tab === "replied" && !isReplied(c)) return false;
     if (!search) return true;
     const q = search.toLowerCase();
     return c.contactName.toLowerCase().includes(q) || c.contactPhone.includes(q);
   });
 
   return (
-    <div className="flex h-full flex-col border-r">
-      {/* Header: title + count */}
-      <div className="flex items-center justify-between px-3 pt-3">
-        <div className="flex items-baseline gap-2">
-          <h2 className="text-sm font-semibold">Inbox</h2>
-          <span className="text-meta text-muted-foreground">
+    <div className="flex h-full min-w-0 flex-col md:border-r md:border-[color:var(--look-rule,var(--border))]">
+      {/* Title + count, search */}
+      <div className="px-3 pt-3 sm:px-4 sm:pt-4">
+        <div className="mb-2.5 flex items-baseline gap-2">
+          <h2 className="text-[15px] font-[675] tracking-[-0.02em] text-foreground">Inbox</h2>
+          <span className="text-[12px] text-muted-foreground">
             {conversations.length} {conversations.length === 1 ? "chat" : "chats"}
           </span>
         </div>
+        <ListSearch
+          placeholder="Find conversation"
+          aria-label="Search conversations by name or phone"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          className="md:max-w-none"
+        />
       </div>
 
-      {/* Search */}
-      <div className="p-3 pb-2">
-        <div className="relative">
-          <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            placeholder="Search conversations..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="pl-9 !border-none !outline-none !ring-0 focus:!ring-0 focus-visible:!ring-0 focus-visible:!ring-offset-0 !shadow-none bg-zinc-100 dark:bg-zinc-800 rounded-full"
-          />
-        </div>
-      </div>
-
-      {/* Filter tabs — All / Unreplied (Weflux-style) */}
-      <div className="flex items-center gap-1 border-b px-3 pb-2 text-[13px]">
+      {/* All | Unreplied | Replied */}
+      <div
+        role="group"
+        aria-label="Conversations by reply"
+        className="flex items-center gap-1 overflow-x-auto border-b border-[color:var(--look-rule,var(--border))] px-3 py-2 [scrollbar-width:none] sm:px-4 [&::-webkit-scrollbar]:hidden"
+      >
         {([
           { key: "all", label: "All", count: conversations.length },
           { key: "unreplied", label: "Unreplied", count: unrepliedCount },
+          { key: "replied", label: "Replied", count: repliedCount },
         ] as const).map((t) => (
-          <button
-            key={t.key}
-            type="button"
-            onClick={() => setTab(t.key)}
-            className={cn(
-              "rounded-md px-2 py-1 font-medium transition-colors",
-              tab === t.key
-                ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300"
-                : "text-muted-foreground hover:text-foreground"
-            )}
-          >
+          <ListTab key={t.key} active={tab === t.key} count={t.count} onClick={() => setTab(t.key)}>
             {t.label}
-            {t.count > 0 && (
-              <span
-                className={cn(
-                  "ml-1 rounded px-1 text-[11px] font-semibold",
-                  t.key === "unreplied" && t.count > 0
-                    ? "bg-rose-100 text-rose-600 dark:bg-rose-950/50 dark:text-rose-300"
-                    : "text-muted-foreground"
-                )}
-              >
-                {t.count}
-              </span>
-            )}
-          </button>
+          </ListTab>
         ))}
       </div>
 
       {/* Conversations */}
-      <ScrollArea className="flex-1 min-h-0">
+      <ScrollArea className="min-h-0 flex-1">
         {filtered.length === 0 ? (
-          <div className="flex flex-col items-center justify-center gap-2 p-8 text-center">
-            <MessageCircle className="size-8 text-muted-foreground/40" />
-            <p className="text-sm text-muted-foreground">
+          <div className="flex flex-col items-center justify-center gap-2 px-6 py-10 text-center">
+            <MessageCircle className="size-6 text-muted-foreground/60" aria-hidden />
+            <p className="text-[13px] leading-snug text-muted-foreground">
               {search
-                ? "No conversations match your search"
+                ? "No conversation matches your search."
                 : tab === "unreplied"
-                  ? "No unreplied conversations — you're all caught up."
-                  : "No conversations yet"}
+                  ? "Nobody is waiting for a reply."
+                  : tab === "replied"
+                    ? "No replied conversations yet."
+                    : "No conversations yet. They show here when a customer writes, or when you message a contact."}
             </p>
           </div>
         ) : (
-          <div className="divide-y">
+          <div>
             {filtered.map((conv) => {
-              const needsReply =
-                conv.lastDirection === "INBOUND" && selectedContactId !== conv.contactId;
+              const open = selectedContactId === conv.contactId;
+              const needsReply = conv.lastDirection === "INBOUND" && !open;
               const waitingFor =
                 conv.lastDirection === "INBOUND" && conv.lastMessageAt
                   ? formatDistanceToNow(new Date(conv.lastMessageAt))
@@ -153,75 +111,55 @@ export function ConversationList({
               return (
                 <button
                   key={conv.contactId}
+                  type="button"
                   onClick={() => onSelect(conv.contactId)}
                   aria-label={needsReply ? `${conv.contactName}, awaiting reply` : conv.contactName}
+                  aria-current={open ? "true" : undefined}
                   className={cn(
-                    "flex w-full min-w-0 items-start gap-3 p-3 pr-6 text-left transition-colors hover:bg-muted/50",
-                    needsReply && "bg-emerald-50/40 dark:bg-emerald-950/10",
-                    selectedContactId === conv.contactId &&
-                      "bg-emerald-50/60 dark:bg-emerald-950/20 border-l-2 border-emerald-600"
+                    "flex w-full min-w-0 items-start gap-[11px] border-b border-[color:var(--look-rule,var(--border))] px-3 py-3.5 text-left outline-none transition-colors hover:bg-[color:var(--look-hover,transparent)] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/60 sm:px-4",
+                    open && "bg-accent hover:bg-accent"
                   )}
                 >
-                  <Avatar className="size-10 shrink-0">
-                    <AvatarFallback
-                      className={cn("text-xs font-medium", avatarColor(conv.contactName))}
-                    >
-                      {getInitials(conv.contactName)}
-                    </AvatarFallback>
-                  </Avatar>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex w-full min-w-0 items-center justify-between gap-2">
-                      <div className="flex min-w-0 flex-1 items-center gap-1.5">
-                        {needsReply && (
-                          <span aria-hidden className="size-2 shrink-0 rounded-full bg-emerald-600" />
-                        )}
-                        <p
+                  <Face name={conv.contactName} seed={conv.contactId} />
+                  <span className="min-w-0 flex-1">
+                    <span className="flex w-full min-w-0 items-center justify-between gap-2">
+                      <span className="flex min-w-0 flex-1 items-center gap-1.5">
+                        {needsReply && <span aria-hidden className="size-2 shrink-0 rounded-full bg-primary" />}
+                        <span
                           className={cn(
-                            "truncate text-sm text-foreground",
-                            needsReply ? "font-semibold" : "font-medium"
+                            "truncate text-[13.7px] leading-[1.4] tracking-[-0.012em] text-foreground",
+                            needsReply ? "font-[700]" : "font-[620]"
                           )}
                         >
                           {conv.contactName}
-                        </p>
-                      </div>
+                        </span>
+                      </span>
                       {conv.lastMessageAt && (
                         <span
+                          suppressHydrationWarning
                           className={cn(
-                            "shrink-0 text-meta whitespace-nowrap",
-                            needsReply
-                              ? "font-medium text-emerald-700 dark:text-emerald-400"
-                              : "text-muted-foreground"
+                            "shrink-0 whitespace-nowrap text-[11.5px]",
+                            needsReply ? "font-[620] text-primary" : "text-muted-foreground"
                           )}
                         >
                           {formatDistanceToNow(new Date(conv.lastMessageAt), { addSuffix: true })}
                         </span>
                       )}
-                    </div>
-                    <p
-                      className={cn(
-                        "truncate text-xs",
-                        needsReply ? "text-foreground/80" : "text-muted-foreground"
-                      )}
-                    >
+                    </span>
+                    <span className={cn(LOOK_ROW_SUB, "truncate", needsReply && "text-foreground/80")}>
                       {conv.lastDirection === "OUTBOUND" && <span className="mr-1">You:</span>}
                       {conv.lastMessage || "No messages"}
-                    </p>
-                    <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                      <p className="truncate text-meta text-muted-foreground/70">
-                        {conv.contactPhone}
-                      </p>
-                      {conv.isNewLead && (
-                        <span className="shrink-0 rounded bg-blue-50 px-1.5 py-0.5 text-[11px] font-medium text-blue-600 dark:bg-blue-950/40 dark:text-blue-300">
-                          New Lead
-                        </span>
-                      )}
+                    </span>
+                    <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                      <span className="truncate text-[11.5px] text-muted-foreground">{conv.contactPhone}</span>
+                      {conv.isNewLead && <Badge variant="blue">New lead</Badge>}
                       {waitingFor && (
-                        <span className="shrink-0 rounded bg-rose-50 px-1.5 py-0.5 text-[11px] font-medium text-rose-600 dark:bg-rose-950/40 dark:text-rose-300">
+                        <Badge variant="gold" dot suppressHydrationWarning>
                           Waiting {waitingFor}
-                        </span>
+                        </Badge>
                       )}
-                    </div>
-                  </div>
+                    </span>
+                  </span>
                 </button>
               );
             })}

@@ -211,7 +211,7 @@ export function ApiKeyManager({ initialKeys }: Props) {
       <CardHeader>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <CardTitle className="text-lg">API keys</CardTitle>
+            <CardTitle>API keys</CardTitle>
             <CardDescription>
               Keys for systems that send leads in: the Push API (<code>/api/v1/push/leads</code>) and the older
               capture endpoint.

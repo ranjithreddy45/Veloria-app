@@ -73,6 +73,10 @@ export function StatusPill({
   const c = HUE_CLASSES[hue];
   return (
     <span
+      // The staff look (7px corners, no ring) is set on these marks in
+      // globals.css, "Interactive design"; colours stay as each hue has them.
+      data-slot="status-pill"
+      data-size={size}
       className={cn(
         // `whitespace-nowrap` is deliberate — a pill that wraps stops reading as
         // a pill. But nowrap alone let long labels ("Contract Drafted",

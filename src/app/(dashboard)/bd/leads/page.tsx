@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { auth } from "@/../auth";
 import {
   getAcqLeads,
@@ -12,6 +13,7 @@ import { ACQ_LEAD_STATUS, ACQ_PROPERTY_TYPE } from "@/lib/acq/constants";
 import { BD_PIPELINE_KEYS } from "@/lib/bd/pipeline";
 import { LeadInbox, NewLeadButton, type AcqLead, type BdUser } from "./_components/lead-inbox";
 import { BdWorkStrip } from "./_components/bd-work-strip";
+import { LOOK_BUTTON } from "@/lib/ui/workspace-look";
 
 export const metadata: Metadata = { title: "Leads" };
 
@@ -99,9 +101,12 @@ export default async function BdLeadsPage({
         description={
           leadsTruncated
             ? `Showing the ${leads.length} newest of ${leadsTotal} leads. Narrow the filters to see the rest.`
-            : "Owner enquiries — SLA-tracked and de-duplicated. Tap a lead to view, call, message and qualify."
+            : "Contact an owner and check all four criteria before creating a deal."
         }
       >
+        <Link href="/owners" className={LOOK_BUTTON}>
+          Hall owners
+        </Link>
         <NewLeadButton bdUsers={bdUsers as BdUser[]} />
       </PageHeader>
       <BdWorkStrip />

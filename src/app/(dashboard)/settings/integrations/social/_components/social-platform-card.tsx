@@ -69,7 +69,7 @@ export function SocialPlatformCard({
               <Icon className="size-5" />
             </div>
             <div>
-              <CardTitle className="text-base">{label}</CardTitle>
+              <CardTitle>{label}</CardTitle>
               <CardDescription className="text-xs">
                 {connected ? "@veloria_grand" : "Not connected"}
               </CardDescription>

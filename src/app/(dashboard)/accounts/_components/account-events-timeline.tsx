@@ -71,7 +71,7 @@ export function AccountEventsTimeline({ past, upcoming }: AccountEventsTimelineP
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
       <Card className={CARD_LOOK}>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
+          <CardTitle className="flex items-center gap-2">
             <CalendarClockIcon className="size-4 text-blue-600" />
             Upcoming events
             <span className="text-sm font-normal text-muted-foreground">
@@ -94,7 +94,7 @@ export function AccountEventsTimeline({ past, upcoming }: AccountEventsTimelineP
 
       <Card className={CARD_LOOK}>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
+          <CardTitle className="flex items-center gap-2">
             <CalendarCheckIcon className="size-4 text-emerald-600" />
             Past events
             <span className="text-sm font-normal text-muted-foreground">

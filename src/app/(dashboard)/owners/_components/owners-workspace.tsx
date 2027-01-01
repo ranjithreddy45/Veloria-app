@@ -2,27 +2,32 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import {
-  Search,
-  LayoutGrid,
-  List as ListIcon,
-  Mail,
-  Phone,
-  Pencil,
-  Building2,
-  Users,
-} from "lucide-react";
+import { ChevronDown, Mail, Pencil, Phone, SearchX } from "lucide-react";
 import { HallOwnerStatusPill } from "@/components/shared/status-pill";
-import { DotAvatar } from "@/components/shared/dot-avatar";
-import { Button } from "@/components/ui/button";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Face, ListBody, ListCard, ListSearch } from "@/components/ui/list-card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, RowTitle, TableRowChevron } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import { useRememberedState } from "@/hooks/use-remembered-state";
+import {
+  LOOK_BUTTON,
+  LOOK_COUNT,
+  LOOK_COUNT_OFF,
+  LOOK_LANE,
+  LOOK_LANE_EDGES,
+  LOOK_LANE_HEAD,
+  LOOK_SWITCH,
+  LOOK_SWITCH_ITEM,
+  LOOK_SWITCH_ON,
+  LOOK_TICKET,
+} from "@/lib/ui/workspace-look";
+
+// ============================================================
+// Hall owners: the search, the stage filter and the Board | List switch on
+// one row, then the board (one column per stage) or the list in one card
+// (owner's design, 1 Jan 2027). The view, the stage and the search are
+// remembered; both views follow the search and the stage.
+// ============================================================
 
 export interface OwnerItem {
   id: string;
@@ -41,109 +46,66 @@ export interface OwnerItem {
   bdOwner: { id: string; name: string | null } | null;
 }
 
-const STAGES: { key: string; label: string; dot: string }[] = [
-  { key: "PROSPECT", label: "Prospect", dot: "bg-slate-400" },
-  { key: "CONTACT_MADE", label: "Contact Made", dot: "bg-blue-500" },
-  { key: "SITE_INSPECTION", label: "Site Inspection", dot: "bg-violet-500" },
-  { key: "NEGOTIATION", label: "Negotiation", dot: "bg-amber-500" },
-  { key: "CONTRACT_DRAFTED", label: "Contract Drafted", dot: "bg-orange-500" },
-  { key: "SIGNED", label: "Signed", dot: "bg-teal-500" },
-  { key: "ONBOARDED", label: "Onboarded", dot: "bg-emerald-500" },
-  { key: "RENEWAL", label: "Renewal", dot: "bg-cyan-500" },
-  { key: "CHURNED", label: "Churned", dot: "bg-rose-500" },
+const STAGES: { key: string; label: string }[] = [
+  { key: "PROSPECT", label: "Prospect" },
+  { key: "CONTACT_MADE", label: "Contact made" },
+  { key: "SITE_INSPECTION", label: "Site inspection" },
+  { key: "NEGOTIATION", label: "Negotiation" },
+  { key: "CONTRACT_DRAFTED", label: "Contract drafted" },
+  { key: "SIGNED", label: "Signed" },
+  { key: "ONBOARDED", label: "Onboarded" },
+  { key: "RENEWAL", label: "Renewal" },
+  { key: "CHURNED", label: "Churned" },
 ];
 
 const MODEL_LABELS: Record<string, string> = {
-  REVENUE_SHARE: "Revenue Share",
-  FIXED_LEASE: "Fixed Lease",
+  REVENUE_SHARE: "Revenue share",
+  FIXED_LEASE: "Fixed lease",
   HYBRID: "Hybrid",
-  MANAGEMENT_FEE: "Management Fee",
+  MANAGEMENT_FEE: "Management fee",
 };
 
 function commercialText(o: OwnerItem): string | null {
   if (!o.commercialModel) return null;
   const base = MODEL_LABELS[o.commercialModel] ?? o.commercialModel;
-  return o.revenueSharePercent != null
-    ? `${base} · ${o.revenueSharePercent}%`
-    : base;
+  return o.revenueSharePercent != null ? `${base} · ${o.revenueSharePercent}%` : base;
 }
 
-// ============================================================
-// Quick actions (hover) — mirrors the Sales CRM leads rows
-// ============================================================
+function propertyText(o: OwnerItem): string | null {
+  const halls = o.numberOfHalls != null ? `${o.numberOfHalls} ${o.numberOfHalls === 1 ? "hall" : "halls"}` : null;
+  return [o.propertyCity, halls].filter(Boolean).join(" · ") || null;
+}
 
-function QuickActions({ owner }: { owner: OwnerItem }) {
-  const router = useRouter();
+// ---- Email, call, edit: the three small links at the end of a list row ----------
+
+// 32px box with a tap area 4px larger each way (40px on a phone).
+const ROW_ACTION =
+  "tap-exempt relative inline-grid size-8 shrink-0 place-items-center rounded-[8px] text-[#8d8288] outline-none transition-colors before:absolute before:-inset-1 hover:bg-accent hover:text-primary focus-visible:ring-2 focus-visible:ring-ring/60 dark:text-muted-foreground";
+
+function RowActions({ owner }: { owner: OwnerItem }) {
   return (
-    <div className="flex items-center justify-end gap-0.5 opacity-100 [@media(hover:hover)]:opacity-0 transition-opacity group-hover/row:opacity-100">
+    <div className="flex items-center justify-end gap-2">
       {owner.email && (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              className="size-7 text-muted-foreground hover:text-foreground"
-              onClick={(e) => {
-                e.preventDefault();
-                window.location.href = `mailto:${owner.email}`;
-              }}
-            >
-              <Mail className="size-3.5" />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent side="top" className="text-meta">
-            Email {owner.email}
-          </TooltipContent>
-        </Tooltip>
+        <a href={`mailto:${owner.email}`} className={ROW_ACTION} aria-label={`Email ${owner.email}`} title={`Email ${owner.email}`}>
+          <Mail className="size-4" aria-hidden />
+        </a>
       )}
       {owner.phone && (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              className="size-7 text-muted-foreground hover:text-foreground"
-              onClick={(e) => {
-                e.preventDefault();
-                window.location.href = `tel:${owner.phone}`;
-              }}
-            >
-              <Phone className="size-3.5" />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent side="top" className="text-meta">
-            Call {owner.phone}
-          </TooltipContent>
-        </Tooltip>
+        <a href={`tel:${owner.phone}`} className={ROW_ACTION} aria-label={`Call ${owner.phone}`} title={`Call ${owner.phone}`}>
+          <Phone className="size-4" aria-hidden />
+        </a>
       )}
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            className="size-7 text-muted-foreground hover:text-foreground"
-            onClick={(e) => {
-              e.preventDefault();
-              router.push(`/owners/${owner.id}/edit`);
-            }}
-          >
-            <Pencil className="size-3.5" />
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent side="top" className="text-meta">
-          Edit
-        </TooltipContent>
-      </Tooltip>
+      <Link href={`/owners/${owner.id}/edit`} className={ROW_ACTION} aria-label={`Edit ${owner.ownerName}`} title="Edit">
+        <Pencil className="size-4" aria-hidden />
+      </Link>
     </div>
   );
 }
 
-// ============================================================
-// Workspace
-// ============================================================
+// ---- The workspace ------------------------------------------------------------
 
-export function OwnersWorkspace({ owners }: { owners: OwnerItem[] }) {
-  const [view, setView] = useRememberedState<"list" | "board">("owners-workspace:view", "list", {
+export function OwnersWorkspace({ owners, summary }: { owners: OwnerItem[]; summary?: React.ReactNode }) {
+  const [view, setView] = useRememberedState<"list" | "board">("owners-workspace:view", "board", {
     accept: (v) => v === "list" || v === "board",
   });
   const [stage, setStage] = useRememberedState<string>("owners-workspace:stage", "ALL", {
@@ -170,217 +132,158 @@ export function OwnersWorkspace({ owners }: { owners: OwnerItem[] }) {
     });
   }, [owners, stage, query]);
 
-  const TABS = [{ key: "ALL", label: "All", dot: "" }, ...STAGES];
+  const narrowed = stage !== "ALL" || query.trim().length > 0;
+  const clear = () => {
+    setStage("ALL");
+    setQuery("");
+  };
+  const lanes = stage === "ALL" ? STAGES : STAGES.filter((s) => s.key === stage);
 
   return (
-    <div className="flex flex-col gap-4">
-      {/* View toggle */}
-      <div className="flex items-center justify-between gap-2">
-        <div className="inline-flex items-center gap-0.5 rounded-md border border-border bg-card p-0.5">
-          <button
-            onClick={() => setView("list")}
-            className={cn(
-              "inline-flex items-center gap-1.5 rounded-[5px] px-2.5 py-1 text-detail font-medium transition-colors",
-              view === "list"
-                ? "bg-muted text-foreground"
-                : "text-muted-foreground hover:text-foreground/90"
-            )}
+    <div className="flex min-w-0 flex-col gap-4">
+      {/* Search, stage, view */}
+      <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-[11px]">
+        <ListSearch
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Search owners, companies, cities"
+          aria-label="Search hall owners"
+          className="md:max-w-[280px]"
+        />
+        <div className="relative min-w-0 max-sm:flex-1">
+          <select
+            aria-label="Stage"
+            value={stage}
+            onChange={(e) => setStage(e.target.value)}
+            className="h-10 w-full min-w-[150px] appearance-none rounded-[9px] border border-input bg-card pl-3 pr-9 text-base text-foreground outline-none transition-colors hover:border-primary/35 focus-visible:border-primary/60 focus-visible:ring-[3px] focus-visible:ring-primary/10 md:h-[38px] md:text-[13.3px]"
           >
-            <ListIcon className="size-3.5" /> List
-          </button>
-          <button
-            onClick={() => setView("board")}
-            className={cn(
-              "inline-flex items-center gap-1.5 rounded-[5px] px-2.5 py-1 text-detail font-medium transition-colors",
-              view === "board"
-                ? "bg-muted text-foreground"
-                : "text-muted-foreground hover:text-foreground/90"
-            )}
-          >
-            <LayoutGrid className="size-3.5" /> Funnel
-          </button>
+            <option value="ALL">All stages ({counts.ALL ?? 0})</option>
+            {STAGES.map((s) => (
+              <option key={s.key} value={s.key}>
+                {s.label} ({counts[s.key] ?? 0})
+              </option>
+            ))}
+          </select>
+          <ChevronDown className="pointer-events-none absolute right-3 top-1/2 size-[14px] -translate-y-1/2 text-muted-foreground" aria-hidden />
         </div>
+        <div role="group" aria-label="Owner view" className={cn(LOOK_SWITCH, "shrink-0 md:order-last md:ml-auto")}>
+          {(
+            [
+              { key: "board", label: "Board" },
+              { key: "list", label: "List" },
+            ] as const
+          ).map(({ key, label }) => (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={view === key}
+              onClick={() => setView(key)}
+              className={cn(LOOK_SWITCH_ITEM, view === key && LOOK_SWITCH_ON)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        {summary != null && <div className="min-w-0 text-[12.5px] leading-snug text-muted-foreground max-md:w-full">{summary}</div>}
       </div>
 
-      {view === "list" ? (
-        <>
-          {/* Stage tabs */}
-          <div className="flex flex-wrap items-center gap-0.5 rounded-md border border-border bg-card p-0.5">
-            {TABS.map((t) => {
-              const active = stage === t.key;
-              return (
-                <button
-                  key={t.key}
-                  onClick={() => setStage(t.key)}
-                  className={cn(
-                    "inline-flex items-center gap-1.5 rounded-[5px] px-2.5 py-1 text-detail font-medium transition-colors",
-                    active
-                      ? "bg-muted text-foreground"
-                      : "text-muted-foreground hover:bg-muted/60 hover:text-foreground/90"
-                  )}
-                >
-                  {t.dot && <span className={cn("size-1.5 rounded-full", t.dot)} />}
-                  {t.label}
-                  <span
-                    className={cn(
-                      "rounded px-1 text-meta tabular-nums",
-                      active
-                        ? "bg-background text-foreground/70 ring-1 ring-border"
-                        : "text-muted-foreground/70"
-                    )}
-                  >
-                    {counts[t.key] ?? 0}
-                  </span>
+      {filtered.length === 0 ? (
+        <ListCard>
+          <EmptyState
+            icon={<SearchX />}
+            title="No owners match"
+            description="Try another name, company or city, or show every stage."
+            action={
+              narrowed ? (
+                <button type="button" onClick={clear} className={LOOK_BUTTON}>
+                  Clear search and stage
                 </button>
-              );
-            })}
-          </div>
-
-          {/* Search */}
-          <div className="relative max-w-sm">
-            <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search owners, companies, cities…"
-              className="h-9 w-full rounded-md border border-border bg-background pl-9 pr-3 text-body focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
-            />
-          </div>
-
-          {/* Table */}
-          <div className="overflow-hidden rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304]">
-            <div className="flex items-center border-b border-border bg-muted/30 px-3 py-2 text-[12px] font-semibold text-muted-foreground">
-              <div className="flex-1">Owner</div>
-              <div className="hidden w-40 sm:block">Property</div>
-              <div className="hidden w-44 md:block">Commercials</div>
-              <div className="w-36">Stage</div>
-              <div className="hidden w-28 lg:block">BD Owner</div>
-              <div className="w-[120px] text-right">Actions</div>
-            </div>
-            {filtered.length === 0 ? (
-              <div className="py-12 text-center text-body text-muted-foreground">
-                No owners match.
-              </div>
-            ) : (
-              <div className="divide-y divide-border">
-                {filtered.map((o) => (
-                  <Link
-                    key={o.id}
-                    href={`/owners/${o.id}`}
-                    className="group/row flex items-center px-3 py-2.5 transition-colors hover:bg-muted/40"
-                  >
-                    <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                      <DotAvatar seed={o.id} name={o.ownerName} size="md" />
-                      <div className="min-w-0 leading-tight">
-                        <p className="truncate text-body font-medium text-foreground">
-                          {o.ownerName}
-                        </p>
-                        {o.companyName && (
-                          <p className="truncate text-meta text-muted-foreground">
-                            {o.companyName}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-                    <div className="hidden w-40 text-detail text-muted-foreground sm:block">
-                      <span className="inline-flex items-center gap-1">
-                        <Building2 className="size-3" />
-                        {o.propertyCity ?? "—"}
+              ) : undefined
+            }
+          />
+        </ListCard>
+      ) : view === "board" ? (
+        <div className="grid min-w-0 grid-cols-1 gap-[10px] sm:grid-cols-2 sm:gap-[14px] xl:grid-cols-4">
+          {lanes.map((col) => {
+            const items = filtered.filter((o) => o.contractStatus === col.key);
+            // The colour follows the stage, not its place in a narrowed board.
+            const edge = LOOK_LANE_EDGES[STAGES.findIndex((s) => s.key === col.key) % LOOK_LANE_EDGES.length];
+            return (
+              <section key={col.key} aria-label={col.label} className={cn(LOOK_LANE, "w-auto min-w-0 max-sm:min-h-0", edge)}>
+                <h3 className={LOOK_LANE_HEAD}>
+                  {col.label}
+                  <span className={cn(LOOK_COUNT, LOOK_COUNT_OFF)}>{items.length}</span>
+                </h3>
+                {items.length === 0 && <p className="px-[3px] pb-1 text-[13px] text-muted-foreground">No owners</p>}
+                {items.map((o) => {
+                  const facts = [commercialText(o), propertyText(o)].filter(Boolean);
+                  const bd = o.bdOwner?.name ?? null;
+                  return (
+                    <Link key={o.id} href={`/owners/${o.id}`} className={LOOK_TICKET}>
+                      {o.companyName && <span className="text-[12px] font-[480] text-[#8a5368] dark:text-primary">{o.companyName}</span>}
+                      <strong className="text-[15px] font-[650] leading-snug tracking-[-0.02em] text-foreground">{o.ownerName}</strong>
+                      {facts.length > 0 && <span className="text-[12px] text-muted-foreground">{facts.join(" · ")}</span>}
+                      <span className="mt-1.5 flex w-full items-center justify-end gap-[7px] border-t border-[color:var(--look-rule,var(--border))] pt-2.5 text-[12px] font-[480] text-muted-foreground">
+                        {bd && <Face name={bd} seed={o.bdOwner?.id} className="size-6 text-[10px]" />}
+                        <span className="min-w-0 truncate">{bd ?? "Unassigned"}</span>
                       </span>
-                      {o.numberOfHalls != null && (
-                        <span className="ml-2 inline-flex items-center gap-1">
-                          <Users className="size-3" />
-                          {o.numberOfHalls}
-                        </span>
-                      )}
-                    </div>
-                    <div className="hidden w-44 text-detail text-foreground/80 md:block">
-                      {commercialText(o) ?? "—"}
-                    </div>
-                    <div className="w-36">
-                      <HallOwnerStatusPill status={o.contractStatus} size="xs" />
-                    </div>
-                    <div className="hidden w-28 lg:block">
+                    </Link>
+                  );
+                })}
+              </section>
+            );
+          })}
+        </div>
+      ) : (
+        <ListCard>
+          <ListBody>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Owner</TableHead>
+                  <TableHead>Property</TableHead>
+                  <TableHead>Commercials</TableHead>
+                  <TableHead>Stage</TableHead>
+                  <TableHead>BD owner</TableHead>
+                  <TableHead className="text-right">Actions</TableHead>
+                  <TableHead className="w-[34px]">
+                    <span className="sr-only">Open</span>
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {filtered.map((o) => (
+                  <TableRow key={o.id}>
+                    <TableCell>
+                      <RowTitle lead={<Face name={o.ownerName} seed={o.id} />} sub={o.companyName ?? undefined} href={`/owners/${o.id}`}>
+                        {o.ownerName}
+                      </RowTitle>
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap">{propertyText(o) ?? "—"}</TableCell>
+                    <TableCell className="whitespace-nowrap">{commercialText(o) ?? "—"}</TableCell>
+                    <TableCell>
+                      <HallOwnerStatusPill status={o.contractStatus} />
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap">
                       {o.bdOwner ? (
-                        <span className="inline-flex items-center gap-1.5 text-detail text-foreground/85">
-                          <DotAvatar
-                            seed={o.bdOwner.id}
-                            name={o.bdOwner.name}
-                            size="xs"
-                          />
+                        <span className="inline-flex items-center gap-2">
+                          <Face name={o.bdOwner.name} seed={o.bdOwner.id} className="size-6 text-[10px]" />
                           {o.bdOwner.name?.split(" ")[0]}
                         </span>
                       ) : (
-                        <span className="text-detail italic text-muted-foreground/60">
-                          Unassigned
-                        </span>
+                        <span className="text-muted-foreground">Unassigned</span>
                       )}
-                    </div>
-                    <div className="w-[120px]">
-                      <QuickActions owner={o} />
-                    </div>
-                  </Link>
+                    </TableCell>
+                    <TableCell>
+                      <RowActions owner={o} />
+                    </TableCell>
+                    <TableRowChevron href={`/owners/${o.id}`} label={`Open ${o.ownerName}`} />
+                  </TableRow>
                 ))}
-              </div>
-            )}
-          </div>
-        </>
-      ) : (
-        /* Funnel board */
-        <div className="flex-1 overflow-x-auto pb-3">
-          <div className="flex gap-3">
-            {STAGES.map((col) => {
-              const items = owners.filter((o) => o.contractStatus === col.key);
-              return (
-                <div
-                  key={col.key}
-                  className="flex w-[280px] min-w-[280px] flex-col rounded-lg border border-border bg-muted/40"
-                >
-                  <div className="flex items-center gap-2 rounded-t-lg border-b border-border bg-card/60 px-3 py-2.5">
-                    <span className={cn("size-2 rounded-full", col.dot)} />
-                    <h3 className="text-detail font-semibold text-foreground">
-                      {col.label}
-                    </h3>
-                    <span className="rounded bg-background px-1 text-meta font-medium tabular-nums text-muted-foreground ring-1 ring-border">
-                      {items.length}
-                    </span>
-                  </div>
-                  <div className="flex flex-col gap-2 p-2">
-                    {items.map((o) => (
-                      <Link
-                        key={o.id}
-                        href={`/owners/${o.id}`}
-                        className="block rounded-md border border-border bg-card p-2.5 transition hover:border-primary/40"
-                      >
-                        <div className="flex items-center gap-2">
-                          <DotAvatar seed={o.id} name={o.ownerName} size="xs" />
-                          <span className="truncate text-detail font-medium text-foreground">
-                            {o.ownerName}
-                          </span>
-                        </div>
-                        {o.companyName && (
-                          <p className="mt-1 truncate text-meta text-muted-foreground">
-                            {o.companyName}
-                          </p>
-                        )}
-                        {commercialText(o) && (
-                          <div className="mt-1.5 text-meta font-medium text-violet-700">
-                            {commercialText(o)}
-                          </div>
-                        )}
-                      </Link>
-                    ))}
-                    {items.length === 0 && (
-                      <div className="rounded-md border border-dashed border-border py-6 text-center text-meta text-muted-foreground/60">
-                        Empty
-                      </div>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
+              </TableBody>
+            </Table>
+          </ListBody>
+        </ListCard>
       )}
     </div>
   );

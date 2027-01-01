@@ -45,7 +45,7 @@ export default async function EventControlPage({ params }: ControlPageProps) {
           bookingId={bookingId}
         />
       ) : (
-        <div className="rounded-[17px] border border-dashed border-border bg-card/40">
+        <div className="rounded-[15px] border border-dashed border-border bg-card/40">
           <EmptyState
             icon={<LayoutDashboardIcon className="size-6" />}
             title="Nothing to monitor yet"

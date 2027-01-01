@@ -26,8 +26,8 @@ export default async function RolesPage() {
   return (
     <div className="flex flex-col gap-5">
       <PageHeader
-        title="Roles & permissions"
-        description="Control exactly what each role can access. Super Admin and Admin always have full access. Changes take effect on a user's next sign-in."
+        title="Roles & Permissions"
+        description="Compare access by role and edit permissions for one module at a time. Super Admin and Admin always have full access; a change takes effect on the person's next sign-in."
       />
       <RolesPermissionsMatrix
         roles={res.data.roles}

@@ -261,7 +261,7 @@ export function TaskDetailSheet({
               </Badge>
             )}
             {task.requiresApproval && (
-              <Badge variant="outline" className="text-violet-600 border-violet-300">
+              <Badge variant="outline" className="text-primary border-primary/30">
                 <ShieldCheckIcon className="mr-1 size-3" />
                 Approval required
               </Badge>

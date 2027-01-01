@@ -9,9 +9,10 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { ArrowDown, ArrowUp, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, HelpCircle, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Button } from "@/components/ui/button";
 import { CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
@@ -133,7 +134,7 @@ export function FaqsPanel({ faqs, halls }: { faqs: TeamFaq[]; halls: TeamHall[] 
       <CardHeader>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            <CardTitle className="text-base">Frequently asked questions</CardTitle>
+            <CardTitle>Frequently asked questions</CardTitle>
             <CardDescription className="mt-1">
               {publishedCount} published · {faqs.length - publishedCount} hidden. Customers see published FAQs on the Help screen, in
               this order, grouped by category.
@@ -146,9 +147,16 @@ export function FaqsPanel({ faqs, halls }: { faqs: TeamFaq[]; halls: TeamHall[] 
       </CardHeader>
       <CardContent>
         {faqs.length === 0 ? (
-          <p className="rounded-lg border border-dashed py-10 text-center text-sm text-muted-foreground">
-            No FAQs yet. Add the questions customers ask your team most often.
-          </p>
+          <EmptyState
+            icon={<HelpCircle />}
+            title="No FAQs yet"
+            description="Add the questions customers ask your team most often. Published answers show on the customer Help screen."
+            action={
+              <Button onClick={() => setEditor({ faq: null })}>
+                <Plus className="size-4" /> Add FAQ
+              </Button>
+            }
+          />
         ) : (
           <ul className="divide-y divide-border/70">
             {faqs.map((faq, index) => (

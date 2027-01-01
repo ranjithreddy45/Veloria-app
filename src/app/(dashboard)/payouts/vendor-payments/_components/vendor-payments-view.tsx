@@ -23,7 +23,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { RowTitle, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { StatusPill } from "@/components/shared/status-pill";
@@ -43,7 +43,8 @@ import {
 } from "@/actions/vendor-payments.actions";
 import { approveVendorBill } from "@/actions/vendor-bill.actions";
 import { RefreshQuoteVendorBillsButton } from "./refresh-quote-vendor-bills-button";
-import { ListSearch, ListTab, ListTabs, ListToolbar, listToolClass } from "@/components/ui/list-card";
+import { Face, ListBody, ListSearch, ListTab, ListTabs, ListToolbar, listToolClass, ListCard } from "@/components/ui/list-card";
+import { LOOK_CARD, LOOK_CARD_TITLE } from "@/lib/ui/workspace-look";
 import {
   PaymentDetailsFields,
   ViewProofButton,
@@ -159,7 +160,7 @@ export function VendorPaymentsView({
     <div className="space-y-4">
       {/* The filters, as one list-card head: status tabs, then the search
         * and the month / vendor pickers. The event cards follow below. */}
-      <div className="rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304] max-md:rounded-none max-md:border-0 max-md:bg-transparent max-md:shadow-none">
+      <ListCard>
         <ListTabs label="Payment status" as="group">
           {CHIPS.map((c) => (
             <ListTab key={c.value} active={filters.status === c.value} count={chipCount(c.value)} onClick={() => setParam({ status: c.value })}>
@@ -217,7 +218,21 @@ export function VendorPaymentsView({
             aria-label="Search vendor payments"
           />
         </ListToolbar>
-      </div>
+        {/* Nothing to list: the empty note sits in the same card as the filters. */}
+        {groups.length === 0 && (
+          <ListBody>
+            <EmptyState
+              icon={<HandCoinsIcon className="size-5" />}
+              title={anyFilter ? "Nothing matches these filters" : "No vendor payments yet"}
+              description={
+                anyFilter
+                  ? "Try a different status, month or vendor."
+                  : "Vendor payment entries appear here when a quotation with vendor packages is booked (slot blocked)."
+              }
+            />
+          </ListBody>
+        )}
+      </ListCard>
 
       {truncated && (
         <p className="text-xs text-muted-foreground">
@@ -225,19 +240,7 @@ export function VendorPaymentsView({
         </p>
       )}
 
-      {groups.length === 0 ? (
-        <div className="rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304]">
-          <EmptyState
-            icon={<HandCoinsIcon className="size-5" />}
-            title={anyFilter ? "Nothing matches these filters" : "No vendor payments yet"}
-            description={
-              anyFilter
-                ? "Try a different status, month or vendor."
-                : "Vendor payment entries appear here when a quotation with vendor packages is booked (slot blocked)."
-            }
-          />
-        </div>
-      ) : (
+      {groups.length > 0 && (
         <div className="space-y-4">
           {groups.map((g) => (
             <EventCard key={g.key} group={g} canRecord={canRecord} viewer={viewer} onPay={(row) => setPaying({ row, group: g })} />
@@ -268,11 +271,11 @@ function EventCard({
   const [open, setOpen] = React.useState<Record<string, boolean>>({});
 
   return (
-    <div className="overflow-hidden rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304]">
-      <div className="flex flex-col gap-2 border-b border-border/50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+    <div className={`overflow-hidden ${LOOK_CARD}`}>
+      <div className="flex flex-col gap-2 border-b border-[color:var(--look-rule,var(--border))] px-[15px] py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-[22px]">
         <div className="min-w-0 space-y-0.5">
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="truncate text-[15.5px] font-bold leading-snug tracking-[-0.01em] text-foreground">{group.eventName}</h3>
+            <h3 className={`truncate ${LOOK_CARD_TITLE}`}>{group.eventName}</h3>
             {group.bookingCancelled ? <StatusPill label="Booking cancelled" hue="rose" size="xs" /> : <StatusBadge status={group.status} />}
           </div>
           <p className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
@@ -328,7 +331,7 @@ function EventCard({
 
       <Table>
         <TableHeader>
-          <TableRow className="bg-muted/30 hover:bg-muted/30 [&>th]:h-9 [&>th]:text-meta [&>th]:font-medium [&>th]:text-muted-foreground">
+          <TableRow>
             <TableHead className="w-8" />
             <TableHead>Vendor</TableHead>
             <TableHead>Service</TableHead>
@@ -349,7 +352,7 @@ function EventCard({
                     <Button
                       variant="ghost"
                       size="sm"
-                      className="size-7 p-0"
+                      className="size-7 p-0 max-sm:size-10"
                       aria-expanded={expanded}
                       aria-label={expanded ? "Hide payment history" : "Show payment history"}
                       onClick={() => setOpen((o) => ({ ...o, [r.billId]: !o[r.billId] }))}
@@ -357,12 +360,19 @@ function EventCard({
                       {expanded ? <ChevronDownIcon className="size-4" /> : <ChevronRightIcon className="size-4" />}
                     </Button>
                   </TableCell>
-                  <TableCell className="max-w-[200px]">
-                    <span className="block truncate font-medium">{r.vendorName}</span>
-                    <span className="block truncate text-xs text-muted-foreground numeric">
-                      {r.billNumber}
-                      {r.billStatus === "DRAFT" ? " · awaiting approval" : r.approvedByName ? ` · approved by ${r.approvedByName}` : ""}
-                    </span>
+                  {/* The vendor over the bill number and who approved it. */}
+                  <TableCell>
+                    <RowTitle
+                      lead={<Face name={r.vendorName} />}
+                      sub={
+                        <>
+                          <span className="numeric">{r.billNumber}</span>
+                          {r.billStatus === "DRAFT" ? " · awaiting approval" : r.approvedByName ? ` · approved by ${r.approvedByName}` : ""}
+                        </>
+                      }
+                    >
+                      {r.vendorName}
+                    </RowTitle>
                   </TableCell>
                   <TableCell className="max-w-[220px]">
                     <span className="block truncate">{r.service}</span>
@@ -370,7 +380,7 @@ function EventCard({
                       {[r.category, r.qty != null && r.unitCost != null ? `${r.qty} × ${money(r.unitCost)}` : null].filter(Boolean).join(" · ")}
                     </span>
                   </TableCell>
-                  <TableCell className="numeric text-right font-semibold">{money(r.amount)}</TableCell>
+                  <TableCell className="numeric text-right font-semibold text-foreground">{money(r.amount)}</TableCell>
                   <TableCell className="numeric text-right text-success">{money(r.paid)}</TableCell>
                   <TableCell className="numeric text-right font-semibold">
                     {r.outstanding > 0 ? <span className="text-destructive">{money(r.outstanding)}</span> : <span className="text-muted-foreground">{money(0)}</span>}
@@ -429,7 +439,7 @@ function RowAction({
       <Button
         size="sm"
         variant="outline"
-        className="h-8 gap-1.5"
+        className="h-8 gap-1.5 max-sm:h-10"
         disabled={pending}
         title="Approve the vendor cost (posts it to the books). A different person then records the payment."
         onClick={() =>
@@ -462,7 +472,7 @@ function RowAction({
       <Button
         size="sm"
         variant="outline"
-        className="h-8 gap-1.5 border-success/25 text-success hover:bg-success/10 hover:text-success"
+        className="h-8 gap-1.5 border-success/25 text-success hover:bg-success/10 hover:text-success max-sm:h-10"
         title={mine ? "You approved this bill, so a different person must record its payment." : undefined}
         onClick={() => onPay(row)}
       >

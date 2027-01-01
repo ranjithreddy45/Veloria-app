@@ -56,7 +56,7 @@ export function DemoDataButtons() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-base">Sample engagement data</CardTitle>
+        <CardTitle>Sample engagement data</CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
         <ul className="space-y-1.5 text-body text-muted-foreground">

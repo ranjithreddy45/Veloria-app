@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
@@ -149,10 +150,10 @@ export function VenueHierarchy({ venues }: VenueHierarchyProps) {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <NetworkIcon className="size-5 text-indigo-600" />
-          <h3 className="text-lg font-semibold">Venue hierarchy</h3>
+          <NetworkIcon className="size-5 text-primary" />
+          <h3 className="text-[17px] font-[650] tracking-[-0.025em] text-foreground">Venue hierarchy</h3>
         </div>
-        <Button onClick={openAssignDialog} size="sm">
+        <Button onClick={openAssignDialog} variant="outline">
           <LinkIcon className="mr-2 size-4" />
           Assign child venue
         </Button>
@@ -162,13 +163,13 @@ export function VenueHierarchy({ venues }: VenueHierarchyProps) {
       {parentVenues.length > 0 ? (
         <div className="space-y-4">
           {parentVenues.map((parent) => (
-            <Card key={parent.id} className="border-indigo-200">
+            <Card key={parent.id}>
               <CardHeader className="pb-3">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <BuildingIcon className="size-5 text-indigo-600" />
+                    <BuildingIcon className="size-5 text-primary" />
                     <div>
-                      <CardTitle className="text-base">{parent.name}</CardTitle>
+                      <CardTitle>{parent.name}</CardTitle>
                       <CardDescription>
                         {parent._count.childVenues} sub-venue
                         {parent._count.childVenues !== 1 ? "s" : ""} | Capacity:{" "}
@@ -178,7 +179,7 @@ export function VenueHierarchy({ venues }: VenueHierarchyProps) {
                   </div>
                   <Badge
                     variant="outline"
-                    className="bg-indigo-50 text-indigo-700 border-indigo-200"
+                    className="border-transparent bg-accent text-primary"
                   >
                     Parent Venue
                   </Badge>
@@ -186,7 +187,7 @@ export function VenueHierarchy({ venues }: VenueHierarchyProps) {
               </CardHeader>
               <CardContent>
                 {parent.childVenues.length > 0 ? (
-                  <div className="space-y-2 ml-6 border-l-2 border-indigo-100 pl-4">
+                  <div className="space-y-2 ml-6 border-l-2 border-[color:var(--look-rule,var(--border))] pl-4">
                     {parent.childVenues.map((child) => (
                       <div
                         key={child.id}
@@ -201,10 +202,7 @@ export function VenueHierarchy({ venues }: VenueHierarchyProps) {
                             </p>
                           </div>
                           {!child.isActive && (
-                            <Badge
-                              variant="outline"
-                              className="bg-muted text-muted-foreground border-border text-meta"
-                            >
+                            <Badge variant="grey" dot>
                               Inactive
                             </Badge>
                           )}
@@ -236,14 +234,12 @@ export function VenueHierarchy({ venues }: VenueHierarchyProps) {
           ))}
         </div>
       ) : (
-        <Card>
-          <CardContent className="py-8 text-center">
-            <NetworkIcon className="mx-auto mb-3 size-10 text-muted-foreground/40" />
-            <p className="text-sm text-muted-foreground">
-              No venue groups configured yet. Assign child venues to parent
-              venues to create a hierarchy.
-            </p>
-          </CardContent>
+        <Card className="py-0">
+          <EmptyState
+            icon={<NetworkIcon />}
+            title="No venue groups yet"
+            description="Assign child venues to a parent venue to build a hierarchy."
+          />
         </Card>
       )}
 

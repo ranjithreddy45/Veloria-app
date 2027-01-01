@@ -48,8 +48,9 @@ export function PackageCostForm({ id, name }: { id: string; name: string }) {
         submit();
       }}
     >
-      <Input inputMode="decimal" value={v} onChange={(e) => setV(e.target.value)} placeholder="₹ per unit" aria-label={`Cost per unit of ${name}`} className="h-8 w-28 text-right" disabled={pending} />
-      <Button type="submit" size="sm" disabled={pending || v.trim() === ""}>
+      <Input inputMode="decimal" value={v} onChange={(e) => setV(e.target.value)} placeholder="₹ per unit" aria-label={`Cost per unit of ${name}`} className="h-8 w-28 text-right max-sm:h-10" disabled={pending} />
+      {/* A quiet button: a list of rows must not be a wall of wine buttons. */}
+      <Button type="submit" size="sm" variant="outline" className="max-sm:h-10" disabled={pending || v.trim() === ""}>
         Save
       </Button>
     </form>
@@ -72,8 +73,8 @@ export function LineCostForm({ quotationId, lineKey, label, current, recorded }:
         submit();
       }}
     >
-      <Input inputMode="decimal" value={v} onChange={(e) => setV(e.target.value)} placeholder={current == null ? "₹ for this line" : "₹ to override"} aria-label={`Cost of ${label}`} className="h-8 w-28 text-right" disabled={pending} />
-      <Button type="submit" size="sm" variant={current == null ? "default" : "outline"} disabled={pending || v.trim() === ""}>
+      <Input inputMode="decimal" value={v} onChange={(e) => setV(e.target.value)} placeholder={current == null ? "₹ for this line" : "₹ to override"} aria-label={`Cost of ${label}`} className="h-8 w-28 text-right max-sm:h-10" disabled={pending} />
+      <Button type="submit" size="sm" variant="outline" className="max-sm:h-10" disabled={pending || v.trim() === ""}>
         Save
       </Button>
       {recorded && (

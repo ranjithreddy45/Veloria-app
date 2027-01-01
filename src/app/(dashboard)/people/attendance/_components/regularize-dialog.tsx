@@ -36,7 +36,10 @@ function fmtDays(n: number) {
   return `${r} day${r === 1 ? "" : "s"}`;
 }
 
-export function RegularizeDialog() {
+export function RegularizeDialog({ triggerClassName }: {
+  /** The look of the button that opens it (default: a small card tool). */
+  triggerClassName?: string;
+} = {}) {
   const router = useRouter();
   const [open, setOpen] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
@@ -102,7 +105,7 @@ export function RegularizeDialog() {
   return (
     <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (!o) reset(); }}>
       <DialogTrigger asChild>
-        <button type="button" className={listToolClass()}><CalendarPlus className="size-4 text-emerald-600" aria-hidden /> Regularize</button>
+        <button type="button" className={triggerClassName ?? listToolClass()}><CalendarPlus className="size-4 text-emerald-600" aria-hidden /> Regularize</button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>

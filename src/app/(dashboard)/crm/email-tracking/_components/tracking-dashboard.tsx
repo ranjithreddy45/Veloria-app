@@ -1,19 +1,15 @@
 "use client";
 
 import * as React from "react";
-import {
-  MailIcon,
-  EyeIcon,
-  MousePointerClickIcon,
-  PercentIcon,
-  TargetIcon,
-  CalendarIcon,
-  Loader2Icon,
-} from "lucide-react";
+import { Loader2Icon, UsersIcon } from "lucide-react";
 
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { PageHeader } from "@/components/layout/page-header";
+import { PageHelp } from "@/lib/page-help";
+import { EmptyState } from "@/components/ui/empty-state";
+import { SectionCard } from "@/components/ui/list-card";
+import { MetricStrip } from "@/components/ui/metric-strip";
 import { StatTile } from "@/components/ui/stat-tile";
-import { LOOK_BUTTON, LOOK_BUTTON_MAIN, LOOK_CARD, LOOK_LABEL } from "@/lib/ui/workspace-look";
+import { LOOK_BUTTON } from "@/lib/ui/workspace-look";
 import { Input } from "@/components/ui/input";
 import { getTrackingStats, getTrackingEvents, getTopEngagedContacts } from "@/actions/email-tracking.actions";
 import type { TrackingStats, TrackingEventRow, TopEngagedContact } from "@/schemas/email-tracking.schema";
@@ -21,7 +17,9 @@ import { TrackingEventsTable } from "./tracking-events-table";
 import { ContactEngagementCard } from "./contact-engagement-card";
 
 // ============================================================
-// Tracking Dashboard Client Component
+// Email Insights (client): the title with the date range beside it, the five
+// numbers as one joined strip, then the activity list (one card) and the most
+// engaged contacts (owner's design, 1 Jan 2027).
 // ============================================================
 
 interface TrackingDashboardProps {
@@ -29,6 +27,8 @@ interface TrackingDashboardProps {
   initialEvents: TrackingEventRow[];
   initialTopContacts: TopEngagedContact[];
 }
+
+const DATE_FIELD = "h-10 w-[calc(50%-1.25rem)] min-w-0 sm:w-[150px]";
 
 export function TrackingDashboard({
   initialStats,
@@ -86,104 +86,69 @@ export function TrackingDashboard({
     }
   };
 
+  const tracked = stats?.totalTracked ?? 0;
+  const opens = stats?.totalOpens ?? 0;
+
   return (
-    <div className="space-y-6">
-      {/* Date range for the whole page */}
-      <div className={`flex flex-wrap items-center gap-2 px-4 py-3 ${LOOK_CARD}`}>
-        <CalendarIcon className="size-4 text-muted-foreground" aria-hidden />
-        <span className={LOOK_LABEL}>Date range</span>
-        <Input
-          type="date"
-          aria-label="From"
-          value={dateFrom}
-          onChange={(e) => setDateFrom(e.target.value)}
-          className="h-10 w-[calc(50%-1.5rem)] rounded-[10px] sm:w-40"
-        />
-        <span className="text-[13px] text-muted-foreground">to</span>
-        <Input
-          type="date"
-          aria-label="To"
-          value={dateTo}
-          onChange={(e) => setDateTo(e.target.value)}
-          className="h-10 w-[calc(50%-1.5rem)] rounded-[10px] sm:w-40"
-        />
-        <button type="button" onClick={handleFilter} disabled={loading} className={LOOK_BUTTON_MAIN}>
-          {loading && <Loader2Icon className="size-4 animate-spin" aria-hidden />}
-          Apply
-        </button>
-        {(dateFrom || dateTo) && (
-          <button type="button" onClick={handleClearFilter} disabled={loading} className={LOOK_BUTTON}>
-            Clear
+    <div className="space-y-5">
+      <PageHeader
+        title="Email Insights"
+        description="Review opens and clicks by recipient, subject and date."
+        help={<PageHelp id="email-insights" />}
+      >
+        {/* Date range for the whole page */}
+        <div role="group" aria-label="Date range" className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto">
+          <Input type="date" aria-label="From date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className={DATE_FIELD} />
+          <span className="text-[13px] text-muted-foreground">to</span>
+          <Input type="date" aria-label="To date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className={DATE_FIELD} />
+          <button type="button" onClick={handleFilter} disabled={loading} className={LOOK_BUTTON}>
+            {loading && <Loader2Icon className="size-4 animate-spin" aria-hidden />}
+            Apply
           </button>
-        )}
-      </div>
+          {(dateFrom || dateTo) && (
+            <button type="button" onClick={handleClearFilter} disabled={loading} className={LOOK_BUTTON}>
+              Clear
+            </button>
+          )}
+        </div>
+      </PageHeader>
 
       {/* The five numbers */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <StatTile label="Emails tracked" value={stats?.totalTracked ?? 0} accent="blue" icon={<MailIcon className="size-4" />} sub="Sent with a tracking pixel" />
-        <StatTile label="Total opens" value={stats?.totalOpens ?? 0} accent="emerald" icon={<EyeIcon className="size-4" />} sub="Open events recorded" />
-        <StatTile label="Total clicks" value={stats?.totalClicks ?? 0} accent="indigo" icon={<MousePointerClickIcon className="size-4" />} sub="Link-click events recorded" />
-        <StatTile label="Open rate" value={`${(stats?.openRate ?? 0).toFixed(1)}%`} accent="amber" icon={<PercentIcon className="size-4" />} sub="Opened ÷ tracked" />
-        <StatTile label="Click rate" value={`${(stats?.clickRate ?? 0).toFixed(1)}%`} accent="rose" icon={<TargetIcon className="size-4" />} sub="Clicked ÷ tracked" />
-      </div>
+      <MetricStrip className="max-sm:[&>*:last-child]:col-span-2">
+        <StatTile label="Emails tracked" value={tracked} sub="Sent with a tracking pixel" />
+        <StatTile label="Total opens" value={opens} sub="Open events recorded" />
+        <StatTile label="Total clicks" value={stats?.totalClicks ?? 0} sub="Link clicks recorded" />
+        <StatTile label="Open rate" value={`${(stats?.openRate ?? 0).toFixed(1)}%`} sub="Opened ÷ tracked" />
+        <StatTile label="Click rate" value={`${(stats?.clickRate ?? 0).toFixed(1)}%`} sub="Clicked ÷ tracked" />
+      </MetricStrip>
 
-      {/* Two-Column Layout: Events + Top Contacts */}
-      <div className="grid gap-6 lg:grid-cols-3">
-        {/* Recent Events — 2/3 width */}
-        <div className="lg:col-span-2">
-          <Card>
-            <CardHeader>
-              <CardTitle>Recent events</CardTitle>
-              <p className="text-xs text-muted-foreground">
-                Opens and link clicks. A tracked email only appears here once the
-                recipient opens it or clicks a link.
-              </p>
-            </CardHeader>
-            <CardContent>
-              {events.length === 0 && (stats?.totalTracked ?? 0) > 0 ? (
-                <div className="py-10 text-center">
-                  <EyeIcon className="text-muted-foreground/50 mx-auto mb-3 size-10" />
-                  <p className="text-muted-foreground text-sm">
-                    {stats?.totalTracked} email
-                    {stats?.totalTracked === 1 ? "" : "s"} tracked ·{" "}
-                    {stats?.totalOpens ?? 0} open
-                    {(stats?.totalOpens ?? 0) === 1 ? "" : "s"} so far.
-                  </p>
-                  <p className="text-muted-foreground mt-1 text-xs">
-                    No opens or clicks recorded yet — events show up here as
-                    recipients engage.
-                  </p>
-                </div>
-              ) : (
-                <TrackingEventsTable data={events} />
-              )}
-            </CardContent>
-          </Card>
-        </div>
+      {/* Activity: the full width, so every column shows on a laptop */}
+      <TrackingEventsTable
+        data={events}
+        emptyNote={
+          tracked > 0
+            ? `${tracked.toLocaleString("en-IN")} email${tracked === 1 ? "" : "s"} tracked, ${opens.toLocaleString("en-IN")} open${opens === 1 ? "" : "s"} so far. Opens and clicks show here as people read their email.`
+            : "Send an email from a lead or from the inbox. It shows here once the person opens it or clicks a link."
+        }
+      />
 
-        {/* Top Engaged Contacts — 1/3 width */}
-        <div>
-          <Card>
-            <CardHeader>
-              <CardTitle>Top engaged contacts</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              {topContacts.length === 0 ? (
-                <p className="text-sm text-muted-foreground py-4 text-center">
-                  No engagement data yet.
-                </p>
-              ) : (
-                topContacts.map((contact) => (
-                  <ContactEngagementCard
-                    key={contact.contactId}
-                    contact={contact}
-                  />
-                ))
-              )}
-            </CardContent>
-          </Card>
-        </div>
-      </div>
+      {/* The most engaged contacts: rows, two or three across on a wide window */}
+      <SectionCard title="Top engaged contacts" flush className="min-w-0 overflow-hidden">
+        {topContacts.length === 0 ? (
+          <EmptyState
+            icon={<UsersIcon />}
+            title="No engagement yet"
+            description="People who open or click your emails most are listed here."
+            className="py-10"
+          />
+        ) : (
+          <div className="-mb-px grid border-t border-[color:var(--look-rule,var(--border))] md:grid-cols-2 xl:grid-cols-3">
+            {topContacts.map((contact) => (
+              <ContactEngagementCard key={contact.contactId} contact={contact} />
+            ))}
+          </div>
+        )}
+      </SectionCard>
     </div>
   );
 }

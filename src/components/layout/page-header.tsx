@@ -4,39 +4,39 @@ import { cn } from "@/lib/utils";
 import type { Hue } from "@/lib/ui/hues";
 import type { ModuleKey } from "@/config/modules";
 import { ModuleChip, ModuleEyebrow } from "@/components/layout/module-chip";
-import { TitleDot } from "@/components/layout/title-dot";
 import { MorphIn } from "@/components/motion/morph-in";
 import { LOOK_DESCRIPTION, LOOK_EYEBROW, LOOK_HEADING_ROW, LOOK_TITLE } from "@/lib/ui/workspace-look";
 
 // ============================================================
 // PageHeader: the one header every page under src/app/(dashboard) uses.
 // ------------------------------------------------------------
-// The look is the owner's Leads and Dashboard pages (31 Dec 2026), written
-// down in src/lib/ui/workspace-look.ts:
+// The look is the owner's design file of 1 Jan 2027, written down in
+// src/lib/ui/workspace-look.ts:
 //
 //   eyebrow                       only when the page passes one, as written
-//   Title. [?]          [buttons]  one row; the buttons sit level with the title
-//   description
+//   Title [?]           [buttons]  one row; the buttons are centred on the
+//   description                    title block
 //   meta row                      `children`, only when `actions` is passed
 //
-// - No module chip and no automatic line above the title. The title ends in a
-//   small gold full stop on landing and list pages; TitleDot (a small client
-//   island, so this file stays a server component) decides from the route.
-// - The eyebrow sits above the row, so the buttons are level with the title
-//   whether or not the page has one.
+// - A large serif title (Newsreader). No dot after it, no module chip and no
+//   automatic line above it.
+// - The eyebrow sits above the row, so the buttons line up with the title
+//   block whether or not the page has one.
 // - The title block is as wide as the title. The description and the meta row
 //   take the block's width without widening it, so a long description never
 //   pushes the buttons onto a second row.
 // - When the buttons do not fit beside the title they move below it as one
 //   row; they are never clipped and the page never scrolls sideways.
-// - On a phone the block dissolves (display: contents): the title and the
-//   buttons share a row when they fit, then the description at full width.
+// - On a phone the header stacks: title, description, then the buttons in a
+//   row that wraps, starting at the left edge.
 //
 // `classic` draws the header as it was before the new look, class for class:
-// module chip, automatic eyebrow and all. The pages the owner had already
-// signed off with that header (/sales/dashboard) pass it, so they do not move
-// by a pixel. Everything from PAGE_HEADER_CLASSES down to the classic branch
-// of PageHeader is that old header; change it only together with those pages.
+// module chip, automatic eyebrow and all. The customer, vendor and venue-owner
+// portals pass it, so they do not move by a pixel. So do /sales/dashboard and
+// the Sales sprint pages: the owner designed those before the new look and
+// asked for them to stay as they are.
+// Everything from PAGE_HEADER_CLASSES down to the classic branch of PageHeader
+// is that old header; change it only together with those pages.
 //
 // Classic only: the module chip is NOT chosen by the page. ModuleChip resolves
 // it from the current route through src/config/modules.ts, longest prefix
@@ -44,7 +44,7 @@ import { LOOK_DESCRIPTION, LOOK_EYEBROW, LOOK_HEADING_ROW, LOOK_TITLE } from "@/
 // classic header always has an eyebrow: its own or, when it passes none, its
 // module's name (ModuleEyebrow).
 //
-// Colours: --primary is plum. Chip colours live only in src/lib/ui/hues.ts.
+// Colours: --primary is wine. Chip colours live only in src/lib/ui/hues.ts.
 // ============================================================
 
 /**
@@ -114,37 +114,36 @@ export const PAGE_HEADING_CLASSES = {
   root: "relative min-w-0",
   // Above the row, at the content edge.
   eyebrow: `${LOOK_EYEBROW} mb-1.5`,
-  // LOOK_HEADING_ROW sets the buttons on the title's bottom edge. On a phone
-  // each wrapped row centres its own items (a 40px button beside a 30px title).
-  row: `${LOOK_HEADING_ROW} max-sm:items-center`,
-  // From sm up, with a description or a meta row under the title, the buttons
-  // start at the top of the block instead, so they stay level with the title.
-  rowTop: "sm:items-start",
+  // LOOK_HEADING_ROW centres the buttons on the title block, as the design does.
+  row: LOOK_HEADING_ROW,
+  // Kept for PageHeaderSkeleton and older callers: the row is centred with or
+  // without text under the title, so this adds nothing.
+  rowTop: "",
   // flex-auto: the block's natural width is its title, and it takes the room
-  // that is left. Below sm it is display: contents, so its parts are the row's
-  // own items.
-  block: "min-w-0 max-sm:contents sm:flex-auto",
+  // that is left. On a phone it is a full row of its own, so the buttons
+  // always start a new row under the description.
+  block: "min-w-0 max-sm:basis-full sm:flex-auto",
   // With a description or a meta row the block keeps room for readable lines;
   // a crowd of buttons wraps below it rather than squeezing it.
   blockWithText: "sm:min-w-[280px]",
   // The help "?" must not be pushed off-screen by a long title, so the title
   // takes the min-w-0/wrap and the hint stays shrink-0.
-  titleRow: "flex min-w-0 items-center gap-2 max-sm:flex-auto",
+  titleRow: "flex min-w-0 items-center gap-2",
   title: LOOK_TITLE,
   help: "shrink-0",
   // w-0 min-w-full: as wide as the block, but adds nothing to the block's own
   // natural width (a percentage minimum counts as zero there), so the block
   // stays as wide as its title. The <p> is that full-width box; the text
-  // inside keeps LOOK_DESCRIPTION's own line length. On a phone it is a full
-  // row, and order-1 puts it after the buttons, which share the title's row.
-  description: "w-0 min-w-full max-sm:order-1 max-sm:-mt-1 sm:mt-2",
+  // inside keeps LOOK_DESCRIPTION's own line length.
+  description: "mt-1 w-0 min-w-full",
   descriptionText: `block ${LOOK_DESCRIPTION}`,
   // `children` when the page also passes `actions`.
-  meta: "flex w-0 min-w-full flex-wrap items-center gap-2 empty:hidden max-sm:order-1 sm:mt-2.5",
+  meta: "mt-2.5 flex w-0 min-w-full flex-wrap items-center gap-2 empty:hidden",
   // `children` when the page passes no `actions`: the page's own buttons.
   // They wrap, and each may shrink, so three buttons stack into rows instead
-  // of running off a 390px screen.
-  children: "flex min-w-0 max-w-full flex-wrap items-center gap-2 empty:hidden",
+  // of running off a 390px screen. Right-aligned beside the title; from the
+  // left edge when they sit under it on a phone.
+  children: "flex min-w-0 max-w-full flex-wrap items-center gap-2 empty:hidden sm:justify-end",
   // The action cluster. shrink-0 keeps it on one line beside the title; when
   // it does not fit the row's flex-wrap moves the whole cluster below, where
   // max-w-full caps it at the content width so its own list can wrap.
@@ -263,13 +262,10 @@ export function PageHeader({
           {eyebrow}
         </div>
       )}
-      <div data-part="row" className={hasTextBelow ? `${L.row} ${L.rowTop}` : L.row}>
+      <div data-part="row" className={L.row}>
         <div className={hasTextBelow ? `${L.block} ${L.blockWithText}` : L.block}>
           <div className={L.titleRow}>
-            <h1 className={L.title}>
-              {heading}
-              <TitleDot title={title} />
-            </h1>
+            <h1 className={L.title}>{heading}</h1>
             {help && <span className={L.help}>{help}</span>}
           </div>
           {description && (

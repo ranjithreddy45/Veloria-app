@@ -1,13 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { ArrowLeft, CalendarClock } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { auth } from "@/../auth";
 import { hasPermission } from "@/lib/permissions";
 import { FEATURES } from "@/config/features";
 import { PageHeader } from "@/components/layout/page-header";
 import { listPolicies } from "@/actions/hr-attendance-policy.actions";
-import { PolicyAdmin } from "./_components/policy-admin";
+import { AddPolicyButton, PolicyAdmin } from "./_components/policy-admin";
+import { LookBanner } from "../../_components/look-banner";
+import { LOOK_BUTTON } from "@/lib/ui/workspace-look";
 
 export const metadata: Metadata = { title: "Attendance Policies" };
 
@@ -17,26 +19,29 @@ export default async function AttendancePolicyPage() {
   if (!hasPermission(session?.user?.role ?? "", "hr:admin")) redirect("/people");
 
   const policies = await listPolicies();
+  const active = policies.filter((p) => p.active).length;
+  const defaultName = policies.find((p) => p.isDefault)?.name;
 
   return (
     <div className="space-y-6">
-      <Link
-        href="/people/attendance"
-        className="inline-flex items-center gap-1.5 text-body text-muted-foreground hover:text-foreground"
-      >
-        <ArrowLeft className="size-3.5" /> Back to attendance
-      </Link>
       <PageHeader
-        icon={CalendarClock}
-        accent="amber"
-        title="Attendance policies"
-        description="Define grace periods, half/full-day thresholds, weekly-offs, late-mark-to-LOP rules and overtime settings. One policy is the organisation default."
-      />
-
-      <p className="rounded-lg border border-dashed bg-muted/30 px-3.5 py-2.5 text-detail text-muted-foreground">
-        Policy application into the LOP/attendance calculation is wired separately.
-      </p>
-
+        title="Attendance Policy"
+        description="Set grace minutes, half-day thresholds and weekly days off. One policy is the organisation default."
+      >
+        <Link href="/people/attendance" className={LOOK_BUTTON}>
+          <ArrowLeft className="size-4" aria-hidden /> Back to attendance
+        </Link>
+        <AddPolicyButton />
+      </PageHeader>
+      {policies.length > 0 && (
+        <LookBanner
+          title={`${active} active${defaultName ? ` · default: ${defaultName}` : ""}`}
+          href="/people/attendance"
+          linkLabel="Attendance"
+        >
+          Grace period, half-day and full-day hours, late marks, weekly offs and overtime for each policy.
+        </LookBanner>
+      )}
       <PolicyAdmin policies={policies} />
     </div>
   );

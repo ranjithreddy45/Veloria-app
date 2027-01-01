@@ -14,25 +14,44 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { StatTile } from "@/components/ui/stat-tile";
+import { MetricStrip } from "@/components/ui/metric-strip";
+import { SectionCard } from "@/components/ui/list-card";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { StatusPill } from "@/components/shared/status-pill";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, RowTitle } from "@/components/ui/table";
 import { EmptyState } from "@/components/ui/empty-state";
 import { formatINR, formatDate } from "@/lib/utils";
 import {
   createBankAccount, importBankCsv, autoMatchBank, setBankTxnStatus, categorizeBankTxn,
 } from "@/actions/finance-bank.actions";
-import { CARD_LOOK } from "@/app/(dashboard)/finance/_lib/look";
+import { CARD_LOOK, PHONE_TAPS } from "@/app/(dashboard)/finance/_lib/look";
+import { LOOK_ROW_NAME } from "@/lib/ui/workspace-look";
 
 interface Acct { id: string; name: string; bankName: string | null; accountNo: string | null; gl: string; txnCount: number }
 interface Txn { id: string; date: string; description: string; reference: string | null; debit: number; credit: number; status: string; matchedEntryId: string | null }
 interface Summary { unmatched: number; matched: number; reconciled: number; ignored: number; statementBalance: number; glBalance: number }
 interface AcctOpt { code: string; name: string; type: string }
 
-const STATUS_HUE: Record<string, "slate" | "amber" | "emerald" | "blue"> = {
-  UNMATCHED: "amber", MATCHED: "blue", RECONCILED: "emerald", IGNORED: "slate",
+// The design's pastel families: still open = blue, waiting for a yes = gold,
+// cleared = teal, set aside = grey.
+const STATUS_TONE: Record<string, "blue" | "gold" | "teal" | "grey"> = {
+  UNMATCHED: "blue", MATCHED: "gold", RECONCILED: "teal", IGNORED: "grey",
 };
+const STATUS_WORD: Record<string, string> = {
+  UNMATCHED: "Unmatched", MATCHED: "Matched", RECONCILED: "Reconciled", IGNORED: "Ignored",
+};
+
+type LineFilter = "all" | "open" | "cleared";
+const LINE_FILTERS: { value: LineFilter; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "open", label: "Open" },
+  { value: "cleared", label: "Cleared" },
+];
+/** A line is cleared once it is reconciled or set aside; until then it is open. */
+const isCleared = (status: string) => status === "RECONCILED" || status === "IGNORED";
 
 export function BankReconcile({
   canAdmin, accounts, activeId, txns, summary, suggestions, accountOptions,
@@ -48,6 +67,8 @@ export function BankReconcile({
   const router = useRouter();
   const [busy, setBusy] = React.useState<string | null>(null);
   const [csv, setCsv] = React.useState("");
+  const [show, setShow] = React.useState<LineFilter>("all");
+  const [adding, setAdding] = React.useState(false);
 
   async function run<T>(key: string, fn: () => Promise<{ success: boolean; error?: string; data?: T }>, ok: (d?: T) => string) {
     setBusy(key);
@@ -69,10 +90,11 @@ export function BankReconcile({
 
   const active = accounts.find((a) => a.id === activeId) ?? accounts[0];
   const matched = txns.filter((t) => t.status === "MATCHED");
-  const reconciledPct = summary.reconciled + summary.matched + summary.unmatched + summary.ignored > 0
-    ? Math.round(((summary.reconciled + summary.ignored) / (summary.reconciled + summary.matched + summary.unmatched + summary.ignored)) * 100)
-    : 0;
+  const lineCount = summary.reconciled + summary.matched + summary.unmatched + summary.ignored;
+  const clearedCount = summary.reconciled + summary.ignored;
+  const reconciledPct = lineCount > 0 ? Math.round((clearedCount / lineCount) * 100) : 0;
   const diff = Math.round((summary.statementBalance - summary.glBalance) * 100) / 100;
+  const shown = show === "all" ? txns : txns.filter((t) => (show === "cleared" ? isCleared(t.status) : !isCleared(t.status)));
 
   function readFile(file: File) {
     const reader = new FileReader();
@@ -82,121 +104,149 @@ export function BankReconcile({
 
   return (
     <div className="space-y-5">
-      {/* Account switcher + summary */}
-      <div className="flex flex-wrap items-center gap-3">
-        <Select value={active.id} onValueChange={(v) => router.push(`/finance/bank?account=${v}`)}>
-          <SelectTrigger className="w-64"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            {accounts.map((a) => <SelectItem key={a.id} value={a.id}>{a.name}{a.accountNo ? ` ••${a.accountNo}` : ""}</SelectItem>)}
-          </SelectContent>
-        </Select>
-        <span className="text-xs text-muted-foreground">GL {active.gl}</span>
-        {canAdmin && <CreateAccountInline onCreate={(d) => run("create", () => createBankAccount(d), () => "Bank account added.")} busy={busy === "create"} />}
-      </div>
+      {/* Which account, and how far its statement is cleared. */}
+      <SectionCard
+        title="Statement reconciliation"
+        description={`Ledger account ${active.gl}`}
+        action={
+          <>
+            <Select value={active.id} onValueChange={(v) => router.push(`/finance/bank?account=${v}`)}>
+              <SelectTrigger aria-label="Bank account" className="h-10 w-full min-w-0 sm:w-64"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {accounts.map((a) => <SelectItem key={a.id} value={a.id}>{a.name}{a.accountNo ? ` ••${a.accountNo}` : ""}</SelectItem>)}
+              </SelectContent>
+            </Select>
+            {canAdmin && !adding && (
+              <Button variant="outline" className="h-10" onClick={() => setAdding(true)}>
+                <Plus className="size-4" /> Add account
+              </Button>
+            )}
+          </>
+        }
+      >
+        {/* The add form opens in the card's body: four fields do not fit beside the title. */}
+        {canAdmin && adding && (
+          <div className={`mb-5 space-y-3 rounded-[12px] border border-border p-4 ${PHONE_TAPS}`}>
+            <p className={LOOK_ROW_NAME}>Add a bank account</p>
+            <InlineForm onCancel={() => setAdding(false)} onCreate={(d) => run("create", () => createBankAccount(d), () => "Bank account added.")} busy={busy === "create"} />
+          </div>
+        )}
+        <div className="flex items-baseline justify-between gap-3 text-[13px]">
+          <span className="text-muted-foreground">
+            {lineCount === 0 ? "No statement lines yet" : "Statement lines reconciled or ignored"}
+          </span>
+          <b className="whitespace-nowrap font-[650] tabular-nums text-foreground">
+            {clearedCount.toLocaleString("en-IN")} of {lineCount.toLocaleString("en-IN")} cleared
+          </b>
+        </div>
+        <div
+          role="progressbar"
+          aria-label="Statement lines cleared"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={reconciledPct}
+          className="mt-3 h-1.5 overflow-hidden rounded-full bg-muted"
+        >
+          <div className="h-full rounded-full bg-primary" style={{ width: `${reconciledPct}%` }} />
+        </div>
+      </SectionCard>
 
-      <div className="grid gap-3 sm:grid-cols-4">
-        <Stat label="Statement balance" value={formatINR(summary.statementBalance)} />
-        <Stat label="Ledger (GL) balance" value={formatINR(summary.glBalance)} />
-        <Stat label="Difference" value={formatINR(diff)} tone={Math.abs(diff) < 0.01 ? "ok" : "warn"} />
-        <Stat label="Reconciled" value={`${reconciledPct}%`} sub={`${summary.unmatched} unmatched · ${summary.matched} to confirm`} />
-      </div>
+      <MetricStrip>
+        {/* Every cell carries a quiet line, so the four stand level. */}
+        <StatTile label="Statement balance" value={formatINR(summary.statementBalance)} sub="Per the bank statement" />
+        <StatTile label="Ledger balance" value={formatINR(summary.glBalance)} sub="Per the general ledger (GL)" />
+        <StatTile
+          label="Difference"
+          value={formatINR(diff)}
+          trend={Math.abs(diff) < 0.01 ? { text: "Balances agree", tone: "neutral", intent: "good" } : { text: "Still to explain", tone: "neutral", intent: "bad" }}
+        />
+        <StatTile label="Reconciled" value={`${reconciledPct}%`} sub={`${summary.unmatched} unmatched · ${summary.matched} to confirm`} />
+      </MetricStrip>
 
       {/* Import */}
-      <Card className={CARD_LOOK}>
-        <CardHeader className="pb-2"><CardTitle className="text-base">Import statement</CardTitle></CardHeader>
-        <CardContent className="space-y-3">
-          <p className="text-xs text-muted-foreground">Upload or paste a CSV with Date, Description, and Debit/Credit (or a signed Amount) columns. Duplicate rows are skipped automatically.</p>
+      <SectionCard
+        title="Import statement"
+        description="Upload or paste a CSV with Date, Description, and Debit/Credit (or a signed Amount) columns. Duplicate rows are skipped automatically."
+      >
+        <div className="space-y-3">
           <div className="flex flex-wrap items-center gap-2">
-            <input type="file" accept=".csv,text/csv" className="text-xs" onChange={(e) => { const f = e.target.files?.[0]; if (f) readFile(f); }} />
+            <input type="file" accept=".csv,text/csv" aria-label="Statement CSV file" className="min-h-10 max-w-full text-xs" onChange={(e) => { const f = e.target.files?.[0]; if (f) readFile(f); }} />
           </div>
-          <Textarea value={csv} onChange={(e) => setCsv(e.target.value)} rows={4} placeholder="Date,Narration,Debit,Credit,Ref&#10;01/04/2026,NEFT FROM ACME,,118000.00,UTR123" className="numeric text-xs" />
-          <div className="flex gap-2">
-            <Button disabled={!csv.trim() || busy === "import"} onClick={() => run("import", () => importBankCsv(active.id, csv), (d) => { const r = d as { imported: number; skipped: number; duplicates: number } | undefined; return `Imported ${r?.imported ?? 0} (${r?.duplicates ?? 0} dup, ${r?.skipped ?? 0} skipped).`; })}>
+          <Textarea aria-label="Statement CSV text" value={csv} onChange={(e) => setCsv(e.target.value)} rows={4} placeholder="Date,Narration,Debit,Credit,Ref&#10;01/04/2026,NEFT FROM ACME,,118000.00,UTR123" className="numeric text-xs" />
+          <div className="flex flex-wrap gap-2">
+            <Button className="h-10" disabled={!csv.trim() || busy === "import"} onClick={() => run("import", () => importBankCsv(active.id, csv), (d) => { const r = d as { imported: number; skipped: number; duplicates: number } | undefined; return `Imported ${r?.imported ?? 0} (${r?.duplicates ?? 0} dup, ${r?.skipped ?? 0} skipped).`; })}>
               {busy === "import" ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />} Import
             </Button>
-            <Button variant="outline" disabled={busy === "match" || summary.unmatched === 0} onClick={() => run("match", () => autoMatchBank(active.id), (d) => `Auto-matched ${(d as { matched: number } | undefined)?.matched ?? 0}.`)}>
+            <Button className="h-10" variant="outline" disabled={busy === "match" || summary.unmatched === 0} onClick={() => run("match", () => autoMatchBank(active.id), (d) => `Auto-matched ${(d as { matched: number } | undefined)?.matched ?? 0}.`)}>
               {busy === "match" ? <Loader2 className="size-4 animate-spin" /> : <Wand2 className="size-4" />} Auto-match
             </Button>
           </div>
-        </CardContent>
-      </Card>
+        </div>
+      </SectionCard>
 
-      {/* Transactions */}
-      {txns.length === 0 ? (
-        <EmptyState icon={<Landmark className="size-5" />} title="No transactions yet" description="Import a statement to begin." />
-      ) : (
-        <Card className={CARD_LOOK}>
-          <CardHeader className="pb-2"><CardTitle className="text-base">Transactions</CardTitle></CardHeader>
-          <CardContent className="px-0">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Date</TableHead>
-                  <TableHead>Description</TableHead>
-                  <TableHead className="text-right">Out</TableHead>
-                  <TableHead className="text-right">In</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="text-right">Action</TableHead>
+      {/* Statement lines */}
+      <SectionCard
+        title="Statement lines"
+        description={matched.length > 0 ? `${matched.length} auto-matched: review and confirm.` : undefined}
+        action={txns.length > 0 ? <SegmentedControl ariaLabel="Show statement lines" options={LINE_FILTERS} value={show} onChange={setShow} /> : undefined}
+        flush
+      >
+        {txns.length === 0 ? (
+          <EmptyState icon={<Landmark className="size-5" />} title="No statement lines yet" description="Import a bank statement above to start matching it to the ledger." />
+        ) : shown.length === 0 ? (
+          <EmptyState icon={<Landmark className="size-5" />} title={show === "open" ? "Nothing left open" : "Nothing cleared yet"} description={show === "open" ? "Every line on this statement is reconciled or ignored." : "Confirm a matched line or categorize an unmatched one to clear it."} />
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Statement line</TableHead>
+                <TableHead className="text-right">Out</TableHead>
+                <TableHead className="text-right">In</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead className="text-right">Action</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {shown.map((t) => (
+                <TableRow key={t.id}>
+                  <TableCell title={t.description}>
+                    <RowTitle sub={`${formatDate(t.date)}${t.reference ? ` · ${t.reference}` : ""}`}>{t.description}</RowTitle>
+                  </TableCell>
+                  <TableCell className="text-right numeric text-destructive">{t.debit > 0 ? formatINR(t.debit) : "—"}</TableCell>
+                  <TableCell className="text-right numeric text-success">{t.credit > 0 ? formatINR(t.credit) : "—"}</TableCell>
+                  <TableCell><Badge variant={STATUS_TONE[t.status] ?? "grey"} dot>{STATUS_WORD[t.status] ?? t.status.toLowerCase()}</Badge></TableCell>
+                  <TableCell className="text-right">
+                    {t.status === "MATCHED" && (
+                      <div className="flex justify-end gap-1">
+                        <Button size="sm" variant="outline" className="max-sm:h-10" disabled={busy === t.id} onClick={() => run(t.id, () => setBankTxnStatus(t.id, "RECONCILED"), () => "Reconciled.")}><Check className="size-3.5" /> Confirm</Button>
+                        <Button size="sm" variant="ghost" className="max-sm:size-10" aria-label="Undo match" title="Undo match" disabled={busy === t.id} onClick={() => run(t.id, () => setBankTxnStatus(t.id, "UNMATCHED"), () => "Unmatched.")}><X className="size-3.5" /></Button>
+                      </div>
+                    )}
+                    {t.status === "UNMATCHED" && (
+                      <div className="flex items-center justify-end gap-1">
+                        {suggestions[t.id] && <span className="hidden items-center gap-0.5 text-meta text-primary sm:inline-flex"><Sparkles className="size-3" />{suggestions[t.id].code}</span>}
+                        <Select disabled={busy === t.id} onValueChange={(code) => run(t.id, () => categorizeBankTxn(t.id, code), (d) => `Posted ${(d as { entryNo: string } | undefined)?.entryNo ?? ""}.`)} defaultValue={suggestions[t.id]?.code}>
+                          <SelectTrigger aria-label="Categorize" className="h-8 w-40 max-sm:h-10"><SelectValue placeholder="Categorize…" /></SelectTrigger>
+                          <SelectContent>
+                            {accountOptions.map((a) => <SelectItem key={a.code} value={a.code}>{a.code} {a.name}</SelectItem>)}
+                          </SelectContent>
+                        </Select>
+                        <Button size="sm" variant="ghost" className="max-sm:size-10" aria-label="Ignore" disabled={busy === t.id} onClick={() => run(t.id, () => setBankTxnStatus(t.id, "IGNORED"), () => "Ignored.")} title="Ignore"><X className="size-3.5" /></Button>
+                      </div>
+                    )}
+                    {t.status === "RECONCILED" && <span className="inline-flex items-center gap-1 text-xs text-success"><Check aria-hidden className="size-3.5" /> Done</span>}
+                    {t.status === "IGNORED" && (
+                      <Button size="sm" variant="ghost" className="max-sm:h-10" disabled={busy === t.id} onClick={() => run(t.id, () => setBankTxnStatus(t.id, "UNMATCHED"), () => "Restored.")}>Restore</Button>
+                    )}
+                  </TableCell>
                 </TableRow>
-              </TableHeader>
-              <TableBody>
-                {txns.map((t) => (
-                  <TableRow key={t.id}>
-                    <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{formatDate(t.date)}</TableCell>
-                    <TableCell className="max-w-[280px] truncate text-sm" title={t.description}>{t.description}</TableCell>
-                    <TableCell className="text-right numeric text-destructive">{t.debit > 0 ? formatINR(t.debit) : "—"}</TableCell>
-                    <TableCell className="text-right numeric text-success">{t.credit > 0 ? formatINR(t.credit) : "—"}</TableCell>
-                    <TableCell><StatusPill label={t.status.toLowerCase()} hue={STATUS_HUE[t.status]} size="xs" /></TableCell>
-                    <TableCell className="text-right">
-                      {t.status === "MATCHED" && (
-                        <div className="flex justify-end gap-1">
-                          <Button size="sm" variant="outline" disabled={busy === t.id} onClick={() => run(t.id, () => setBankTxnStatus(t.id, "RECONCILED"), () => "Reconciled.")}><Check className="size-3.5" /> Confirm</Button>
-                          <Button size="sm" variant="ghost" disabled={busy === t.id} onClick={() => run(t.id, () => setBankTxnStatus(t.id, "UNMATCHED"), () => "Unmatched.")}><X className="size-3.5" /></Button>
-                        </div>
-                      )}
-                      {t.status === "UNMATCHED" && (
-                        <div className="flex items-center justify-end gap-1">
-                          {suggestions[t.id] && <span className="hidden items-center gap-0.5 text-meta text-violet-600 sm:inline-flex"><Sparkles className="size-3" />{suggestions[t.id].code}</span>}
-                          <Select disabled={busy === t.id} onValueChange={(code) => run(t.id, () => categorizeBankTxn(t.id, code), (d) => `Posted ${(d as { entryNo: string } | undefined)?.entryNo ?? ""}.`)} defaultValue={suggestions[t.id]?.code}>
-                            <SelectTrigger className="h-8 w-40"><SelectValue placeholder="Categorize…" /></SelectTrigger>
-                            <SelectContent>
-                              {accountOptions.map((a) => <SelectItem key={a.code} value={a.code}>{a.code} {a.name}</SelectItem>)}
-                            </SelectContent>
-                          </Select>
-                          <Button size="sm" variant="ghost" disabled={busy === t.id} onClick={() => run(t.id, () => setBankTxnStatus(t.id, "IGNORED"), () => "Ignored.")} title="Ignore">×</Button>
-                        </div>
-                      )}
-                      {t.status === "RECONCILED" && <span className="text-xs text-success">✓</span>}
-                      {t.status === "IGNORED" && (
-                        <Button size="sm" variant="ghost" disabled={busy === t.id} onClick={() => run(t.id, () => setBankTxnStatus(t.id, "UNMATCHED"), () => "Restored.")}>Restore</Button>
-                      )}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-            {matched.length > 0 && <p className="px-4 py-2 text-xs text-muted-foreground">{matched.length} auto-matched — review and confirm.</p>}
-          </CardContent>
-        </Card>
-      )}
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </SectionCard>
     </div>
   );
-}
-
-function Stat({ label, value, sub, tone }: { label: string; value: string; sub?: string; tone?: "ok" | "warn" }) {
-  return (
-    <div className="rounded-[12px] border border-border bg-card p-3">
-      <p className="text-xs text-muted-foreground">{label}</p>
-      <p className={`text-lg font-semibold numeric ${tone === "warn" ? "text-warning" : tone === "ok" ? "text-success" : ""}`}>{value}</p>
-      {sub && <p className="text-meta text-muted-foreground">{sub}</p>}
-    </div>
-  );
-}
-
-function CreateAccountInline({ onCreate, busy }: { onCreate: (d: { name: string; bankName?: string; accountNo?: string; openingBalance?: number }) => void; busy: boolean }) {
-  const [open, setOpen] = React.useState(false);
-  if (!open) return <Button variant="ghost" size="sm" onClick={() => setOpen(true)}><Plus className="size-4" /> Add account</Button>;
-  return <InlineForm onCancel={() => setOpen(false)} onCreate={onCreate} busy={busy} />;
 }
 
 function CreateAccount({ onCreate, busy }: { onCreate: (d: { name: string; bankName?: string; accountNo?: string; openingBalance?: number }) => void; busy: boolean }) {

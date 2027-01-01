@@ -11,7 +11,7 @@ import { HrTasksViews } from "./_components/hr-tasks-views";
 import { defaultSegment, type Segment } from "./_components/task-words";
 import { NewHrTaskDialog } from "./_components/new-task-dialog";
 
-export const metadata: Metadata = { title: "Tasks" };
+export const metadata: Metadata = { title: "HR tasks" };
 
 // ============================================================
 // HR tasks (spec 3): my tasks first, then the team's, then what waits to be
@@ -32,7 +32,7 @@ export default async function HrTasksPage({ searchParams }: { searchParams: Prom
   if (!(await isHrOpsFlagOn("tasks"))) {
     return (
       <div className="space-y-6">
-        <PageHeader title="Tasks" description="HR work, followed up until it is checked." actions={settingsButton} />
+        <PageHeader title="HR tasks" description="HR work, followed up until it is checked." actions={settingsButton} />
         <EmptyState
           icon={<ClipboardList className="size-6" />}
           title="HR tasks are switched off"
@@ -53,8 +53,8 @@ export default async function HrTasksPage({ searchParams }: { searchParams: Prom
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Tasks"
-        description="Your tasks first. Every change is kept in the task's history."
+        title="HR tasks"
+        description="Give out HR work, send it for checking and keep every change in the task's history. Your tasks come first."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {settingsButton}

@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
 import { formatDistanceToNow } from "date-fns";
 import {
   Plus,
@@ -9,16 +8,23 @@ import {
   Trash2,
   ArrowRightLeft,
   History,
-  ChevronLeft,
-  ChevronRight,
-  Filter,
 } from "lucide-react";
 import { getActivityLogs } from "@/actions/activity.actions";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { CardContent } from "@/components/ui/card";
-import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Face, ListBody, ListCard, ListPager, ListToolbar } from "@/components/ui/list-card";
+import {
+  RowOpen,
+  RowTitle,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  TableRowChevron,
+} from "@/components/ui/table";
+import { LOOK_CARD_TITLE } from "@/lib/ui/workspace-look";
 import {
   Select,
   SelectContent,
@@ -73,13 +79,13 @@ const ENTITY_ROUTES: Record<string, string> = {
   Task: "/tasks",
 };
 
-const ENTITY_COLORS: Record<string, string> = {
-  Contact: "bg-blue-100 text-blue-800 border-blue-200",
-  Lead: "bg-purple-100 text-purple-800 border-purple-200",
-  Booking: "bg-green-100 text-green-800 border-green-200",
-  Invoice: "bg-amber-100 text-amber-800 border-amber-200",
-  Payment: "bg-emerald-100 text-emerald-800 border-emerald-200",
-  Task: "bg-orange-100 text-orange-800 border-orange-200",
+const ENTITY_TONES: Record<string, "blue" | "purple" | "teal" | "gold" | "pink" | "grey"> = {
+  Contact: "blue",
+  Lead: "purple",
+  Booking: "teal",
+  Invoice: "gold",
+  Payment: "teal",
+  Task: "pink",
 };
 
 const ACTION_ICONS: Record<string, React.ElementType> = {
@@ -102,6 +108,11 @@ function getActionLabel(action: string, entityType: string): string {
     default:
       return `${action} a ${entityType.toLowerCase()}`;
   }
+}
+
+/** "created a lead" → "Created a lead", for the table's first column. */
+function sentenceCase(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 const ENTITY_TYPES = ["Contact", "Lead", "Booking", "Invoice", "Payment", "Task"];
@@ -155,13 +166,21 @@ export function ActivityLogList({
   }, [entityFilter, userFilter]);
 
   return (
-    <div className="space-y-4 pb-24">
+    <ListCard>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 px-[15px] pt-[15px] sm:px-[22px] sm:pt-[20px]">
+        <h2 className={LOOK_CARD_TITLE}>Activity history</h2>
+        {pagination && (
+          <p className="text-[13px] tabular-nums text-muted-foreground">
+            {pagination.total} {pagination.total === 1 ? "entry" : "entries"}
+          </p>
+        )}
+      </div>
+
       {/* Filters */}
-      <div className="flex flex-wrap items-center gap-3">
-        <Filter className="size-4 text-muted-foreground" />
+      <ListToolbar>
         <Select value={entityFilter} onValueChange={setEntityFilter}>
-          <SelectTrigger className="w-[160px]">
-            <SelectValue placeholder="Entity type" />
+          <SelectTrigger className="w-full sm:w-[170px]" aria-label="Record type">
+            <SelectValue placeholder="Record type" />
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All types</SelectItem>
@@ -174,7 +193,7 @@ export function ActivityLogList({
         </Select>
 
         <Select value={userFilter} onValueChange={setUserFilter}>
-          <SelectTrigger className="w-[200px]">
+          <SelectTrigger className="w-full sm:w-[210px]" aria-label="User">
             <SelectValue placeholder="User" />
           </SelectTrigger>
           <SelectContent>
@@ -186,112 +205,132 @@ export function ActivityLogList({
             ))}
           </SelectContent>
         </Select>
-      </div>
+      </ListToolbar>
 
       {/* Activity list */}
-      <Card>
-        <CardContent className="p-0">
-          {isLoading ? (
-            <div className="flex items-center justify-center py-12 text-sm text-muted-foreground">
-              Loading...
-            </div>
-          ) : logs.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-12 text-muted-foreground">
-              <History className="mb-2 size-8" />
-              <p className="text-sm font-medium">No activity yet</p>
-              <p className="text-xs">Actions will appear here as they happen.</p>
-            </div>
-          ) : (
-            <div className="divide-y">
-              {logs.map((log) => {
-                const ActionIcon = ACTION_ICONS[log.action] ?? History;
-                const entityRoute = ENTITY_ROUTES[log.entityType];
-                const entityColor =
-                  ENTITY_COLORS[log.entityType] ?? "bg-muted text-muted-foreground border-border";
-                const initials =
-                  log.user.name
-                    ?.split(" ")
-                    .map((n) => n[0])
-                    .join("")
-                    .toUpperCase()
-                    .slice(0, 2) ?? "??";
+      <ListBody>
+        {isLoading ? (
+          <div className="flex items-center justify-center py-12 text-[13px] text-muted-foreground" role="status">
+            Loading...
+          </div>
+        ) : logs.length === 0 ? (
+          <EmptyState
+            icon={<History />}
+            title={entityFilter !== "all" || userFilter !== "all" ? "No activity matches these filters" : "No activity yet"}
+            description={
+              entityFilter !== "all" || userFilter !== "all"
+                ? "Choose All types and All users to see every action."
+                : "Actions appear here as people create, change and delete records."
+            }
+          />
+        ) : (
+          <>
+          {/* Laptop: the table of the design. Phone: the same entries as rows. */}
+          <div className="max-md:hidden">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Activity</TableHead>
+                  <TableHead>Module</TableHead>
+                  <TableHead>When</TableHead>
+                  <TableHead>Actor</TableHead>
+                  <TableHead className="w-[34px]">
+                    <span className="sr-only">Open</span>
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {logs.map((log) => {
+                  const ActionIcon = ACTION_ICONS[log.action] ?? History;
+                  const entityRoute = ENTITY_ROUTES[log.entityType];
+                  const who = log.user.name ?? log.user.email;
+                  const opens = entityRoute && log.action !== "deleted";
 
-                return (
-                  <div
-                    key={log.id}
-                    className="flex items-start gap-3 px-4 py-3 transition-colors hover:bg-muted"
-                  >
-                    <Avatar className="mt-0.5 size-8">
-                      <AvatarFallback className="bg-indigo-100 text-meta text-indigo-700">
-                        {initials}
-                      </AvatarFallback>
-                    </Avatar>
-
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm">
-                        <span className="font-medium">
-                          {log.user.name ?? log.user.email}
-                        </span>{" "}
-                        {getActionLabel(log.action, log.entityType)}
-                      </p>
-                      <div className="mt-1 flex items-center gap-2">
-                        <Badge
-                          variant="outline"
-                          className={`text-meta ${entityColor}`}
-                        >
-                          {log.entityType}
-                        </Badge>
-                        <span className="text-xs text-muted-foreground">
-                          {formatDistanceToNow(new Date(log.createdAt), {
-                            addSuffix: true,
-                          })}
+                  return (
+                    <TableRow key={log.id}>
+                      <TableCell>
+                        <RowTitle lead={<Face name={who} seed={log.user.id} />} className="[&>span]:max-w-[460px]">
+                          {sentenceCase(getActionLabel(log.action, log.entityType))}
+                        </RowTitle>
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant={ENTITY_TONES[log.entityType] ?? "grey"}>{log.entityType}</Badge>
+                      </TableCell>
+                      <TableCell>
+                        <span className="flex items-center gap-1.5 whitespace-nowrap">
+                          <ActionIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                          {formatDistanceToNow(new Date(log.createdAt), { addSuffix: true })}
                         </span>
-                      </div>
-                    </div>
+                      </TableCell>
+                      <TableCell>{who}</TableCell>
+                      {opens ? (
+                        <TableRowChevron
+                          href={`${entityRoute}/${log.entityId}`}
+                          label={`View ${log.entityType.toLowerCase()}`}
+                        />
+                      ) : (
+                        <TableCell className="w-[34px]" />
+                      )}
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          </div>
+          <ul className="md:hidden">
+            {logs.map((log) => {
+              const ActionIcon = ACTION_ICONS[log.action] ?? History;
+              const entityRoute = ENTITY_ROUTES[log.entityType];
+              const who = log.user.name ?? log.user.email;
 
-                    {entityRoute && log.action !== "deleted" && (
-                      <Button size="sm" variant="ghost" asChild className="shrink-0">
-                        <Link href={`${entityRoute}/${log.entityId}`}>
-                          View
-                        </Link>
-                      </Button>
-                    )}
+              return (
+                <li
+                  key={log.id}
+                  className="flex items-center gap-[11px] border-t border-[color:var(--look-rule,var(--border))] px-[15px] py-[13px] first:border-t-0 sm:px-[22px]"
+                >
+                  <Face name={who} seed={log.user.id} />
 
-                    <ActionIcon className="mt-1 size-4 shrink-0 text-muted-foreground" />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[13.5px] leading-[1.4] text-foreground [overflow-wrap:anywhere]">
+                      <span className="font-[620] tracking-[-0.012em]">{who}</span>{" "}
+                      {getActionLabel(log.action, log.entityType)}
+                    </p>
+                    <p className="mt-[3px] flex items-center gap-1.5 text-[12px] text-muted-foreground">
+                      <ActionIcon className="size-3.5 shrink-0" aria-hidden />
+                      {formatDistanceToNow(new Date(log.createdAt), { addSuffix: true })}
+                    </p>
                   </div>
-                );
-              })}
-            </div>
-          )}
-        </CardContent>
-      </Card>
+
+                  <Badge variant={ENTITY_TONES[log.entityType] ?? "grey"} className="shrink-0">
+                    {log.entityType}
+                  </Badge>
+
+                  {entityRoute && log.action !== "deleted" ? (
+                    <RowOpen
+                      href={`${entityRoute}/${log.entityId}`}
+                      label={`View ${log.entityType.toLowerCase()}`}
+                    />
+                  ) : (
+                    <span aria-hidden className="size-7 shrink-0 max-sm:hidden" />
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          </>
+        )}
+      </ListBody>
 
       {/* Pagination */}
       {pagination && pagination.totalPages > 1 && (
-        <div className="flex items-center justify-between">
-          <p className="text-sm text-muted-foreground">
-            Page {pagination.page} of {pagination.totalPages} · {pagination.total} entries
-          </p>
-          <div className="flex items-center gap-2">
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => fetchLogs(pagination.page - 1)}
-              disabled={pagination.page <= 1 || isLoading}
-            >
-              <ChevronLeft className="size-4" />
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => fetchLogs(pagination.page + 1)}
-              disabled={pagination.page >= pagination.totalPages || isLoading}
-            >
-              <ChevronRight className="size-4" />
-            </Button>
-          </div>
-        </div>
+        <ListPager
+          summary={`Page ${pagination.page} of ${pagination.totalPages} · ${pagination.total} entries`}
+          page={pagination.page}
+          pageCount={pagination.totalPages}
+          onPage={(to) => fetchLogs(to)}
+          pending={isLoading}
+        />
       )}
-    </div>
+    </ListCard>
   );
 }

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { CalendarDays, CheckCircle2, ChevronDown, ListChecks, NotebookPen } from "lucide-react";
+import { CalendarDays, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ListChecks, NotebookPen } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
@@ -14,9 +14,12 @@ import { getHrOpsContext, isHrOpsFlagOn } from "@/lib/hr-ops/server/context";
 import { EodSnapshotView, snapshotSummary } from "./_components/eod-snapshot";
 import { EodSubmitForm } from "./_components/eod-forms";
 import { EodReportCard } from "./_components/eod-report-card";
-import { LOOK_BUTTON, LOOK_BUTTON_MAIN, LOOK_TOOL, LOOK_TOOL_ON } from "@/lib/ui/workspace-look";
+import { LOOK_BUTTON, LOOK_BUTTON_ICON, LOOK_BUTTON_MAIN, LOOK_LINE, LOOK_LINK, LOOK_ROW_NAME, LOOK_TOOL, LOOK_TOOL_ON } from "@/lib/ui/workspace-look";
+import { Face } from "@/components/ui/list-card";
+import { MetricStrip } from "@/components/ui/metric-strip";
+import { StatTile } from "@/components/ui/stat-tile";
 
-export const metadata: Metadata = { title: "Daily report" };
+export const metadata: Metadata = { title: "End-of-day report" };
 
 // ============================================================
 // Daily report (spec 7; "end-of-day report" in the spec). The writer's day
@@ -28,6 +31,16 @@ export const metadata: Metadata = { title: "Daily report" };
 /** "7:00 pm" in IST. */
 const istClock = (iso: string) => new Date(iso).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
 
+/** A square step button beside the day (previous / next). */
+const STEP = `${LOOK_BUTTON_ICON} border border-input bg-card`;
+
+/** The day before (-1) or after (+1) a "2026-12-31" day key. */
+function stepDay(dayKey: string, by: number): string {
+  const d = new Date(`${dayKey}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + by);
+  return d.toISOString().slice(0, 10);
+}
+
 /** "Due today, 7:00 pm" / "Was due Mon 21 Dec, 7:00 pm". */
 function dueText(m: Pick<MyEod, "dayKey" | "label" | "dueAt">, today: string): string {
   return m.dayKey === today ? `Due today, ${istClock(m.dueAt)}` : `Was due ${m.label}, ${istClock(m.dueAt)}`;
@@ -37,12 +50,12 @@ export default async function EodPage({ searchParams }: { searchParams: Promise<
   const ctx = await getHrOpsContext();
   const isAdmin = !!ctx && canAdministerHrOps(ctx.viewer);
   const checks = (
-    <Link href="/hr-ops/checklists" className={LOOK_BUTTON}><ListChecks className="size-4" /> Daily checks</Link>
+    <Link href="/hr-ops/checklists" className={LOOK_BUTTON}><ListChecks className="size-4" /> HR checklists</Link>
   );
   if (!(await isHrOpsFlagOn("eod"))) {
     return (
       <div className="space-y-6">
-        <PageHeader title="Daily report" description="HR's short report at the end of each day, filled in from the CRM." />
+        <PageHeader title="End-of-day report" description="HR's short report at the end of each day, filled in from the CRM." />
         <EmptyState
           icon={<NotebookPen className="size-6" />}
           title="The daily report is switched off"
@@ -54,20 +67,40 @@ export default async function EodPage({ searchParams }: { searchParams: Promise<
   }
   const sp = await searchParams;
   const [mine, team] = await Promise.all([getMyEod(sp.day ?? null), getEodDay(sp.day ?? null)]);
-  if (!mine.success) return <div className="space-y-6"><PageHeader title="Daily report" /><EmptyState tone="warning" title="Couldn't load the daily report" description={mine.error} /></div>;
+  if (!mine.success) return <div className="space-y-6"><PageHeader title="End-of-day report" description="HR's short report at the end of each day, filled in from the CRM." /><EmptyState tone="warning" title="Couldn't load the daily report" description={mine.error} /></div>;
   const m = mine.data;
   const today = istDayKey(new Date());
   const late = new Date() > new Date(m.dueAt);
   const teamDay = team.success ? team.data : null;
   // Days the writer still owes (due, past the deadline, not sent) other than the one on screen.
+  const teamDue = teamDay ? teamDay.rows.filter((r) => r.due).length : 0;
+  const teamSent = teamDay ? teamDay.rows.filter((r) => r.reportId).length : 0;
+  // Counted from the rows themselves (a person who is due and has no report), not by subtracting.
+  const teamToSend = teamDay ? teamDay.rows.filter((r) => r.due && !r.reportId).length : 0;
+  const teamLate = teamDay ? teamDay.rows.filter((r) => r.reportId && r.late).length : 0;
   const owed = m.recent.filter((d) => d.due && !d.submitted && !d.beforeDeadline && d.dayKey !== m.dayKey);
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Daily report"
-        description={m.isWriter && m.due ? `${m.label} · ${dueText(m, today)}` : m.label}
-        actions={checks}
+        title="End-of-day report"
+        eyebrow={m.isWriter && m.due ? `${m.label} · ${dueText(m, today)}` : m.label}
+        description="Send the day's short report: the CRM fills in your day, you add what it can't know and what is still open."
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            {/* The day on screen, one step back or forward (never past today). */}
+            <div className="flex items-center gap-1.5" role="group" aria-label="Day shown">
+              <Link href={`/hr-ops/eod?day=${stepDay(m.dayKey, -1)}`} aria-label="Day before" title="Day before" className={STEP}><ChevronLeft className="size-4" aria-hidden /></Link>
+              <span className={`${LOOK_BUTTON} pointer-events-none tabular-nums`}><CalendarDays className="size-4 text-muted-foreground" aria-hidden /> {m.label}</span>
+              {m.dayKey < today ? (
+                <Link href={`/hr-ops/eod?day=${stepDay(m.dayKey, 1)}`} aria-label="Day after" title="Day after" className={STEP}><ChevronRight className="size-4" aria-hidden /></Link>
+              ) : (
+                <span aria-hidden className={`${STEP} pointer-events-none opacity-40`}><ChevronRight className="size-4" /></span>
+              )}
+            </div>
+            {checks}
+          </div>
+        }
       />
 
       {/* 1. My report for the day. */}
@@ -93,7 +126,7 @@ export default async function EodPage({ searchParams }: { searchParams: Promise<
       ) : m.preview && (
         <Card>
           <CardHeader>
-            <CardTitle className="flex flex-wrap items-center gap-2 text-title">
+            <CardTitle className="flex flex-wrap items-center gap-2">
               {m.dayKey === today ? "Write today's report" : `Write your report for ${m.label}`}
               {late ? <StatusPill label="Past the deadline" hue="amber" size="xs" /> : <StatusPill label={dueText(m, today)} hue="blue" size="xs" />}
             </CardTitle>
@@ -114,7 +147,7 @@ export default async function EodPage({ searchParams }: { searchParams: Promise<
 
       {/* Earlier days still owed (can be written late for 7 days). */}
       {m.isWriter && owed.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2 rounded-[17px] border border-amber-300/60 bg-amber-50/60 px-5 py-3 text-body dark:border-amber-800/60 dark:bg-amber-950/20">
+        <div className="flex flex-wrap items-center gap-2 rounded-[13px] border border-amber-300/60 bg-amber-50/60 px-5 py-3 text-body dark:border-amber-800/60 dark:bg-amber-950/20">
           <span className="font-semibold">Not sent yet:</span>
           {owed.map((d) => (
             <Link key={d.dayKey} href={`/hr-ops/eod?day=${d.dayKey}`} className={LOOK_TOOL}>Write {d.label}</Link>
@@ -138,33 +171,42 @@ export default async function EodPage({ searchParams }: { searchParams: Promise<
 
       {/* 2. The team's reports for the same day (managers and management). */}
       {teamDay && (
-        <Card>
-          <CardHeader className="gap-3 sm:flex-row sm:items-start sm:justify-between sm:space-y-0">
-            <div>
-              <CardTitle className="text-copy">Team&apos;s daily reports: {teamDay.label}</CardTitle>
-              <CardDescription>
-                {teamDay.rows.filter((r) => r.reportId).length} of {teamDay.rows.filter((r) => r.due).length} sent
-                {teamDay.beforeDeadline ? ` · due ${istClock(m.dueAt)}` : ""}
-              </CardDescription>
-            </div>
-            <form method="get" action="/hr-ops/eod" className="flex items-center gap-2">
-              <Input type="date" name="day" defaultValue={teamDay.dayKey} max={today} aria-label="Day to show" className="h-10 w-auto rounded-[10px]" />
-              <button type="submit" className={LOOK_BUTTON}>Show</button>
-            </form>
-          </CardHeader>
-          <CardContent className="p-0">
-            <ul className="divide-y divide-border border-t border-border">
-              {teamDay.rows.map((r) => (
-                <li key={r.employeeId} className="flex flex-wrap items-center gap-2 px-5 py-2.5 text-body">
-                  <span className="min-w-0 flex-1">{r.name}</span>
-                  {!r.due ? <StatusPill label="Day off" hue="slate" size="xs" /> : r.reportId ? <StatusPill label={r.late ? "Sent late" : "Sent"} hue={r.late ? "amber" : "emerald"} size="xs" /> : teamDay.beforeDeadline ? <StatusPill label="Not due yet" hue="blue" size="xs" /> : <StatusPill label="Not sent" hue="red" size="xs" />}
-                  {r.submittedAt && <span className="text-detail text-muted-foreground">{fmtIst(r.submittedAt)}</span>}
-                  {r.reportId && <Link className="text-detail font-semibold text-primary hover:underline" href={`/hr-ops/eod/${r.reportId}`}>Read it</Link>}
-                </li>
-              ))}
-            </ul>
-          </CardContent>
-        </Card>
+        <>
+          <MetricStrip>
+            <StatTile label="People" value={teamDue} sub={`Report due for ${teamDay.label}`} />
+            <StatTile label="Sent" value={teamSent} sub={teamLate ? `${teamLate} after the deadline` : "None after the deadline"} />
+            <StatTile label="Still to send" value={teamToSend} sub={teamDay.beforeDeadline ? `Due ${istClock(m.dueAt)}` : "Past the deadline"} />
+            <StatTile label="Day off" value={teamDay.rows.length - teamDue} sub="Weekly off, holiday or leave" />
+          </MetricStrip>
+          <Card>
+            <CardHeader className="gap-3 sm:flex-row sm:items-start sm:justify-between sm:space-y-0">
+              <div>
+                <CardTitle>Team&apos;s daily reports: {teamDay.label}</CardTitle>
+                <CardDescription>
+                  {teamSent} of {teamDue} sent
+                  {teamDay.beforeDeadline ? ` · due ${istClock(m.dueAt)}` : ""}
+                </CardDescription>
+              </div>
+              <form method="get" action="/hr-ops/eod" className="flex items-center gap-2">
+                <Input type="date" name="day" defaultValue={teamDay.dayKey} max={today} aria-label="Day to show" className="h-10 w-auto" />
+                <button type="submit" className={LOOK_BUTTON}>Show</button>
+              </form>
+            </CardHeader>
+            <CardContent className="p-0">
+              <ul className="border-t border-[color:var(--look-rule,var(--border))]">
+                {teamDay.rows.map((r) => (
+                  <li key={r.employeeId} className={`${LOOK_LINE} flex-wrap hover:bg-transparent`}>
+                    <Face name={r.name} seed={r.employeeId} />
+                    <span className={`min-w-0 flex-1 ${LOOK_ROW_NAME}`}>{r.name}</span>
+                    {r.submittedAt && <span className="text-[12px] text-muted-foreground">{fmtIst(r.submittedAt)}</span>}
+                    {!r.due ? <StatusPill label="Day off" hue="slate" size="xs" /> : r.reportId ? <StatusPill label={r.late ? "Sent late" : "Sent"} hue={r.late ? "amber" : "emerald"} size="xs" /> : teamDay.beforeDeadline ? <StatusPill label="Not due yet" hue="blue" size="xs" /> : <StatusPill label="Not sent" hue="red" size="xs" />}
+                    {r.reportId && <Link className={`min-h-10 ${LOOK_LINK}`} href={`/hr-ops/eod/${r.reportId}`}>Read it <ChevronRight className="size-4" aria-hidden /></Link>}
+                  </li>
+                ))}
+              </ul>
+            </CardContent>
+          </Card>
+        </>
       )}
       {team.success === false && <p className="text-body text-destructive">{team.error}</p>}
       {!m.isWriter && !teamDay && (

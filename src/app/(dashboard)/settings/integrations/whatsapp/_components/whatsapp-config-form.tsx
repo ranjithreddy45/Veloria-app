@@ -252,7 +252,7 @@ export function WhatsAppConfigForm({ initialConfig }: WhatsAppConfigFormProps) {
         <CardHeader>
           <div className="flex items-center justify-between">
             <div>
-              <CardTitle className="text-lg">
+              <CardTitle>
                 WhatsApp Business configuration
               </CardTitle>
               <CardDescription>
@@ -673,7 +673,7 @@ export function WhatsAppConfigForm({ initialConfig }: WhatsAppConfigFormProps) {
       {/* Webhook URL Card */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-lg">Webhook configuration</CardTitle>
+          <CardTitle>Webhook configuration</CardTitle>
           <CardDescription>
             {isAiSensy
               ? "Add this URL to your AiSensy Custom App so incoming messages and delivery statuses reach your inbox."
@@ -746,7 +746,7 @@ export function WhatsAppConfigForm({ initialConfig }: WhatsAppConfigFormProps) {
       {/* Setup Guide */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-lg">Setup guide</CardTitle>
+          <CardTitle>Setup guide</CardTitle>
           <CardDescription>
             {isAiSensy
               ? "Paste the Custom App credentials above, add the webhook URL in AiSensy, then get every template re-approved under AiSensy before switching over."

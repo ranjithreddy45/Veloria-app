@@ -19,7 +19,7 @@ import {
   type PendingQuoteApproval,
 } from "@/actions/sales-quotation.actions";
 import { Badge } from "@/components/ui/badge";
-import { ListCount, listToolClass } from "@/components/ui/list-card";
+import { Face, ListCount, listToolClass } from "@/components/ui/list-card";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -86,31 +86,29 @@ export function PendingQuoteApprovals({ quotes: initial }: Props) {
 
   return (
     // A group of rows in the page's one list card: a faint heading band, then the rows.
-    <section aria-label="Pending quote approvals" className="border-b border-border">
-      <h2 className="flex items-center gap-2 border-b border-border bg-muted/30 py-2.5 text-[12px] font-semibold text-muted-foreground md:px-5">
-        <FileTextIcon className="size-4 text-purple-600 dark:text-purple-400" aria-hidden />
+    <section aria-label="Pending quote approvals" className="border-b border-[color:var(--look-rule,var(--border))]">
+      <h2 className="flex items-center gap-2 border-b border-[color:var(--look-rule,var(--border))] bg-[color:var(--look-band,transparent)] px-[15px] py-2.5 text-[11.25px] font-[650] uppercase tracking-[0.038em] text-muted-foreground sm:px-[22px]">
+        <FileTextIcon className="size-4 text-primary" aria-hidden />
         Pending quote approvals
         <ListCount value={quotes.length} />
       </h2>
-      <ul className="divide-y divide-border">
+      <ul className="divide-y divide-[color:var(--look-rule,var(--border))]">
         {quotes.map((q) => {
           const isLoading = loadingId === q.id;
           return (
             <li
               key={q.id}
-              className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 py-3.5 transition-colors hover:bg-muted/40 md:px-5"
+              className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 px-[15px] py-3.5 transition-colors hover:bg-[color:var(--look-hover,transparent)] sm:px-[22px]"
             >
-              <div className="min-w-0 flex-1 basis-64">
+              {/* Who asked, as the design's initials circle, then what they asked for. */}
+              <div className="flex min-w-0 flex-1 basis-64 items-start gap-[11px]">
+                <Face name={q.submittedByName ?? "?"} className="max-sm:hidden" />
+                <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <Badge
-                    variant="outline"
-                    className="border-purple-200 bg-purple-100 text-xs font-medium text-purple-700 dark:border-purple-900 dark:bg-purple-950/50 dark:text-purple-300"
-                  >
-                    QUOTE
-                  </Badge>
+                  <Badge variant="purple" className="text-[11.75px] font-[610] leading-[1.4]">QUOTE</Badge>
                   <Link
                     href={`/quotations/${q.id}`}
-                    className="truncate text-sm font-semibold text-foreground hover:underline"
+                    className="truncate text-[13.7px] font-[620] tracking-[-0.012em] text-foreground hover:text-primary hover:underline"
                   >
                     {q.quoteNumber} · v{q.version}
                     {q.clientName ? ` — ${q.clientName}` : ""}
@@ -126,6 +124,7 @@ export function PendingQuoteApprovals({ quotes: initial }: Props) {
                   {q.submittedAt && (
                     <span>{format(new Date(q.submittedAt), "dd MMM yyyy, HH:mm")}</span>
                   )}
+                </div>
                 </div>
               </div>
 

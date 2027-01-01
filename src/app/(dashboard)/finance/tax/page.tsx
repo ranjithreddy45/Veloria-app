@@ -25,8 +25,8 @@ export default async function FinanceTaxPage({ searchParams }: { searchParams: P
         icon={PercentIcon}
         accent="amber"
         aura
-        title="GST & TDS"
-        description="GSTR-3B, GSTR-1 outward supplies and TDS — derived live from the posted ledger. No figures are posted here."
+        title="Tax & Compliance"
+        description="Check outward supplies, GST return amounts and withheld tax. Every figure is worked out live from the posted ledger; nothing is posted here."
       />
       <TaxWorkspace summary={summary} fiscalYears={fiscalYears} />
     </div>

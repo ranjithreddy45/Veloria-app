@@ -171,7 +171,7 @@ export function SignaturePanel({ bookingId, canRequest }: Props) {
       <CardHeader className="flex flex-row items-start justify-between gap-3 space-y-0">
         <div>
           <CardTitle className="flex items-center gap-2 text-base">
-            <PenLineIcon className="size-4 text-violet-600" />
+            <PenLineIcon className="size-4 text-primary" />
             E-Signature
           </CardTitle>
           <CardDescription>

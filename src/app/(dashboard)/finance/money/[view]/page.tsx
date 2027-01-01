@@ -12,6 +12,8 @@ import { istDayKey } from "@/lib/hr-ops/calendar";
 import { CancelDueButton, CloseEventButton, CreditForm, DuePaymentForm, LinkPayoutForm, MarkPaidButton, SettingsForm, UnlinkPayoutButton } from "../_components/money-actions";
 import { BackToGlance, bankSource, day, money, MoneyOff, monthTitle, NotForYou } from "../_components/money-bits";
 import { CARD_LOOK } from "@/app/(dashboard)/finance/_lib/look";
+import { SectionCard } from "@/components/ui/list-card";
+import { LOOK_ROW_NAME, LOOK_ROW_SUB } from "@/lib/ui/workspace-look";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Money records · Veloria Grand" };
@@ -29,6 +31,12 @@ const TITLE: Record<View, string> = {
   events: "Event profit, before owner share and overheads",
   "known-payments": "Payments due",
   settings: "Targets and warning level",
+};
+
+/** "OWNER_PAYOUT" → "Owner payout". */
+const kindWord = (k: string) => {
+  const w = k.replaceAll("_", " ").toLowerCase();
+  return w.charAt(0).toUpperCase() + w.slice(1);
 };
 
 const OUTCOME: Record<string, { text: string; bad?: boolean }> = {
@@ -57,7 +65,7 @@ export default async function MoneyRecordsPage({ params, searchParams }: { param
   const d = await loadMoney(new Date(), { month: sp.month });
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
+    <div className="space-y-6">
       <BackToGlance month={d.month} />
       <PageHeader eyebrow={monthTitle(d.month)} title={TITLE[view]} description={describe(view, d)} />
       {d.trial && ["paid", "matched", "on-time", "profit", "close"].includes(view) && <Badge variant="warning">Trial month: numbers shown, not used for ratings</Badge>}
@@ -97,7 +105,9 @@ function describe(view: View, d: MoneyData): string {
     case "events":
       return "Billed (before GST) minus vendor, food, staff and other direct cost. A vendor cost of 0 on a hall-only booking is correct. Owner's share and overheads are shown apart.";
     case "known-payments":
-      return "Taxes, rent, salaries, utilities and owner payouts going out. They feed the cash forecast and the paid-on-time number. For the on-time number, paid is the day it is marked and cannot be back-dated. The day it left the bank only keeps the bank figure right. A vendor bill's due date is set on the bill.";
+      // One quiet line, as in the owner's design. The rules that stood here
+      // are the note under the lists (KnownPayments).
+      return "Schedule rent, taxes, salaries, utilities and owner payouts in the cash forecast.";
     case "settings":
       return "Only the MD edits these. Points per number are fixed by the spec: 30, 20, 20, 15 and 15.";
   }
@@ -413,62 +423,93 @@ async function KnownPayments({ canEdit, canPay }: { canEdit: boolean; canPay: bo
   const linkable = ownerPayouts.filter((p) => p.status !== "CANCELLED" && !linkedIds.includes(p.id)).map((p) => ({ id: p.id, label: payoutText(p), amount: Number(p.amount) }));
   const unpaid = rows.filter((r) => !r.paidAt);
   const paid = rows.filter((r) => r.paidAt).slice(0, 50);
+  const todayKey = istDayKey(new Date());
+  // The design's table: payment (its kind underneath), pay by, amount, status.
+  // A payment still to pay also carries its buttons in a last column.
   const table = (list: typeof rows, pay: boolean) => (
-    <Table className="min-w-[560px]">
+    <Table className={pay ? "min-w-[760px]" : "min-w-[520px]"}>
+      <TableHeader>
+        <TableRow>
+          <TableHead>Payment</TableHead>
+          <TableHead>{pay ? "Pay by" : "Paid on"}</TableHead>
+          <TableHead className="text-right">Amount</TableHead>
+          <TableHead>Status</TableHead>
+          {pay && <TableHead><span className="sr-only">Actions</span></TableHead>}
+        </TableRow>
+      </TableHeader>
       <TableBody>
-        {list.map((r) => (
-          <TableRow key={r.id}>
-            <TableCell className="pl-5">
-              {r.label}
-              <span className="block text-meta text-muted-foreground">{r.kind.replace("_", " ").toLowerCase()}</span>
-              {r.payoutId && (
-                <span className="block text-meta text-muted-foreground">
-                  Paid by payout {payoutById.get(r.payoutId) ? payoutText(payoutById.get(r.payoutId)!) : ""}
-                </span>
-              )}
-            </TableCell>
-            <TableCell>{pay ? `Due ${day(r.dueDate.toISOString().slice(0, 10))}` : `Paid ${r.paidAt!.toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" })}`}</TableCell>
-            <TableCell className="text-right">{money(Number(r.amount))}</TableCell>
-            <TableCell className="pr-5 text-right">
+        {list.map((r) => {
+          const dueKey = r.dueDate.toISOString().slice(0, 10);
+          return (
+            <TableRow key={r.id}>
+              <TableCell>
+                <span className={LOOK_ROW_NAME}>{r.label}</span>
+                <span className={LOOK_ROW_SUB}>{kindWord(r.kind)}</span>
+                {r.payoutId && (
+                  <span className={LOOK_ROW_SUB}>
+                    Paid by payout {payoutById.get(r.payoutId) ? payoutText(payoutById.get(r.payoutId)!) : ""}
+                  </span>
+                )}
+              </TableCell>
+              <TableCell>{pay ? day(dueKey) : r.paidAt!.toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" })}</TableCell>
+              <TableCell className="text-right tabular-nums"><b>{money(Number(r.amount))}</b></TableCell>
+              <TableCell>
+                {!pay ? <Badge variant="teal" dot>Paid</Badge> : dueKey < todayKey ? <Badge variant="red" dot>Overdue</Badge> : <Badge variant="gold" dot>Due</Badge>}
+              </TableCell>
               {pay && (
-                <span className="inline-flex flex-wrap justify-end gap-2">
-                  {canPay && r.kind === "OWNER_PAYOUT" && (r.payoutId ? <UnlinkPayoutButton id={r.id} /> : <LinkPayoutForm id={r.id} options={linkable.filter((o) => o.amount === Number(r.amount))} />)}
-                  {canPay && !r.payoutId && <MarkPaidButton id={r.id} today={istDayKey(new Date())} />}
-                  {canEdit && <CancelDueButton id={r.id} />}
-                </span>
+                <TableCell className="text-right">
+                  <span className="inline-flex flex-wrap justify-end gap-2">
+                    {canPay && r.kind === "OWNER_PAYOUT" && (r.payoutId ? <UnlinkPayoutButton id={r.id} /> : <LinkPayoutForm id={r.id} options={linkable.filter((o) => o.amount === Number(r.amount))} />)}
+                    {canPay && !r.payoutId && <MarkPaidButton id={r.id} today={todayKey} />}
+                    {canEdit && <CancelDueButton id={r.id} />}
+                  </span>
+                </TableCell>
               )}
-            </TableCell>
-          </TableRow>
-        ))}
+            </TableRow>
+          );
+        })}
       </TableBody>
     </Table>
   );
+  const unpaidTotal = unpaid.reduce((n, r) => n + Number(r.amount), 0);
   return (
     <div className="space-y-6">
       {canEdit && (
-        <Card className={CARD_LOOK}>
-          <CardContent className="p-5">
-            <DuePaymentForm />
-          </CardContent>
-        </Card>
+        <SectionCard title="Add a payment due" description="Rent, taxes, salaries, utilities and owner payouts that will go out.">
+          <DuePaymentForm />
+        </SectionCard>
       )}
-      <section className="space-y-2">
-        <h2 className="text-body font-semibold">Still to pay: {unpaid.length}</h2>
-        {unpaid.some((r) => r.kind === "OWNER_PAYOUT" && !r.payoutId) && (
-          <p className="text-meta text-muted-foreground">Once an owner payout is raised in Payouts, link it here. Until then the forecast counts both, so the cash shown is lower than it will be.</p>
+      <SectionCard
+        title="Still to pay"
+        description={
+          unpaid.some((r) => r.kind === "OWNER_PAYOUT" && !r.payoutId)
+            ? "Once an owner payout is raised in Payouts, link it here. Until then the forecast counts both, so the cash shown is lower than it will be."
+            : undefined
+        }
+        action={
+          <span className="text-[12.5px] tabular-nums text-muted-foreground">
+            {unpaid.length} {unpaid.length === 1 ? "payment" : "payments"}{unpaid.length > 0 ? ` · ${money(unpaidTotal)}` : ""}
+          </span>
+        }
+        flush
+      >
+        {unpaid.length === 0 ? (
+          <p className="px-[15px] py-8 text-center text-[13px] text-muted-foreground sm:px-[22px]">
+            Nothing recorded as due.{canEdit ? " Add the next rent, tax or salary payment above so the cash forecast counts it." : ""}
+          </p>
+        ) : (
+          <div className="overflow-x-auto">{table(unpaid, true)}</div>
         )}
-        <Shell empty={unpaid.length === 0 && "Nothing recorded as due."}>
-          {table(unpaid, true)}
-        </Shell>
-      </section>
+      </SectionCard>
       {paid.length > 0 && (
-        <section className="space-y-2">
-          <h2 className="text-body font-semibold">Paid</h2>
-          <Shell>
-            {table(paid, false)}
-          </Shell>
-        </section>
+        <SectionCard title="Paid" action={<span className="text-[12.5px] tabular-nums text-muted-foreground">Latest {paid.length}</span>} flush>
+          <div className="overflow-x-auto">{table(paid, false)}</div>
+        </SectionCard>
       )}
+      {/* The rules, kept word for word from the old description under the title. */}
+      <p className="max-w-[86ch] text-[12.5px] leading-relaxed text-muted-foreground">
+        These payments feed the cash forecast and the paid-on-time number. For the on-time number, paid is the day it is marked and cannot be back-dated. The day it left the bank only keeps the bank figure right. A vendor bill&apos;s due date is set on the bill.
+      </p>
     </div>
   );
 }

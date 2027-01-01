@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { UserPlus, UserMinus, Loader2, PlaneTakeoff, PlaneLanding } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -16,11 +15,11 @@ import {
 import { TabsContent } from "@/components/ui/tabs";
 import { RememberedTabs } from "@/components/view-memory/remembered-tabs";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { StatusPill } from "@/components/shared/status-pill";
+import { Badge } from "@/components/ui/badge";
+import { EmptyState } from "@/components/ui/empty-state";
 import { formatDate } from "@/lib/utils";
 import { startOnboarding, startOffboarding } from "@/actions/hr-journey.actions";
-import { LOOK_CARD } from "@/lib/ui/workspace-look";
-import { ListTabsList, ListTabsTrigger } from "@/components/ui/list-card";
+import { Face, ListBody, ListCard, ListFooter, ListRow, ListTabsList, ListTabsTrigger } from "@/components/ui/list-card";
 
 interface EmpLite { id: string; firstName: string; lastName: string; empCode: string }
 interface Journey {
@@ -28,69 +27,104 @@ interface Journey {
   employee: { id: string; firstName: string; lastName: string; empCode: string; photoUrl: string | null; legalEntity: { shortCode: string | null; name: string } | null };
 }
 
-export function LifecycleHome({
-  joining, exits, employees,
-}: {
-  joining: Journey[]; exits: Journey[]; employees: EmpLite[];
-}) {
+/** The page's main buttons, for the title row. */
+export function LifecycleActions({ employees }: { employees: EmpLite[] }) {
   return (
-    <RememberedTabs name="lifecycle-home:tab" defaultValue="joining" values={["joining", "exits"]}>
-      <ListTabsList className="md:px-0">
-        <ListTabsTrigger value="joining" className="gap-1.5"><PlaneLanding className="size-3.5" /> Joining ({joining.filter((j) => j.status === "IN_PROGRESS").length})</ListTabsTrigger>
-        <ListTabsTrigger value="exits" className="gap-1.5"><PlaneTakeoff className="size-3.5" /> Exits ({exits.filter((j) => j.status === "IN_PROGRESS").length})</ListTabsTrigger>
-      </ListTabsList>
-
-      <TabsContent value="joining" className="space-y-3">
-        <div className="flex justify-end"><StartOnboardingDialog employees={employees} /></div>
-        <JourneyList journeys={joining} emptyText="No onboarding in progress. Start one when a new hire is confirmed." />
-      </TabsContent>
-
-      <TabsContent value="exits" className="space-y-3">
-        <div className="flex justify-end"><StartOffboardingDialog employees={employees} /></div>
-        <JourneyList journeys={exits} emptyText="No one is on notice — that’s a good thing." />
-      </TabsContent>
-    </RememberedTabs>
+    <>
+      <StartOffboardingDialog employees={employees} />
+      <StartOnboardingDialog employees={employees} />
+    </>
   );
 }
 
-function JourneyList({ journeys, emptyText }: { journeys: Journey[]; emptyText: string }) {
+export function LifecycleHome({
+  joining, exits,
+}: {
+  joining: Journey[]; exits: Journey[];
+}) {
+  return (
+    <ListCard>
+      <RememberedTabs name="lifecycle-home:tab" defaultValue="joining" values={["joining", "exits"]}>
+        <ListTabsList>
+          <ListTabsTrigger value="joining" icon={<PlaneLanding />} count={joining.filter((j) => j.status === "IN_PROGRESS").length}>Joining</ListTabsTrigger>
+          <ListTabsTrigger value="exits" icon={<PlaneTakeoff />} count={exits.filter((j) => j.status === "IN_PROGRESS").length}>Exits</ListTabsTrigger>
+        </ListTabsList>
+
+        <TabsContent value="joining" className="mt-0">
+          <ListBody>
+            <JourneyList
+              journeys={joining}
+              icon={<PlaneLanding />}
+              emptyTitle="No one is joining right now"
+              emptyText="Start one with Start onboarding when a new hire is confirmed. It makes their first-day checklist."
+            />
+          </ListBody>
+        </TabsContent>
+
+        <TabsContent value="exits" className="mt-0">
+          <ListBody>
+            <JourneyList
+              journeys={exits}
+              icon={<PlaneTakeoff />}
+              emptyTitle="No one is on notice"
+              emptyText="Use Initiate exit when someone resigns. It makes the clearance checklist."
+            />
+          </ListBody>
+        </TabsContent>
+      </RememberedTabs>
+      <ListFooter>
+        <span>App access is switched on when a joining checklist is completed, and switched off when an exit is completed.</span>
+      </ListFooter>
+    </ListCard>
+  );
+}
+
+function JourneyList({ journeys, icon, emptyTitle, emptyText }: { journeys: Journey[]; icon: React.ReactNode; emptyTitle: string; emptyText: string }) {
   if (journeys.length === 0) {
-    return <div className="rounded-[17px] border border-dashed border-border bg-card/40 p-12 text-center text-sm text-muted-foreground">{emptyText}</div>;
+    return <EmptyState icon={icon} title={emptyTitle} description={emptyText} />;
   }
   return (
-    <div className="space-y-2.5">
+    <div>
       {journeys.map((j) => {
         const name = `${j.employee.firstName} ${j.employee.lastName}`;
         const initials = `${j.employee.firstName[0] ?? ""}${j.employee.lastName[0] ?? ""}`.toUpperCase();
         return (
-          <Link key={j.id} href={`/people/lifecycle/${j.id}`}
-            className={`${LOOK_CARD} flex items-center gap-3 p-4 hover:shadow-sm`}>
-            <Avatar size="sm">
-              <AvatarImage src={j.employee.photoUrl || undefined} alt={name} />
-              <AvatarFallback className="bg-primary/10 text-meta font-semibold text-primary">{initials}</AvatarFallback>
-            </Avatar>
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2">
-                <span className="truncate font-medium">{name}</span>
-                <span className="text-detail text-muted-foreground">{j.employee.empCode}</span>
-                {j.employee.legalEntity && <span className="text-meta text-muted-foreground">· {j.employee.legalEntity.shortCode || j.employee.legalEntity.name}</span>}
-              </div>
-              <div className="text-detail text-muted-foreground">
-                {j.targetDate ? formatDate(j.targetDate) : "—"} · {j.done}/{j.total} tasks
-              </div>
-            </div>
-            <div className="flex items-center gap-3">
-              <div className="hidden w-28 sm:block">
-                <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
-                  <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${j.pct}%` }} />
-                </div>
-              </div>
-              <span className="w-9 text-right text-detail font-medium tabular-nums">{j.pct}%</span>
-              {j.status === "COMPLETED"
-                ? <StatusPill label="Done" hue="emerald" size="xs" />
-                : <StatusPill label="In progress" hue="amber" size="xs" />}
-            </div>
-          </Link>
+          <ListRow
+            key={j.id}
+            href={`/people/lifecycle/${j.id}`}
+            mark="chevron"
+            lead={
+              j.employee.photoUrl ? (
+                <Avatar size="sm">
+                  <AvatarImage src={j.employee.photoUrl} alt="" />
+                  <AvatarFallback className="bg-primary/10 text-meta font-semibold text-primary">{initials}</AvatarFallback>
+                </Avatar>
+              ) : (
+                <Face name={name} seed={j.employee.empCode} />
+              )
+            }
+            title={name}
+            sub={
+              <>
+                {j.employee.empCode}
+                {j.employee.legalEntity ? ` · ${j.employee.legalEntity.shortCode || j.employee.legalEntity.name}` : ""}
+                {j.targetDate ? ` · ${formatDate(j.targetDate)}` : ""}
+                {/* A phone has no room for the badge at the row's end. */}
+                <span className="sm:hidden">{j.status === "COMPLETED" ? " · Done" : " · In progress"}</span>
+              </>
+            }
+            end={
+              <>
+                <span className="hidden h-1.5 w-28 overflow-hidden rounded-full bg-muted sm:block" aria-hidden>
+                  <span className="block h-full rounded-full bg-primary" style={{ width: `${j.pct}%` }} />
+                </span>
+                <b className="w-10 text-right font-[620] tabular-nums text-foreground" aria-label={`${j.done} of ${j.total} tasks done`}>{j.done}/{j.total}</b>
+                {j.status === "COMPLETED"
+                  ? <Badge variant="teal" dot className="hidden sm:inline-flex">Done</Badge>
+                  : <Badge variant="gold" dot className="hidden sm:inline-flex">In progress</Badge>}
+              </>
+            }
+          />
         );
       })}
     </div>

@@ -5,7 +5,7 @@ import { auth } from "@/../auth";
 import { PageHeader } from "@/components/layout/page-header";
 import { hasPermission } from "@/lib/permissions";
 import { getTickets, type TicketRow } from "@/actions/support.actions";
-import { SupportList } from "./_components/support-list";
+import { NewTicketDialog, SupportList } from "./_components/support-list";
 
 export const metadata: Metadata = { title: "Customer Support" };
 
@@ -23,11 +23,11 @@ export default async function SupportPage() {
   return (
     <div className="flex flex-col gap-5">
       <PageHeader
-        aura
-        eyebrow={`${tickets.length} ${tickets.length === 1 ? "ticket" : "tickets"}`}
-        title="Customer support"
-        description="Track and resolve customer issues — tickets, priorities and threaded replies."
-      />
+        title="Tickets"
+        description="Prioritise customer issues and keep a threaded resolution history."
+      >
+        {canWrite && <NewTicketDialog />}
+      </PageHeader>
       <SupportList tickets={tickets} canWrite={canWrite} />
     </div>
   );

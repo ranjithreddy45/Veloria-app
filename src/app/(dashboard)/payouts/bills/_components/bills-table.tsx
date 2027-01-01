@@ -17,6 +17,7 @@ import {
   TableHead,
   TableHeader,
   TableRow,
+  RowTitle,
 } from "@/components/ui/table";
 import {
   Select,
@@ -37,7 +38,7 @@ import { StatusPill, type Hue } from "@/components/shared/status-pill";
 import { EmptyState } from "@/components/ui/empty-state";
 import { approveVendorBill, cancelVendorBill, setVendorBillDueDate, updateVendorBill } from "@/actions/vendor-bill.actions";
 import { useRememberedState } from "@/hooks/use-remembered-state";
-import { ListBody, ListCard, ListFooter, ListTab, ListTabs } from "@/components/ui/list-card";
+import { Face, ListBody, ListCard, ListFooter, ListTab, ListTabs } from "@/components/ui/list-card";
 
 // ============================================================
 // Types
@@ -428,7 +429,7 @@ export function BillsTable({ data, showDueDate = false }: { data: BillRow[]; sho
             title={status === "ALL" ? "No vendor bills yet" : "No bills match this filter"}
             description={
               status === "ALL"
-                ? "Create a bill from an agreed vendor line to accrue what a vendor is owed."
+                ? "Use New bill above to record what a vendor is owed, from an agreed vendor line or by hand."
                 : "Try a different status tab above."
             }
           />
@@ -436,8 +437,7 @@ export function BillsTable({ data, showDueDate = false }: { data: BillRow[]; sho
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Bill #</TableHead>
-                <TableHead>Vendor</TableHead>
+                <TableHead>Vendor · bill</TableHead>
                 <TableHead className="text-right">Amount</TableHead>
                 <TableHead className="text-right">Paid</TableHead>
                 <TableHead className="text-right">Outstanding</TableHead>
@@ -451,16 +451,21 @@ export function BillsTable({ data, showDueDate = false }: { data: BillRow[]; sho
             <TableBody>
               {rows.map((b) => (
                 <TableRow key={b.id}>
-                  <TableCell className="numeric text-xs font-medium">{b.billNumber}</TableCell>
-                  <TableCell className="max-w-[200px]">
-                    <span className="block truncate font-medium">{b.vendorName}</span>
-                    {b.description && (
-                      <span className="block truncate text-xs text-muted-foreground">
-                        {b.description}
-                      </span>
-                    )}
+                  {/* The vendor over the bill number and what the bill is for (they were two columns). */}
+                  <TableCell title={b.description ?? undefined}>
+                    <RowTitle
+                      lead={<Face name={b.vendorName} />}
+                      sub={
+                        <>
+                          <span className="numeric">{b.billNumber}</span>
+                          {b.description ? ` · ${b.description}` : ""}
+                        </>
+                      }
+                    >
+                      {b.vendorName}
+                    </RowTitle>
                   </TableCell>
-                  <TableCell className="numeric text-right font-semibold">
+                  <TableCell className="numeric text-right font-semibold text-foreground">
                     {inr.format(b.amount)}
                   </TableCell>
                   <TableCell className="numeric text-right text-success">
@@ -502,7 +507,7 @@ export function BillsTable({ data, showDueDate = false }: { data: BillRow[]; sho
                     {b.effectiveStatus === "DRAFT" ? (
                       <DraftActions bill={b} />
                     ) : (
-                      <span className="text-muted-foreground">--</span>
+                      <span className="text-muted-foreground">—</span>
                     )}
                   </TableCell>
                 </TableRow>

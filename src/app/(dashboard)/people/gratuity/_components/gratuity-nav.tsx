@@ -1,48 +1,27 @@
 "use client";
 
-import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Table2, FileBarChart, PlusCircle } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { ViewTabs } from "@/components/ui/view-tabs";
 
-// Sub-navigation across the three gratuity surfaces. Styled to match the
-// app's ClickUp-style ViewTabs pill group; active tab derived from the path.
+// The three gratuity pages, as the design's segmented switch. The open page
+// comes from the address, so /report and /add never light up the ledger.
 const TABS = [
-  { href: "/people/gratuity", label: "Ledger", icon: Table2 },
-  { href: "/people/gratuity/report", label: "Report", icon: FileBarChart },
-  { href: "/people/gratuity/add", label: "Add Gratuity", icon: PlusCircle },
-] as const;
+  { value: "/people/gratuity", label: "Ledger", icon: Table2 },
+  { value: "/people/gratuity/report", label: "Report", icon: FileBarChart },
+  { value: "/people/gratuity/add", label: "Add Gratuity", icon: PlusCircle },
+];
 
 export function GratuityNav() {
   const pathname = usePathname();
+  const router = useRouter();
   return (
-    <div
-      role="tablist"
-      aria-label="Gratuity"
-      className="inline-flex items-center gap-0.5 rounded-xl border border-border/70 bg-muted/40 p-0.5"
-    >
-      {TABS.map((t) => {
-        // Exact match so /report and /add don't both light up the ledger tab.
-        const active = pathname === t.href;
-        const Icon = t.icon;
-        return (
-          <Link
-            key={t.href}
-            href={t.href}
-            role="tab"
-            aria-selected={active}
-            className={cn(
-              "inline-flex items-center gap-1.5 rounded-[10px] px-2.5 py-1.5 text-detail font-medium transition-all duration-150 active:scale-[0.97]",
-              active
-                ? "bg-primary/[0.12] text-primary shadow-[inset_0_0_0_1px_oklch(0.45_0.11_162/0.18)] dark:bg-primary/20"
-                : "text-muted-foreground hover:bg-background/70 hover:text-foreground",
-            )}
-          >
-            <Icon className="size-3.5" strokeWidth={active ? 2.4 : 2} />
-            {t.label}
-          </Link>
-        );
-      })}
-    </div>
+    <ViewTabs
+      variant="segment"
+      label="Gratuity pages"
+      value={pathname}
+      onValueChange={(href) => router.push(href)}
+      options={TABS}
+    />
   );
 }

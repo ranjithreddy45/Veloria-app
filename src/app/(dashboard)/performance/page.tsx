@@ -59,7 +59,7 @@ export default async function PerformancePage() {
       <PageHeader
         title="Performance"
         help={<PageHelp id="performance" />}
-        description="Track team performance, venue metrics, and leaderboards across your operations."
+        description="Compare achievement, pace and daily targets across staff and venues."
       />
       <TargetIncentiveWalletCard wallet={wallet} board={board} />
       <PerformanceDashboard

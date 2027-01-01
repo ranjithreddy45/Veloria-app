@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { PlusIcon, UsersIcon, UserIcon, Building2Icon } from "lucide-react";
+import { PlusIcon, UsersIcon } from "lucide-react";
 
 import { auth } from "@/../auth";
 import { hasPermission } from "@/lib/permissions";
@@ -12,7 +12,6 @@ import { getVenues } from "@/actions/booking.actions";
 import { PageHeader } from "@/components/layout/page-header";
 import { QuickActions, type QuickActionSpec } from "@/components/ui/quick-actions";
 import { HelpHint } from "@/components/layout/help-hint";
-import { StatTile } from "@/components/ui/stat-tile";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ListBody, ListCard, ListToolbar } from "@/components/ui/list-card";
 import { LOOK_BUTTON_MAIN, LOOK_CARD, LOOK_TOOL, LOOK_TOOL_ON } from "@/lib/ui/workspace-look";
@@ -125,9 +124,6 @@ export default async function ContactsPage({ searchParams }: ContactsPageProps) 
     : [];
   const isFiltered = !!from || !!to || !!status || !!venue || !!source;
 
-  const corporate = contacts.filter((c) => c.type === "CORPORATE").length;
-  const individual = contacts.filter((c) => c.type === "INDIVIDUAL").length;
-
   // The page's one action: its create. /contacts/new itself only needs
   // contacts:read (the route), but its form saves through createContact, which
   // refuses anyone without contacts:create, so that is the permission the
@@ -149,7 +145,7 @@ export default async function ContactsPage({ searchParams }: ContactsPageProps) 
   const canCreateContacts = actions.length > 0;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
         title="Enquiry"
         help={
@@ -171,7 +167,7 @@ export default async function ContactsPage({ searchParams }: ContactsPageProps) 
             </p>
           </HelpHint>
         }
-        description="Your people. Every conversation, lead and booking ties back here."
+        description="Find a person or company and open the leads tied to that contact."
         actions={
           <QuickActions
             actions={actions}
@@ -240,8 +236,8 @@ export default async function ContactsPage({ searchParams }: ContactsPageProps) 
               title="No contacts yet"
               description={
                 canCreateContacts
-                  ? "This is your address book — every client and prospect you talk to. Add your first contact, and their leads, bookings, and history will roll up here."
-                  : "This is your address book — every client and prospect you talk to. Once contacts are added, their leads, bookings, and history roll up here."
+                  ? "This is your address book: every client and prospect you talk to. Add your first contact, and their leads, bookings and history collect here."
+                  : "This is your address book: every client and prospect you talk to. Once contacts are added, their leads, bookings and history collect here."
               }
               action={
                 canCreateContacts ? (
@@ -256,36 +252,12 @@ export default async function ContactsPage({ searchParams }: ContactsPageProps) 
         )
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 animate-rise-in animate-stagger-1">
-            <StatTile
-              label="Total contacts"
-              value={contacts.length}
-              accent="gold"
-              icon={<UsersIcon className="size-4" />}
-              sub="In your directory"
-            />
-            <StatTile
-              label="Individual"
-              value={individual}
-              accent="cyan"
-              icon={<UserIcon className="size-4" />}
-              sub="Personal contacts"
-            />
-            <StatTile
-              label="Corporate"
-              value={corporate}
-              accent="amber"
-              icon={<Building2Icon className="size-4" />}
-              sub="Business accounts"
-            />
-          </div>
-          <div className="animate-rise-in animate-stagger-2">
-            <ContactsTable
-              data={contacts}
-              canPushToCallVibe={canPushToCallVibe}
-              filters={<EnquiryFilterBar venues={venues} />}
-            />
-          </div>
+          {/* The three counts (all, individual, corporate) are the tabs of the list. */}
+          <ContactsTable
+            data={contacts}
+            canPushToCallVibe={canPushToCallVibe}
+            filters={<EnquiryFilterBar venues={venues} />}
+          />
         </>
       )}
     </div>

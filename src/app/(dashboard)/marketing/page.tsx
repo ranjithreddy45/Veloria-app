@@ -61,9 +61,9 @@ export default async function MarketingPage() {
     <div className="space-y-6">
       <PageHeader
         eyebrow={`${channels.length} channels · ${campaignCount} campaigns`}
-        title="Marketing attribution"
+        title="Marketing"
         help={<PageHelp id="marketing" />}
-        description="Closed-loop CAC, ROAS, win-rate and LTV by channel and campaign. Figures are as of the last nightly rollup."
+        description="Compare channel spend, customer acquisition cost and return on ad spend. Figures are as of the last nightly rollup."
       >
         {canManage && (
           <Link href="/marketing/campaigns" className={LOOK_BUTTON}>

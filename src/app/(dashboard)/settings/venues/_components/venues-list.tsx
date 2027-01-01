@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
   PlusIcon,
+  Building2Icon,
   PencilIcon,
   UsersIcon,
   IndianRupeeIcon,
@@ -12,6 +13,9 @@ import {
   PercentIcon,
 } from "lucide-react";
 
+import { PageHeader } from "@/components/layout/page-header";
+import { EmptyState } from "@/components/ui/empty-state";
+import { LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -87,13 +91,15 @@ function effectiveGst(venue: VenueData): { rate: number; configured: boolean } {
 
 interface VenuesListProps {
   venues: VenueData[];
+  /** The page's "?" help, drawn beside the title. */
+  help?: React.ReactNode;
 }
 
 // ============================================================
 // VenuesList Component
 // ============================================================
 
-export function VenuesList({ venues }: VenuesListProps) {
+export function VenuesList({ venues, help }: VenuesListProps) {
   const router = useRouter();
   const [dialogOpen, setDialogOpen] = React.useState(false);
   const [editingVenue, setEditingVenue] = React.useState<VenueData | null>(null);
@@ -216,27 +222,32 @@ export function VenuesList({ venues }: VenuesListProps) {
 
   return (
     <>
-      {/* Add Venue Button */}
-      <div className="flex justify-end">
-        <Button onClick={openCreateDialog}>
-          <PlusIcon className="mr-2 size-4" />
+      {/* The page title, with Add venue beside it */}
+      <PageHeader
+        title="Venues"
+        help={help}
+        description="Organise venues and child halls, then check their availability."
+      >
+        <button type="button" onClick={openCreateDialog} className={LOOK_BUTTON_MAIN}>
+          <PlusIcon className="size-4" aria-hidden />
           Add venue
-        </Button>
-      </div>
+        </button>
+      </PageHeader>
 
       {/* Venues Grid */}
       {venues.length === 0 ? (
-        <Card>
-          <CardContent className="py-12 text-center">
-            <p className="text-muted-foreground text-sm">
-              No venues configured yet. Add your first venue to start managing
-              bookings.
-            </p>
-            <Button className="mt-4" onClick={openCreateDialog}>
-              <PlusIcon className="mr-2 size-4" />
-              Add your first venue
-            </Button>
-          </CardContent>
+        <Card className="py-0">
+          <EmptyState
+            icon={<Building2Icon />}
+            title="No venues yet"
+            description="Add your first venue to start taking bookings for it."
+            action={
+              <Button onClick={openCreateDialog}>
+                <PlusIcon className="mr-2 size-4" />
+                Add your first venue
+              </Button>
+            }
+          />
         </Card>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -248,7 +259,7 @@ export function VenuesList({ venues }: VenuesListProps) {
               <CardHeader className="pb-3">
                 <div className="flex items-start justify-between">
                   <div>
-                    <CardTitle className="text-base">{venue.name}</CardTitle>
+                    <CardTitle>{venue.name}</CardTitle>
                     {venue.description && (
                       <p className="text-muted-foreground mt-1 text-xs line-clamp-2">
                         {venue.description}
@@ -257,17 +268,11 @@ export function VenuesList({ venues }: VenuesListProps) {
                   </div>
                   <div className="flex items-center gap-1">
                     {venue.isActive ? (
-                      <Badge
-                        variant="outline"
-                        className="bg-success/15 text-success border-success/20 text-meta"
-                      >
+                      <Badge variant="teal" dot>
                         Active
                       </Badge>
                     ) : (
-                      <Badge
-                        variant="outline"
-                        className="bg-muted text-muted-foreground border-border text-meta"
-                      >
+                      <Badge variant="grey" dot>
                         Inactive
                       </Badge>
                     )}
@@ -324,11 +329,7 @@ export function VenuesList({ venues }: VenuesListProps) {
                 {venue.amenities.length > 0 && (
                   <div className="flex flex-wrap gap-1">
                     {venue.amenities.map((amenity) => (
-                      <Badge
-                        key={amenity}
-                        variant="secondary"
-                        className="text-meta"
-                      >
+                      <Badge key={amenity} variant="grey">
                         {amenity}
                       </Badge>
                     ))}
@@ -340,7 +341,7 @@ export function VenuesList({ venues }: VenuesListProps) {
                   {venue._count.bookings !== 1 ? "s" : ""}
                 </div>
 
-                <div className="flex items-center justify-between pt-2 border-t">
+                <div className="flex items-center justify-between border-t border-[color:var(--look-rule,var(--border))] pt-3">
                   <div className="flex items-center gap-2">
                     <Switch
                       checked={venue.isActive}

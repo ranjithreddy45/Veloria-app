@@ -33,8 +33,8 @@ export default async function MyAttendancePage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="My attendance"
-        description="Check in and out, see your hours, and ask for a correction."
+        title="My Attendance"
+        description="Check in and out, review your hours and send a missed punch to your manager."
       />
 
       {!data ? (
@@ -66,6 +66,7 @@ export default async function MyAttendancePage() {
             canMarkManually={false}
             employees={[]}
             regularizations={data.regularizations}
+            wide
           />
 
           <MyMonthCalendar

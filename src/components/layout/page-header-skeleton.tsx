@@ -96,18 +96,21 @@ export function PageHeaderSkeleton({
             <Skeleton className="h-2.5 w-40 rounded-full" />
           </div>
         ))}
-      <div data-part="row" className={hasTextBelow ? `${L.row} ${L.rowTop}` : L.row}>
+      <div data-part="row" className={L.row}>
         <div className={hasTextBelow ? `${L.block} ${L.blockWithText}` : L.block}>
           <div className={L.titleRow}>
-            {/* The h1's line box: 29px type below sm, 35px from sm up, at
-                line-height 1.05. data-skeleton-part marks it for
-                header-geometry.spec.ts, which checks that it sits where the
-                settled h1 lands. */}
-            <Skeleton data-skeleton-part="title" className="h-[30px] w-40 max-w-full rounded-lg sm:h-[37px] sm:w-56" />
+            {/* The h1's line box: 30px type below sm, 33 to 46px with the
+                window from sm up, at line-height 1.1. data-skeleton-part marks
+                it for header-geometry.spec.ts, which checks that it sits where
+                the settled h1 lands. */}
+            <Skeleton
+              data-skeleton-part="title"
+              className="h-[33px] w-40 max-w-full rounded-lg sm:h-[calc(clamp(33px,2.6vw,46px)*1.1)] sm:w-56"
+            />
           </div>
           {description && (
-            // One description line (13.5px type at leading-relaxed).
-            <div className={`${L.description} flex h-[22px] items-center`}>
+            // One description line (13px type below sm, 14px above, at line-height 1.45).
+            <div className={`${L.description} flex h-[19px] items-center sm:h-5`}>
               <Skeleton className="h-3 w-96 max-w-full rounded-full" />
             </div>
           )}

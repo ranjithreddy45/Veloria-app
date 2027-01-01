@@ -5,7 +5,7 @@ import { hasPermission } from "@/lib/permissions";
 import { FEATURES } from "@/config/features";
 import { PageHeader } from "@/components/layout/page-header";
 import { listFnf, listFnfEmployees } from "@/actions/hr-fnf.actions";
-import { FnfHome } from "./_components/fnf-home";
+import { FnfHome, NewSettlementDialog } from "./_components/fnf-home";
 
 export const metadata: Metadata = { title: "Full & Final Settlements" };
 
@@ -24,10 +24,12 @@ export default async function FnfPage({
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Full & final settlements"
-        description="Compute a leaver's gratuity, leave encashment and pending salary, less notice recovery — save a draft, get it approved, and mark it paid."
-      />
-      <FnfHome settlements={settlements as never} employees={employees as never} initialEmployeeId={employeeId} />
+        title="Full & Final"
+        description="Calculate final salary and leave encashment less recoveries. Save a draft, get it approved, then mark it paid."
+      >
+        <NewSettlementDialog employees={employees as never} initialEmployeeId={employeeId} />
+      </PageHeader>
+      <FnfHome settlements={settlements as never} />
     </div>
   );
 }

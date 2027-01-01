@@ -3,10 +3,10 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Download, MoreHorizontal, Pencil, Ban, Loader2 } from "lucide-react";
+import { Download, MoreHorizontal, Pencil, Ban, Loader2, Layers, SearchX } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
-  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
+  RowTitle, Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
 import { StatusPill, type Hue } from "@/components/shared/status-pill";
 import {
@@ -25,8 +25,10 @@ import {
   type ArrearListRow, type ArrearEmployeeOption,
 } from "@/actions/hr-arrear.actions";
 import { ArrearFormFields, type ArrearFormState } from "./arrear-form";
-import { LOOK_CARD, LOOK_CARD_TITLE } from "@/lib/ui/workspace-look";
-import { listToolClass } from "@/components/ui/list-card";
+import {
+  Face, ListBody, ListCard, ListFooter, ListSearch, ListTab, ListTabs, ListToolbar, listToolClass,
+} from "@/components/ui/list-card";
+import { EmptyState } from "@/components/ui/empty-state";
 
 const MONTH_LABEL = [
   "", "Jan", "Feb", "Mar", "Apr", "May", "Jun",
@@ -155,26 +157,51 @@ export function ArrearsTable({
     downloadCSV(`salary-arrears-${new Date().toISOString().slice(0, 10)}.csv`, toCSV(headers, data));
   }
 
-  return (
-    <div className={`${LOOK_CARD} overflow-clip`}>
-      <div className="flex items-center justify-between border-b px-5 py-3.5">
-        <div>
-          <h3 className={LOOK_CARD_TITLE}>Arrears</h3>
-          <p className="text-detail text-muted-foreground">
-            Pending arrears are paid by the payroll run for their pay month. Paid arrears are locked.
-          </p>
-        </div>
-        <button type="button" className={listToolClass()} onClick={exportCsv} disabled={rows.length === 0}>
-          <Download className="size-4 text-emerald-600" aria-hidden /> Export CSV
-        </button>
-      </div>
+  // Status tabs and the search box only narrow what is drawn; the export
+  // always covers every arrear.
+  const [tab, setTab] = React.useState<"ALL" | "PENDING" | "PAID" | "CANCELLED">("ALL");
+  const [q, setQ] = React.useState("");
+  const needle = q.trim().toLowerCase();
+  const count = (st: string) => rows.filter((r) => r.status === st).length;
+  const shown = rows.filter(
+    (r) =>
+      (tab === "ALL" || r.status === tab) &&
+      (!needle ||
+        r.employeeName.toLowerCase().includes(needle) ||
+        r.empCode.toLowerCase().includes(needle) ||
+        r.name.toLowerCase().includes(needle)),
+  );
 
-      {rows.length === 0 ? (
-        <div className="p-10 text-center text-sm text-muted-foreground">
-          No arrears yet. Record one with “New arrear”.
-        </div>
+  return (
+    <ListCard>
+      <ListTabs label="Arrears by status">
+        <ListTab active={tab === "ALL"} onClick={() => setTab("ALL")} count={rows.length}>All</ListTab>
+        <ListTab active={tab === "PENDING"} onClick={() => setTab("PENDING")} count={count("PENDING")}>Pending</ListTab>
+        <ListTab active={tab === "PAID"} onClick={() => setTab("PAID")} count={count("PAID")}>Paid</ListTab>
+        <ListTab active={tab === "CANCELLED"} onClick={() => setTab("CANCELLED")} count={count("CANCELLED")}>Cancelled</ListTab>
+      </ListTabs>
+      <ListToolbar
+        end={
+          <button type="button" className={listToolClass()} onClick={exportCsv} disabled={rows.length === 0}>
+            <Download className="size-4" aria-hidden /> Export CSV
+          </button>
+        }
+      >
+        <ListSearch value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search arrears" aria-label="Search arrears by employee or name" />
+      </ListToolbar>
+
+      {shown.length === 0 ? (
+        <ListBody>
+          <EmptyState
+            icon={rows.length === 0 ? <Layers /> : <SearchX />}
+            title={rows.length === 0 ? "No arrears yet" : "No arrear matches"}
+            description={rows.length === 0
+              ? "Record the first one with New arrear. It is paid by the payroll run for its pay month."
+              : "Try another status, or clear the search box."}
+          />
+        </ListBody>
       ) : (
-        <div className="overflow-x-auto">
+        <ListBody>
           <Table>
             <TableHeader>
               <TableRow>
@@ -185,15 +212,14 @@ export function ArrearsTable({
                 <TableHead>Pay in</TableHead>
                 <TableHead>Statutory</TableHead>
                 <TableHead>Status</TableHead>
-                <TableHead className="w-10" />
+                <TableHead className="w-10"><span className="sr-only">Actions</span></TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {rows.map((r) => (
+              {shown.map((r) => (
                 <TableRow key={r.id}>
                   <TableCell>
-                    <div className="font-medium">{r.employeeName}</div>
-                    <div className="text-detail text-muted-foreground">{r.empCode}</div>
+                    <RowTitle lead={<Face name={r.employeeName} seed={r.employeeId} />} sub={<span className="numeric">{r.empCode}</span>}>{r.employeeName}</RowTitle>
                   </TableCell>
                   <TableCell className="max-w-[180px]">
                     <div className="truncate">{r.name}</div>
@@ -201,13 +227,9 @@ export function ArrearsTable({
                       <div className="text-meta text-muted-foreground">Non-taxable</div>
                     )}
                   </TableCell>
-                  <TableCell className="text-right font-semibold tabular-nums">{inr(r.amount)}</TableCell>
-                  <TableCell className="text-detail text-muted-foreground">
-                    {periodLabel(r.forMonth, r.forFy)}
-                  </TableCell>
-                  <TableCell className="text-detail text-muted-foreground">
-                    {periodLabel(r.payMonth, r.payFy)}
-                  </TableCell>
+                  <TableCell className="text-right tabular-nums"><b>{inr(r.amount)}</b></TableCell>
+                  <TableCell>{periodLabel(r.forMonth, r.forFy)}</TableCell>
+                  <TableCell>{periodLabel(r.payMonth, r.payFy)}</TableCell>
                   <TableCell>
                     <div className="flex flex-wrap gap-1">
                       {r.pfApplicable && <StatusPill label="PF" hue="indigo" size="xs" noDot />}
@@ -225,7 +247,7 @@ export function ArrearsTable({
                     {r.status === "PENDING" ? (
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
-                          <Button variant="ghost" size="icon" className="size-8">
+                          <Button variant="ghost" size="icon" className="size-8" aria-label={`Actions for ${r.name}`}>
                             <MoreHorizontal className="size-4" />
                           </Button>
                         </DropdownMenuTrigger>
@@ -246,8 +268,11 @@ export function ArrearsTable({
               ))}
             </TableBody>
           </Table>
-        </div>
+        </ListBody>
       )}
+      <ListFooter>
+        <span>For a back-dated hike, a missed component or a correction. The export always holds every arrear.</span>
+      </ListFooter>
 
       {/* Edit dialog (PENDING only) */}
       <Dialog
@@ -291,6 +316,6 @@ export function ArrearsTable({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </ListCard>
   );
 }

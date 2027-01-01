@@ -4,6 +4,8 @@ import { getPipelineStages, getPipelineStats } from "@/actions/pipeline.actions"
 import { PageHeader } from "@/components/layout/page-header";
 import { HelpHint } from "@/components/layout/help-hint";
 import { QuickActions } from "@/components/ui/quick-actions";
+import { MetricStrip } from "@/components/ui/metric-strip";
+import { StatTile } from "@/components/ui/stat-tile";
 import { hasPermission } from "@/lib/permissions";
 import { sessionAllows } from "@/lib/permission-claims";
 import { PipelineBoard } from "./_components/pipeline-board";
@@ -43,8 +45,13 @@ export default async function PipelinePage({
   const stages = stagesResult.success ? stagesResult.data : [];
   const stats = statsResult.success ? statsResult.data : null;
 
-  const totalValue = stats?.totalValue ?? 0;
   const totalDeals = stats?.totalDeals ?? 0;
+  // The same figure the page has always shown: the value of every deal, won
+  // and lost included. Swapping it for open-only deals changes the number,
+  // which is the owner's call, not a restyle's.
+  const totalValue = stats?.totalValue ?? 0;
+  const wonDeals = stats?.wonDeals ?? 0;
+  const winRate = stats?.conversionRate ?? 0;
   const weightedForecast = stats?.weightedForecast ?? 0;
   // Sum the value of all "won" stages from the per-stage breakdown.
   const wonValue =
@@ -89,7 +96,7 @@ export default async function PipelinePage({
   );
 
   return (
-    <div className="flex h-[calc(100vh-7rem)] flex-col gap-5">
+    <div className="flex flex-col gap-4 sm:gap-5 lg:h-[calc(100vh-10.75rem)] lg:min-h-[700px]">
       <PageHeader
         title="Pipeline"
         help={
@@ -111,37 +118,25 @@ export default async function PipelinePage({
             </p>
           </HelpHint>
         }
-        eyebrow={
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span className="text-foreground/80">
-              <span className="font-semibold tabular-nums">{totalDeals}</span> deals
-            </span>
-            <span className="h-3 w-px bg-border" />
-            <span className="text-foreground/80">
-              <span className="font-semibold tabular-nums">{formatIndianCurrency(totalValue)}</span> open
-            </span>
-            {weightedForecast > 0 && (
-              <>
-                <span className="h-3 w-px bg-border" />
-                <span className="text-indigo-600 dark:text-indigo-400">
-                  <span className="font-semibold tabular-nums">{formatIndianCurrency(weightedForecast)}</span> forecast
-                </span>
-              </>
-            )}
-            {wonValue > 0 && (
-              <>
-                <span className="h-3 w-px bg-border" />
-                <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400">
-                  <span className="size-1.5 rounded-full bg-emerald-500" />
-                  <span className="font-semibold tabular-nums">{formatIndianCurrency(wonValue)}</span> won
-                </span>
-              </>
-            )}
-          </div>
-        }
-        description="Drag a deal between stages. Its value and probability update on their own."
+        description="Move deals through the stages and track the weighted value. Drag a deal to change its stage."
         actions={headerActions}
       />
+
+      {/* The headline numbers, as one joined strip (they were a line above the title). */}
+      <MetricStrip>
+        <StatTile label="Pipeline value" value={formatIndianCurrency(totalValue)} sub="All deals, won and lost included" />
+        <StatTile
+          label="Weighted forecast"
+          value={formatIndianCurrency(weightedForecast)}
+          sub="Value × chance of closing"
+        />
+        <StatTile label="Deals" value={totalDeals} sub={wonDeals > 0 ? `${wonDeals} won` : "None won yet"} />
+        <StatTile
+          label="Win rate"
+          value={`${winRate}%`}
+          sub={wonValue > 0 ? `${formatIndianCurrency(wonValue)} won` : "Won deals out of all deals"}
+        />
+      </MetricStrip>
 
       {canSwitchTeam ? (
         <TeamSwitcher value={team} />
@@ -151,7 +146,7 @@ export default async function PipelinePage({
         </p>
       ) : null}
 
-      <div className="flex-1 overflow-hidden">
+      <div className="h-[72vh] min-h-[440px] overflow-hidden lg:h-auto lg:min-h-0 lg:flex-1">
         {/* Keyed by team: the board holds its own drag state, so a team switch remounts it. */}
         <PipelineBoard key={team ?? "all"} initialStages={stages} />
       </div>

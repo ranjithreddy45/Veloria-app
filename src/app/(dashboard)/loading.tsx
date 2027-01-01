@@ -32,9 +32,10 @@ import { PageHeaderSkeleton } from "@/components/layout/page-header-skeleton";
 //
 // The pages finished before the new look (CLASSIC_ROUTES below) keep the
 // placeholder they have always had: the classic one, with a module chip and
-// an eyebrow line. /sales/dashboard still draws the classic header, so its
-// title stays where the placeholder holds it. This file reads the path for
-// that, which is why it is a client component, as bd/leads/loading.tsx is.
+// an eyebrow line. /sales/dashboard and the Sales sprint pages still draw the
+// classic header, so their title stays where the placeholder holds it. This
+// file reads the path for that, which is why it is a client component, as
+// bd/leads/loading.tsx is.
 //
 // Those records do not get a loading.tsx of their own: on Next 16.1.6, adding
 // a route loading.tsx exposes a router race (vercel/next.js#98684) in which a
@@ -51,14 +52,20 @@ import { PageHeaderSkeleton } from "@/components/layout/page-header-skeleton";
 
 /** Finished pages with no loading.tsx of their own: their placeholder stays as it was. */
 const CLASSIC_ROUTES = ["/sales/dashboard", "/sales/sprint", "/playbook"];
+/** Pages on the new header that always pass an eyebrow (a line above the title). */
+const EYEBROW_ROUTES: string[] = [];
+
+const under = (routes: string[], pathname: string) =>
+  routes.some((route) => pathname === route || pathname.startsWith(`${route}/`));
 
 export default function DashboardLoading() {
   const pathname = usePathname();
-  const classic = CLASSIC_ROUTES.some((route) => pathname === route || pathname.startsWith(`${route}/`));
+  const classic = under(CLASSIC_ROUTES, pathname);
+  const eyebrow = under(EYEBROW_ROUTES, pathname);
 
   return (
     <div className="space-y-6">
-      <PageHeaderSkeleton classic={classic} />
+      <PageHeaderSkeleton classic={classic} eyebrow={classic || eyebrow ? true : undefined} />
 
       {/* Stat tiles — same 3-up grid and card treatment as the real pages:
           StatTile's bordered glass surface and padding, its label top-left
@@ -67,7 +74,7 @@ export default function DashboardLoading() {
         {Array.from({ length: 3 }).map((_, i) => (
           <div
             key={i}
-            className="space-y-3 surface-glass rounded-[22px] border border-border p-4 sm:p-5"
+            className="space-y-3 surface-glass rounded-[var(--look-r-card,22px)] border border-border p-4 sm:p-5"
           >
             <div className="flex h-9 items-center justify-between gap-2">
               <Skeleton className="h-2.5 w-24 rounded-full" />
@@ -80,7 +87,7 @@ export default function DashboardLoading() {
       </div>
 
       {/* Table */}
-      <div className="overflow-hidden surface-glass rounded-[22px]">
+      <div className="overflow-hidden surface-glass rounded-[var(--look-r-card,22px)]">
         <div className="flex items-center gap-3 border-b p-4">
           <Skeleton className="h-9 w-64 rounded-lg" />
           <Skeleton className="ml-auto h-9 w-24 rounded-lg" />

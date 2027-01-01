@@ -123,7 +123,7 @@ export function ContractDetail({ contract }: ContractDetailProps) {
         <Card>
           <CardHeader className="pb-3">
             <CardTitle className="flex items-center gap-2 text-base font-semibold">
-              <FileTextIcon className="size-4 text-indigo-500" />
+              <FileTextIcon className="size-4 text-primary" />
               Contract content
             </CardTitle>
           </CardHeader>

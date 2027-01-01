@@ -3,7 +3,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { AlertTriangle, Info, Loader2, Plus, Save, Trash2 } from "lucide-react";
+import { Info, Landmark, Loader2, Plus, Save, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -24,7 +24,8 @@ import {
   type StatutoryConfigInput,
   type PtSlabInput,
 } from "@/actions/hr-statutory-config.actions";
-import { LOOK_CARD, LOOK_CARD_TITLE } from "@/lib/ui/workspace-look";
+import { LOOK_CARD, LOOK_CARD_PAD, LOOK_CARD_TITLE } from "@/lib/ui/workspace-look";
+import { EmptyState } from "@/components/ui/empty-state";
 import { ListTabsList, ListTabsTrigger } from "@/components/ui/list-card";
 
 type EntityRow = {
@@ -298,18 +299,8 @@ export function StatutoryConfigForm({
 
   return (
     <div className="space-y-5">
-      {/* Prominent, always-on explainer. */}
-      <div className="flex gap-3 rounded-xl border border-warning/25 bg-warning/[0.06] p-4 text-body leading-relaxed text-warning">
-        <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" />
-        <p>
-          These values drive every payslip&apos;s statutory maths. Changing them affects the{" "}
-          <span className="font-semibold">next</span> payroll run — already-finalised payslips are
-          not recalculated.
-        </p>
-      </div>
-
       {/* Entity picker. */}
-      <div className="flex flex-wrap items-end gap-3">
+      <div className={`${LOOK_CARD} ${LOOK_CARD_PAD} flex flex-wrap items-end gap-3`}>
         <div className="space-y-1.5">
           <Label className="text-detail">Legal entity</Label>
           <Select value={entityId} onValueChange={onPickEntity} disabled={loading}>
@@ -335,16 +326,20 @@ export function StatutoryConfigForm({
       </div>
 
       {!entityId && (
-        <p className="text-body text-muted-foreground">
-          Pick a legal entity above to view or edit its statutory configuration.
-        </p>
+        <div className={LOOK_CARD}>
+          <EmptyState
+            icon={<Landmark />}
+            title="Pick a legal entity"
+            description="Choose one above to see or change its PF, ESI, Professional Tax, LWF and gratuity rules."
+          />
+        </div>
       )}
 
       {entityId && !loading && (
         <>
           {!hasConfig && (
-            <div className="flex gap-3 rounded-xl border border-warning/30 bg-warning/[0.08] p-4 text-body leading-relaxed text-warning">
-              <Info className="mt-0.5 size-4 shrink-0 text-warning" />
+            <div className="flex gap-3 rounded-[13px] border border-[#f0dfbd] bg-[#fff6e5] p-4 text-[13px] leading-[1.55] text-[#7a4a0c] dark:border-[#d99225]/30 dark:bg-[#d99225]/10 dark:text-[#f0c987]">
+              <Info className="mt-0.5 size-4 shrink-0" />
               <p>
                 This entity has no saved statutory configuration — payroll is using the built-in
                 statutory defaults. {canEdit ? "Review the values below and save to override them." : ""}

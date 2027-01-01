@@ -7,7 +7,9 @@ import { PageHeader } from "@/components/layout/page-header";
 import {
   getMyTickets, getHelpdeskQueue, getHelpdeskCategories, getArticles,
 } from "@/actions/hr-helpdesk.actions";
-import { HelpdeskHome, SeedCategoriesButton } from "./_components/helpdesk-home";
+import { HelpdeskHome, RaiseDialog, SeedCategoriesButton } from "./_components/helpdesk-home";
+import { StatTile } from "@/components/ui/stat-tile";
+import { MetricStrip } from "@/components/ui/metric-strip";
 
 export const metadata: Metadata = { title: "HR Help Desk" };
 
@@ -22,21 +24,33 @@ export default async function HelpdeskPage() {
     getMyTickets(), getHelpdeskQueue(), getHelpdeskCategories(), getArticles(),
   ]);
 
+  // The tiles count the tickets this page already lists: the agent queue for
+  // an agent, your own tickets for everyone else.
+  const counted = (my.isAgent ? queue.rows : my.mine) as { status: string }[];
+  const at = (st: string) => counted.filter((t) => t.status === st).length;
+  const scope = my.isAgent ? "In the agent queue" : "Raised by you";
+
   return (
     <div className="space-y-6">
       <PageHeader
-        title="HR help desk"
-        description="Raise HR queries, track them to resolution with SLAs, and self-serve answers from the knowledge base."
+        title="Help Desk"
+        description="Triage employee requests by service deadline and reply to open cases. Answers to common questions are in the knowledge base."
       >
         {canAdmin && categories.length === 0 && <SeedCategoriesButton />}
+        <RaiseDialog categories={categories as never} />
       </PageHeader>
+      <MetricStrip>
+        <StatTile label="Open tickets" value={at("OPEN")} sub={scope} />
+        <StatTile label="In progress" value={at("IN_PROGRESS")} sub={scope} />
+        <StatTile label="Waiting" value={at("WAITING")} sub="On the person who asked" />
+        <StatTile label="Resolved" value={at("RESOLVED")} sub={scope} />
+      </MetricStrip>
       <HelpdeskHome
         mine={my.mine as never}
         assigned={my.assigned as never}
         isAgent={my.isAgent}
         queue={queue.rows as never}
         requesters={queue.requesters as never}
-        categories={categories as never}
         articles={articles as never}
         canAdmin={canAdmin}
       />

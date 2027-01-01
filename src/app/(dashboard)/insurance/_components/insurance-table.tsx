@@ -17,6 +17,8 @@ import {
   DataTable,
   DataTableColumnHeader,
 } from "@/components/shared/data-table";
+import { RowTitle } from "@/components/ui/table";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -49,7 +51,6 @@ import { useRememberedState } from "@/hooks/use-remembered-state";
 import { formatINR, formatDate } from "@/lib/utils";
 import {
   INSURANCE_TYPE_LABELS,
-  INSURANCE_STATUS_COLORS,
 } from "@/lib/constants";
 import { ListTab, ListTabs } from "@/components/ui/list-card";
 
@@ -111,7 +112,7 @@ function ActionsCell({ policy }: { policy: InsurancePolicy }) {
     <AlertDialog>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon-xs">
+          <Button variant="ghost" size="icon-xs" className="max-sm:size-10">
             <MoreHorizontalIcon className="size-4" />
             <span className="sr-only">Open menu</span>
           </Button>
@@ -172,21 +173,31 @@ function ActionsCell({ policy }: { policy: InsurancePolicy }) {
 // Columns Definition
 // ============================================================
 
+// The design's pastel badge families.
+const STATUS_TONE: Record<string, "teal" | "grey" | "gold"> = {
+  ACTIVE: "teal",
+  EXPIRED: "grey",
+  CLAIMED: "gold",
+};
+
 const columns: ColumnDef<InsurancePolicy>[] = [
   {
+    // The kind of cover over the policy number (they were two columns). Still
+    // keyed on the number, which the search box and the sort read.
     accessorKey: "policyNumber",
+    meta: { label: "Policy" },
     header: ({ column }) => (
-      <DataTableColumnHeader column={column} title="Policy #" />
+      <DataTableColumnHeader column={column} title="Policy" />
     ),
     cell: ({ row }) => {
       const policy = row.original;
       return (
-        <Link
+        <RowTitle
           href={`/insurance/${policy.id}`}
-          className="font-medium hover:underline"
+          sub={<span className="numeric">{policy.policyNumber}</span>}
         >
-          {policy.policyNumber}
-        </Link>
+          {INSURANCE_TYPE_LABELS[policy.type] ?? policy.type}
+        </RowTitle>
       );
     },
   },
@@ -195,22 +206,7 @@ const columns: ColumnDef<InsurancePolicy>[] = [
     header: ({ column }) => (
       <DataTableColumnHeader column={column} title="Provider" />
     ),
-    cell: ({ row }) => (
-      <span className="text-sm">{row.getValue("provider")}</span>
-    ),
-  },
-  {
-    accessorKey: "type",
-    header: ({ column }) => (
-      <DataTableColumnHeader column={column} title="Type" />
-    ),
-    cell: ({ row }) => (
-      <Badge variant="secondary" className="text-xs">
-        {INSURANCE_TYPE_LABELS[row.getValue("type") as string] ??
-          row.getValue("type")}
-      </Badge>
-    ),
-    filterFn: (row, id, value) => value === row.getValue(id),
+    cell: ({ row }) => <span>{row.getValue("provider")}</span>,
   },
   {
     accessorKey: "coverageAmount",
@@ -218,9 +214,9 @@ const columns: ColumnDef<InsurancePolicy>[] = [
       <DataTableColumnHeader column={column} title="Coverage" />
     ),
     cell: ({ row }) => (
-      <span className="text-sm font-medium">
+      <b className="font-[650] tabular-nums text-foreground">
         {formatINR(row.getValue("coverageAmount"))}
-      </span>
+      </b>
     ),
   },
   {
@@ -229,7 +225,7 @@ const columns: ColumnDef<InsurancePolicy>[] = [
       <DataTableColumnHeader column={column} title="Premium" />
     ),
     cell: ({ row }) => (
-      <span className="text-muted-foreground text-sm">
+      <span className="tabular-nums">
         {formatINR(row.getValue("premium"))}
       </span>
     ),
@@ -240,7 +236,7 @@ const columns: ColumnDef<InsurancePolicy>[] = [
       <DataTableColumnHeader column={column} title="Start date" />
     ),
     cell: ({ row }) => (
-      <span className="text-sm">{formatDate(row.getValue("startDate"))}</span>
+      <span className="whitespace-nowrap">{formatDate(row.getValue("startDate"))}</span>
     ),
   },
   {
@@ -249,7 +245,7 @@ const columns: ColumnDef<InsurancePolicy>[] = [
       <DataTableColumnHeader column={column} title="End date" />
     ),
     cell: ({ row }) => (
-      <span className="text-sm">{formatDate(row.getValue("endDate"))}</span>
+      <span className="whitespace-nowrap">{formatDate(row.getValue("endDate"))}</span>
     ),
   },
   {
@@ -259,10 +255,8 @@ const columns: ColumnDef<InsurancePolicy>[] = [
     ),
     cell: ({ row }) => {
       const status = row.getValue("status") as string;
-      const colorClasses =
-        INSURANCE_STATUS_COLORS[status] ?? "bg-muted text-foreground/80";
       return (
-        <Badge variant="outline" className={`text-xs ${colorClasses}`}>
+        <Badge variant={STATUS_TONE[status] ?? "grey"} dot>
           {status.charAt(0) + status.slice(1).toLowerCase()}
         </Badge>
       );
@@ -278,7 +272,7 @@ const columns: ColumnDef<InsurancePolicy>[] = [
         return (
           <Link
             href={`/bookings/${policy.booking.id}`}
-            className="text-xs text-blue-600 hover:underline"
+            className="numeric text-[12.5px] font-[600] text-primary underline-offset-4 hover:underline"
           >
             {policy.booking.bookingNumber}
           </Link>
@@ -286,12 +280,10 @@ const columns: ColumnDef<InsurancePolicy>[] = [
       }
       if (policy.venue) {
         return (
-          <span className="text-muted-foreground text-xs">
-            {policy.venue.name}
-          </span>
+          <span>{policy.venue.name}</span>
         );
       }
-      return <span className="text-muted-foreground text-xs">--</span>;
+      return <span className="text-muted-foreground">—</span>;
     },
   },
   {
@@ -374,6 +366,17 @@ export function InsuranceTable({ data }: InsuranceTableProps) {
       searchPlaceholder="Search by policy number"
       tabs={statusTabs}
       toolbarExtra={filterToolbar}
+      empty={
+        <EmptyState
+          icon={<ShieldCheckIcon className="size-5" />}
+          title={data.length === 0 ? "No policies yet" : "No policies match"}
+          description={
+            data.length === 0
+              ? "Use Add policy above to record the first policy, its premium and what it covers."
+              : "Choose the All tab or All types to see every policy."
+          }
+        />
+      }
     />
   );
 }

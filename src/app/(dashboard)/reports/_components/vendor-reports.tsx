@@ -15,6 +15,7 @@ import {
   Tooltip,
 } from "recharts";
 import { IndianRupee, Loader2, Clock } from "lucide-react";
+import { chartFill, ReportFigure, REPORT_TONE_TEXT } from "./report-figure";
 import {
   getVendorPaymentReport,
   getNetRevenueReport,
@@ -30,6 +31,7 @@ import {
   type ChartConfig,
 } from "@/components/ui/chart";
 import { ReportExportButton } from "./report-export-button";
+import { cn } from "@/lib/utils";
 
 // ============================================================
 // Helpers
@@ -76,9 +78,9 @@ export function VendorReports({ range }: VendorReportsProps) {
   }
 
   const netRevenueConfig: ChartConfig = {
-    grossRevenue: { label: "Gross Revenue", color: "hsl(142, 71%, 45%)" },
-    vendorCosts: { label: "Vendor Costs", color: "hsl(0, 84%, 60%)" },
-    netRevenue: { label: "Net Revenue", color: "hsl(217, 91%, 60%)" },
+    grossRevenue: { label: "Gross Revenue", color: "#4e9083" },
+    vendorCosts: { label: "Vendor Costs", color: "#df596e" },
+    netRevenue: { label: "Net Revenue", color: "#528ac8" },
   };
 
   return (
@@ -87,10 +89,10 @@ export function VendorReports({ range }: VendorReportsProps) {
       {vendorData && (
         <Card>
           <CardHeader className="pb-2">
-            <div className="flex items-center justify-between">
+            <div className="flex items-start justify-between gap-3">
               <div>
-                <CardTitle className="text-base">Vendor payment summary</CardTitle>
-                <p className="text-xs text-muted-foreground">Payment status across all vendors</p>
+                <CardTitle>Vendor payment summary</CardTitle>
+                <p className="mt-1 text-xs text-muted-foreground">Payment status across all vendors</p>
               </div>
               <ReportExportButton
                 data={vendorData.vendors as unknown as Record<string, unknown>[]}
@@ -107,42 +109,31 @@ export function VendorReports({ range }: VendorReportsProps) {
           </CardHeader>
           <CardContent className="pb-4">
             {/* KPI Row */}
-            <div className="mb-4 grid gap-4 md:grid-cols-2">
-              <div className="flex items-center gap-3 rounded-lg bg-green-50 p-3">
-                <div className="flex size-10 items-center justify-center rounded-lg bg-green-100">
-                  <IndianRupee className="size-5 text-green-600" />
-                </div>
-                <div>
-                  <p className="text-xs text-green-600">Total Paid to Vendors</p>
-                  <p className="text-lg font-bold text-green-700">{formatINR(vendorData.totalPaid)}</p>
-                </div>
-              </div>
-              <div className="flex items-center gap-3 rounded-lg bg-amber-50 p-3">
-                <div className="flex size-10 items-center justify-center rounded-lg bg-amber-100">
-                  <Clock className="size-5 text-amber-600" />
-                </div>
-                <div>
-                  <p className="text-xs text-amber-600">Total Pending</p>
-                  <p className="text-lg font-bold text-amber-700">{formatINR(vendorData.totalPending)}</p>
-                </div>
-              </div>
+            <div className="mb-4 grid gap-3 sm:grid-cols-2">
+              <ReportFigure label="Total paid to vendors" value={formatINR(vendorData.totalPaid)} icon={<IndianRupee />} />
+              <ReportFigure
+                label="Total pending"
+                value={formatINR(vendorData.totalPending)}
+                tone={vendorData.totalPending > 0 ? "wait" : undefined}
+                icon={<Clock />}
+              />
             </div>
 
             {/* Visual Charts Row: Payment Status Pie + Top Vendors Bar */}
             {vendorData.vendors.length > 0 && (
-              <div className="mb-6 grid gap-6 lg:grid-cols-2">
+              <div className="mb-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
                 {/* Payment Status Distribution Pie */}
                 {(() => {
                   const statusData = [
-                    { name: "Paid", value: vendorData.totalPaid, fill: "hsl(142, 71%, 45%)" },
-                    { name: "Pending", value: vendorData.totalPending, fill: "hsl(38, 92%, 50%)" },
+                    { name: "Paid", value: vendorData.totalPaid, fill: "#4e9083" },
+                    { name: "Pending", value: vendorData.totalPending, fill: "#d99225" },
                   ].filter((d) => d.value > 0);
                   return (
                     <div>
                       <p className="mb-2 text-xs font-medium text-muted-foreground text-center">Payment Status Distribution</p>
                       <ChartContainer
                         config={statusData.reduce((acc, s) => {
-                          acc[s.name] = { label: s.name, color: s.fill };
+                          acc[s.name] = { label: s.name, color: chartFill(s.fill) };
                           return acc;
                         }, {} as Record<string, { label: string; color: string }>)}
                         className="mx-auto h-[200px] w-full"
@@ -151,7 +142,7 @@ export function VendorReports({ range }: VendorReportsProps) {
                           <Tooltip content={<ChartTooltipContent hideLabel formatter={(v) => formatINR(Number(v))} />} />
                           <Pie data={statusData} cx="50%" cy="50%" innerRadius={45} outerRadius={75} paddingAngle={3} dataKey="value" nameKey="name" stroke="white" strokeWidth={2}>
                             {statusData.map((entry, i) => (
-                              <Cell key={i} fill={entry.fill} />
+                              <Cell key={i} fill={chartFill(entry.fill)} />
                             ))}
                           </Pie>
                         </PieChart>
@@ -159,7 +150,7 @@ export function VendorReports({ range }: VendorReportsProps) {
                       <div className="mt-2 flex items-center justify-center gap-6">
                         {statusData.map((s) => (
                           <div key={s.name} className="flex items-center gap-2">
-                            <div className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: s.fill }} />
+                            <div className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: chartFill(s.fill) }} />
                             <span className="text-xs text-muted-foreground">{s.name}: {formatINR(s.value)}</span>
                           </div>
                         ))}
@@ -172,7 +163,7 @@ export function VendorReports({ range }: VendorReportsProps) {
                 <div>
                   <p className="mb-2 text-xs font-medium text-muted-foreground text-center">Top Vendors by Amount Paid</p>
                   <ChartContainer
-                    config={{ totalPaid: { label: "Total Paid", color: "hsl(142, 71%, 45%)" } }}
+                    config={{ totalPaid: { label: "Total Paid", color: "#4e9083" } }}
                     className="h-[200px] w-full"
                   >
                     <BarChart
@@ -186,11 +177,11 @@ export function VendorReports({ range }: VendorReportsProps) {
                       layout="vertical"
                       margin={{ top: 0, right: 10, left: 0, bottom: 0 }}
                     >
-                      <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="hsl(240, 5%, 92%)" />
+                      <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="var(--look-rule, #ece8e6)" />
                       <XAxis type="number" tickFormatter={(v) => formatINR(v)} fontSize={12} />
                       <YAxis type="category" dataKey="name" width={110} fontSize={11} />
                       <Tooltip content={<ChartTooltipContent formatter={(v) => formatINR(Number(v))} />} />
-                      <Bar dataKey="totalPaid" fill="hsl(142, 71%, 45%)" radius={[0, 4, 4, 0]} />
+                      <Bar dataKey="totalPaid" fill="#4e9083" radius={[0, 4, 4, 0]} />
                     </BarChart>
                   </ChartContainer>
                 </div>
@@ -203,11 +194,11 @@ export function VendorReports({ range }: VendorReportsProps) {
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="border-b border-border text-left">
-                      <th className="pb-2 pr-4 font-medium text-muted-foreground">Vendor name</th>
-                      <th className="pb-2 pr-4 font-medium text-muted-foreground">Category</th>
-                      <th className="pb-2 pr-4 font-medium text-muted-foreground text-right">Paid</th>
-                      <th className="pb-2 pr-4 font-medium text-muted-foreground text-right">Approved</th>
-                      <th className="pb-2 font-medium text-muted-foreground text-right">Pending</th>
+                      <th className="pb-2 pr-4 text-[11.25px] font-[650] uppercase tracking-[0.038em] text-muted-foreground">Vendor name</th>
+                      <th className="pb-2 pr-4 text-[11.25px] font-[650] uppercase tracking-[0.038em] text-muted-foreground">Category</th>
+                      <th className="pb-2 pr-4 text-[11.25px] font-[650] uppercase tracking-[0.038em] text-muted-foreground text-right">Paid</th>
+                      <th className="pb-2 pr-4 text-[11.25px] font-[650] uppercase tracking-[0.038em] text-muted-foreground text-right">Approved</th>
+                      <th className="pb-2 text-[11.25px] font-[650] uppercase tracking-[0.038em] text-muted-foreground text-right">Pending</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -215,9 +206,9 @@ export function VendorReports({ range }: VendorReportsProps) {
                       <tr key={vendor.vendorId} className="border-b border-border">
                         <td className="py-2.5 pr-4 font-medium">{vendor.name}</td>
                         <td className="py-2.5 pr-4 text-muted-foreground">{vendor.category}</td>
-                        <td className="py-2.5 pr-4 text-right text-green-700">{formatINR(vendor.totalPaid)}</td>
-                        <td className="py-2.5 pr-4 text-right text-blue-700">{formatINR(vendor.approved)}</td>
-                        <td className="py-2.5 text-right text-amber-700">{formatINR(vendor.pending)}</td>
+                        <td className="py-2.5 pr-4 text-right tabular-nums">{formatINR(vendor.totalPaid)}</td>
+                        <td className="py-2.5 pr-4 text-right tabular-nums">{formatINR(vendor.approved)}</td>
+                        <td className={cn("py-2.5 text-right tabular-nums", vendor.pending > 0 && REPORT_TONE_TEXT.wait)}>{formatINR(vendor.pending)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -234,42 +225,33 @@ export function VendorReports({ range }: VendorReportsProps) {
       {netData && (
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="text-base">Net revenue analysis</CardTitle>
+            <CardTitle>Net revenue analysis</CardTitle>
             <p className="text-xs text-muted-foreground">Gross revenue vs vendor costs per month</p>
           </CardHeader>
           <CardContent className="pb-4">
             {/* KPI Row */}
-            <div className="mb-4 grid gap-4 md:grid-cols-3">
-              <div className="rounded-lg bg-green-50 px-3 py-2">
-                <p className="text-xs text-green-600">Total Gross Revenue</p>
-                <p className="text-lg font-bold text-green-700">{formatINR(netData.totalGross)}</p>
-              </div>
-              <div className="rounded-lg bg-red-50 px-3 py-2">
-                <p className="text-xs text-red-600">Total Vendor Costs</p>
-                <p className="text-lg font-bold text-red-700">{formatINR(netData.totalVendorCosts)}</p>
-              </div>
-              <div className="rounded-lg bg-blue-50 px-3 py-2">
-                <p className="text-xs text-blue-600">Net Revenue</p>
-                <p className="text-lg font-bold text-blue-700">{formatINR(netData.totalNet)}</p>
-              </div>
+            <div className="mb-4 grid gap-3 sm:grid-cols-3">
+              <ReportFigure label="Total gross revenue" value={formatINR(netData.totalGross)} />
+              <ReportFigure label="Total vendor costs" value={formatINR(netData.totalVendorCosts)} />
+              <ReportFigure label="Net revenue" value={formatINR(netData.totalNet)} tone="good" />
             </div>
 
             {/* Grouped Bar Chart + Line */}
             {netData.months.length > 0 ? (
               <ChartContainer config={netRevenueConfig} className="h-[350px] w-full">
                 <ComposedChart data={netData.months} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(240, 5%, 92%)" />
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--look-rule, #ece8e6)" />
                   <XAxis dataKey="month" tickFormatter={(v) => v.split(" ")[0]} fontSize={12} />
                   <YAxis tickFormatter={(v) => formatINR(v)} width={60} fontSize={12} />
                   <Tooltip content={<ChartTooltipContent formatter={(v) => formatINR(Number(v))} />} />
-                  <Bar dataKey="grossRevenue" fill="hsl(142, 71%, 45%)" radius={[4, 4, 0, 0]} barSize={20} />
-                  <Bar dataKey="vendorCosts" fill="hsl(0, 84%, 60%)" radius={[4, 4, 0, 0]} barSize={20} />
+                  <Bar dataKey="grossRevenue" fill="#4e9083" radius={[4, 4, 0, 0]} barSize={20} />
+                  <Bar dataKey="vendorCosts" fill="#df596e" radius={[4, 4, 0, 0]} barSize={20} />
                   <Line
                     type="monotone"
                     dataKey="netRevenue"
-                    stroke="hsl(217, 91%, 60%)"
+                    stroke="#528ac8"
                     strokeWidth={2}
-                    dot={{ r: 3, fill: "hsl(217, 91%, 60%)" }}
+                    dot={{ r: 3, fill: "#528ac8" }}
                   />
                 </ComposedChart>
               </ChartContainer>
@@ -280,15 +262,15 @@ export function VendorReports({ range }: VendorReportsProps) {
             {/* Legend */}
             <div className="mt-3 flex items-center justify-center gap-6">
               <div className="flex items-center gap-2">
-                <div className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: "hsl(142, 71%, 45%)" }} />
+                <div className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: "#4e9083" }} />
                 <span className="text-xs text-muted-foreground">Gross Revenue</span>
               </div>
               <div className="flex items-center gap-2">
-                <div className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: "hsl(0, 84%, 60%)" }} />
+                <div className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: "#df596e" }} />
                 <span className="text-xs text-muted-foreground">Vendor Costs</span>
               </div>
               <div className="flex items-center gap-2">
-                <div className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: "hsl(217, 91%, 60%)" }} />
+                <div className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: "#528ac8" }} />
                 <span className="text-xs text-muted-foreground">Net Revenue</span>
               </div>
             </div>

@@ -18,8 +18,12 @@ vi.mock("next/link", () => ({
 }));
 
 import {
+  Face,
+  IconTile,
   ListBody,
   ListCard,
+  ListRow,
+  initialsOf,
   ListPager,
   ListSearch,
   ListTab,
@@ -48,12 +52,12 @@ describe("listRange", () => {
 });
 
 describe("listToolClass", () => {
-  it("turns plum while a filter is on, without keeping the plain colours", () => {
-    expect(listToolClass()).toContain("border-border");
+  it("turns wine while a filter is on, without keeping the plain colours", () => {
+    expect(listToolClass()).toContain("border-input");
     const on = listToolClass(true);
     expect(on).toContain("border-primary");
     expect(on).toContain("text-primary");
-    expect(on).not.toContain("border-border");
+    expect(on).not.toContain("border-input");
     expect(on).not.toContain("text-foreground");
   });
 });
@@ -161,5 +165,51 @@ describe("SectionCard", () => {
     expect(full).toContain("By month");
     expect(full).toContain('href="/collections"');
     expect(html(h(SectionCard, null, "body"))).not.toContain("<header");
+  });
+});
+
+describe("ListCard on a phone", () => {
+  it("is a card at every width, and goes flush below md only when asked", () => {
+    const card = html(h(ListCard, null, "rows"));
+    expect(card).toContain("border");
+    expect(card).not.toContain("max-md:border-0");
+    expect(html(h(ListCard, { flushOnPhone: true }, "rows"))).toContain("max-md:border-0");
+  });
+});
+
+describe("initials and faces", () => {
+  it("takes the first and last name", () => {
+    expect(initialsOf("Diya Nair")).toBe("DN");
+    expect(initialsOf("  anika  rao verma ")).toBe("AV");
+    expect(initialsOf("Ranjith")).toBe("R");
+    expect(initialsOf("")).toBe("?");
+    expect(initialsOf(null)).toBe("?");
+  });
+
+  it("keeps one colour for one name and is hidden from screen readers", () => {
+    const a = html(h(Face, { name: "Diya Nair" }));
+    expect(a).toBe(html(h(Face, { name: "Diya Nair" })));
+    expect(a).toContain('aria-hidden="true"');
+    expect(a).toContain(">DN<");
+    expect(html(h(IconTile, { tone: "gold", children: "x" }))).toContain('data-slot="icon-tile"');
+  });
+});
+
+describe("ListRow", () => {
+  it("is a link with an arrow when it has an address", () => {
+    const out = html(h(ListRow, { href: "/finance/payment-runs", title: "Upcoming payment run", sub: "Prepare the next batch." }));
+    expect(out).toMatch(/^<a[^>]*href="\/finance\/payment-runs"/);
+    expect(out).toContain("Upcoming payment run");
+    expect(out).toContain("Prepare the next batch.");
+    expect(out).toContain("<svg");
+  });
+
+  it("is a button when it has a click, and a plain row with no mark otherwise", () => {
+    const button = html(h(ListRow, { onClick: () => {}, title: "Open the day", mark: "chevron" }));
+    expect(button).toMatch(/^<button[^>]*type="button"/);
+    const plain = html(h(ListRow, { title: "Nothing to open", end: "₹12,000" }));
+    expect(plain).toMatch(/^<div/);
+    expect(plain).not.toContain("<svg");
+    expect(plain).toContain("₹12,000");
   });
 });

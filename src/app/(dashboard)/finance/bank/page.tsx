@@ -27,8 +27,8 @@ export default async function BankPage({ searchParams }: { searchParams: Promise
       <PageHeader
         icon={BanknoteIcon}
         accent="gold"
-        title="Bank & reconcile"
-        description="Import statements, auto-match to the ledger, and categorize what's left."
+        title="Bank & Reconcile"
+        description="Import statement lines, match them to the ledger and explain remaining differences."
       />
       <BankReconcile
         canAdmin={canAdmin}

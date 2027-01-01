@@ -107,7 +107,7 @@ export function ReminderTemplateDialog({
       <DialogContent className="max-w-lg">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Edit3 className="size-4 text-indigo-500" />
+            <Edit3 className="size-4 text-primary" />
             Customize {stageLabel} Message
           </DialogTitle>
           <DialogDescription>

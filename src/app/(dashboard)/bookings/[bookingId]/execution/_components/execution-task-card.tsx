@@ -160,7 +160,7 @@ export function ExecutionTaskCard({ task, bookingId }: ExecutionTaskCardProps) {
                 </span>
               )}
               {task.requiresApproval && (
-                <span className="text-violet-500 text-xs" title="Requires approval">
+                <span className="text-primary text-xs" title="Requires approval">
                   <ShieldCheckIcon className="inline size-3.5" />
                 </span>
               )}

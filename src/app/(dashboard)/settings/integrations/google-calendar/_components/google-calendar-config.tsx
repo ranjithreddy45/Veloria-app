@@ -56,7 +56,7 @@ export function GoogleCalendarConfig() {
               <Calendar className="size-6 text-blue-600 dark:text-blue-400" />
             </div>
             <div>
-              <CardTitle className="text-lg">Google Calendar</CardTitle>
+              <CardTitle>Google Calendar</CardTitle>
               <CardDescription>
                 Automatically sync bookings to your Google Calendar
               </CardDescription>

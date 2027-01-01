@@ -275,9 +275,9 @@ export function ContractForm({
                         type="button"
                         onClick={() => handleTemplateSelect(template.id)}
                         className={cn(
-                          "rounded-lg border p-3 text-left transition-all hover:border-indigo-300 hover:bg-indigo-50/50 dark:hover:border-indigo-600 dark:hover:bg-indigo-950/30",
+                          "rounded-lg border p-3 text-left transition-all hover:border-primary/40 hover:bg-accent/50",
                           selectedTemplate?.id === template.id &&
-                            "border-indigo-500 bg-indigo-50 dark:border-indigo-400 dark:bg-indigo-950/50"
+                            "border-primary bg-accent"
                         )}
                       >
                         <div className="font-medium text-sm">

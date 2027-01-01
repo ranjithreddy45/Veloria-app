@@ -177,7 +177,7 @@ export function SubmissionsTable({ data, fields }: SubmissionsTableProps) {
           row.original.contactId ? (
             <a
               href={`/contacts/${row.original.contactId}`}
-              className="text-xs font-medium text-indigo-600 hover:underline dark:text-indigo-400"
+              className="text-xs font-medium text-primary hover:underline"
             >
               View
             </a>
@@ -192,7 +192,7 @@ export function SubmissionsTable({ data, fields }: SubmissionsTableProps) {
           row.original.leadId ? (
             <a
               href={`/leads/${row.original.leadId}`}
-              className="text-xs font-medium text-indigo-600 hover:underline dark:text-indigo-400"
+              className="text-xs font-medium text-primary hover:underline"
             >
               View
             </a>

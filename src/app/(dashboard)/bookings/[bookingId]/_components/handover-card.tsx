@@ -257,7 +257,7 @@ export function HandoverCard({
     <Card>
       <CardHeader className="pb-3">
         <CardTitle className="flex items-center gap-2 text-base">
-          <HandshakeIcon className="size-4 text-indigo-600" />
+          <HandshakeIcon className="size-4 text-primary" />
           Sales → Ops Handover
         </CardTitle>
       </CardHeader>
@@ -310,7 +310,7 @@ export function HandoverCard({
                         href={handover.meetingUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="text-indigo-600 hover:text-indigo-800 hover:underline break-all"
+                        className="text-primary hover:text-primary hover:underline break-all"
                       >
                         {handover.meetingUrl}
                       </a>

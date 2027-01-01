@@ -28,7 +28,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
+import { Face, SectionCard } from "@/components/ui/list-card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -153,21 +153,21 @@ export function VenueOwnersManager({ owners, venues }: VenueOwnersData) {
 
   return (
     <div className="space-y-6">
-      <Card className="gap-0 py-0">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 px-4 py-4 sm:px-6">
-          <div className="min-w-0">
-            <h2 className="text-copy font-semibold text-foreground">Owner logins</h2>
-            <p className="mt-0.5 text-detail text-muted-foreground">
-              {owners.length === 0
-                ? "No owners yet"
-                : `${owners.length} ${owners.length === 1 ? "owner" : "owners"} · ${counts.active} active · ${counts.pending} invite${counts.pending === 1 ? "" : "s"} pending`}
-            </p>
-          </div>
+      <SectionCard
+        title="Owner logins"
+        description={
+          owners.length === 0
+            ? "No owners yet"
+            : `${owners.length} ${owners.length === 1 ? "owner" : "owners"} · ${counts.active} active · ${counts.pending} invite${counts.pending === 1 ? "" : "s"} pending`
+        }
+        flush
+        bodyClassName="border-t border-[color:var(--look-rule,var(--border))]"
+        action={
           <Button onClick={openInvite} className="gap-1.5" disabled={venues.length === 0}>
             <Plus className="size-4" /> Invite owner
           </Button>
-        </div>
-
+        }
+      >
         {owners.length === 0 ? (
           <EmptyState
             icon={<Building2 />}
@@ -179,7 +179,7 @@ export function VenueOwnersManager({ owners, venues }: VenueOwnersData) {
             }
           />
         ) : (
-          <ul className="divide-y divide-border/60">
+          <ul className="divide-y divide-[color:var(--look-rule,var(--border))]">
             {owners.map((owner) => (
               <OwnerItem
                 key={owner.id}
@@ -191,7 +191,7 @@ export function VenueOwnersManager({ owners, venues }: VenueOwnersData) {
             ))}
           </ul>
         )}
-      </Card>
+      </SectionCard>
 
       <VisibilityNote />
 
@@ -282,10 +282,11 @@ function OwnerItem({
   const name = displayName(owner);
 
   return (
-    <li className="flex items-start gap-3 px-4 py-4 sm:px-6">
+    <li className="flex items-start gap-3 px-[15px] py-4 hover:bg-[color:var(--look-hover,transparent)] sm:px-[22px]">
+      <Face name={name} className="mt-0.5" />
       <div className="min-w-0 flex-1 space-y-2">
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-          <p className="min-w-0 break-words text-body font-semibold text-foreground">{name}</p>
+          <p className="min-w-0 break-words text-[13.7px] font-[620] text-foreground">{name}</p>
           <StatusPill label={meta.label} hue={meta.hue} size="xs" />
           {status === "pending" && <span className="text-meta text-muted-foreground">{inviteDetail(owner)}</span>}
         </div>
@@ -300,7 +301,7 @@ function OwnerItem({
             {owner.venues.map((v) => (
               <li
                 key={v.id}
-                className="inline-flex max-w-full items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-meta font-medium text-foreground/80"
+                className="inline-flex max-w-full items-center gap-1 rounded-[7px] bg-muted px-2 py-0.5 text-meta font-medium text-foreground/80"
               >
                 <Building2 className="size-3 shrink-0 text-muted-foreground" />
                 <span className="truncate">{v.name}</span>
@@ -312,7 +313,7 @@ function OwnerItem({
 
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon-sm" className="shrink-0" aria-label={`Actions for ${name}`}>
+          <Button variant="ghost" size="icon" className="size-10 shrink-0 sm:size-8" aria-label={`Actions for ${name}`}>
             <MoreHorizontal className="size-4" />
           </Button>
         </DropdownMenuTrigger>
@@ -361,8 +362,7 @@ function OwnerItem({
 
 function VisibilityNote() {
   return (
-    <Card className="gap-4 px-4 py-5 sm:px-6">
-      <h2 className="text-copy font-semibold text-foreground">What an owner sees</h2>
+    <SectionCard title="What an owner sees">
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-1.5">
           <p className="text-[12px] font-semibold text-emerald-700 dark:text-emerald-300">Shown</p>
@@ -381,7 +381,7 @@ function VisibilityNote() {
           </ul>
         </div>
       </div>
-    </Card>
+    </SectionCard>
   );
 }
 

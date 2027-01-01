@@ -11,13 +11,17 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Donut } from "@/components/ui/donut";
+import { Face } from "@/components/ui/list-card";
+import { MetricStrip } from "@/components/ui/metric-strip";
+import { StatTile } from "@/components/ui/stat-tile";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { StatusPill, type Hue } from "@/components/shared/status-pill";
 import { completeChecklistItem, explainMissedDay, getChecklistAttachment, verifyChecklistItem, type ChecklistRow, type MyChecklist, type TeamChecklist } from "@/actions/hr-ops-checklist.actions";
 import type { ChecklistStatus } from "@/lib/hr-ops/checklist";
 import { CHECK_STATE_LABEL, CHECKLIST_STATUS_LABEL, fmtIst } from "@/lib/hr-ops/labels";
 import { cn } from "@/lib/utils";
 import { openEvidence, readEvidenceFile } from "@/lib/hr-ops/open-evidence";
-import { LOOK_BUTTON, LOOK_BUTTON_MAIN, LOOK_CARD } from "@/lib/ui/workspace-look";
+import { LOOK_BUTTON, LOOK_BUTTON_MAIN, LOOK_CARD, LOOK_CARD_TITLE } from "@/lib/ui/workspace-look";
 
 // ============================================================
 // Daily checks (spec 5), release-2 shape (SIMPLE_HR_BRIEF): today's list
@@ -33,7 +37,7 @@ function Tags({ r }: { r: ChecklistRow }) {
   const tags: { label: string; hue: Hue }[] = [];
   if (r.overdue) tags.push({ label: "Overdue", hue: "red" });
   else if (r.status === "LATE_DONE" || r.status === "MISSED") tags.push({ label: CHECKLIST_STATUS_LABEL[r.status], hue: STATUS_HUE[r.status] });
-  if (r.verificationStatus === "PENDING") tags.push({ label: CHECK_STATE_LABEL.PENDING, hue: "violet" });
+  if (r.verificationStatus === "PENDING") tags.push({ label: CHECK_STATE_LABEL.PENDING, hue: "blue" });
   else if (r.verificationStatus === "VERIFIED") tags.push({ label: CHECK_STATE_LABEL.VERIFIED, hue: "emerald" });
   else if (r.verificationStatus === "REJECTED" && !isClosed(r.status)) tags.push({ label: CHECK_STATE_LABEL.REJECTED, hue: "rose" });
   if (!tags.length) return null;
@@ -250,32 +254,37 @@ function TeamView({ team }: { team: TeamChecklist }) {
       {team.people.length === 0 ? (
         <p className="text-body text-muted-foreground">No checks for the people you can see in these dates. Try a wider range.</p>
       ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[640px] text-body">
-            <thead className="border-b border-border bg-muted/30 text-[12px] text-muted-foreground [&_th]:font-semibold">
-              <tr className="text-left"><th className="py-2">Person</th><th>Checks</th><th>On time</th><th>Late</th><th>Missed</th><th>To do</th><th>On-time rate</th></tr>
-            </thead>
-            <tbody className="divide-y">
+        <div className="overflow-hidden rounded-[11px] border border-border">
+          <Table className="min-w-[680px]">
+            <TableHeader>
+              <TableRow><TableHead>Person</TableHead><TableHead>Checks</TableHead><TableHead>On time</TableHead><TableHead>Late</TableHead><TableHead>Missed</TableHead><TableHead>To do</TableHead><TableHead>On-time rate</TableHead></TableRow>
+            </TableHeader>
+            <TableBody>
               {team.people.map((p) => (
-                <tr key={p.employeeId} className={team.selected === p.employeeId ? "bg-muted/40" : ""}>
-                  <td className="py-2"><button type="button" className="underline-offset-2 hover:underline" onClick={() => go(p.employeeId)}>{p.name}</button></td>
-                  <td>{p.total}</td><td>{p.onTime + p.auto}</td><td>{p.late}</td><td className={p.missed ? "font-semibold text-destructive" : ""}>{p.missed}</td><td>{p.open}</td>
-                  <td>{pct(p.onTime + p.auto, p.total - p.open)}</td>
-                </tr>
+                <TableRow key={p.employeeId} data-state={team.selected === p.employeeId ? "selected" : undefined}>
+                  <TableCell>
+                    <button type="button" className="flex min-h-10 items-center gap-[11px] text-left outline-none hover:text-primary focus-visible:underline" onClick={() => go(p.employeeId)}>
+                      <Face name={p.name} seed={p.employeeId} />
+                      <b>{p.name}</b>
+                    </button>
+                  </TableCell>
+                  <TableCell className="tabular-nums">{p.total}</TableCell><TableCell className="tabular-nums">{p.onTime + p.auto}</TableCell><TableCell className="tabular-nums">{p.late}</TableCell><TableCell className={p.missed ? "font-semibold tabular-nums text-destructive" : "tabular-nums"}>{p.missed}</TableCell><TableCell className="tabular-nums">{p.open}</TableCell>
+                  <TableCell className="tabular-nums">{pct(p.onTime + p.auto, p.total - p.open)}</TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         </div>
       )}
       {team.selected && (
         <div className="space-y-3">
           {team.reasons.length > 0 && (
-            <div className="rounded-lg border p-3">
+            <div className="rounded-[11px] border border-border p-3.5">
               <div className="mb-1 text-detail font-medium">Reasons given for missed days</div>
               <ul className="space-y-1 text-detail">{team.reasons.map((r) => <li key={r.dayKey}><span className="text-muted-foreground">{r.label}:</span> {r.reason}</li>)}</ul>
             </div>
           )}
-          <ul className="divide-y rounded-lg border">{team.rows.map((r) => <TeamRow key={r.id} r={r} />)}</ul>
+          <ul className="divide-y divide-[color:var(--look-rule,var(--border))] overflow-hidden rounded-[11px] border border-border">{team.rows.map((r) => <TeamRow key={r.id} r={r} />)}</ul>
         </div>
       )}
     </div>
@@ -286,10 +295,10 @@ function Section({ title, description, tone, children }: { title: string; descri
   return (
     <Card className={tone === "danger" ? "border-destructive/40" : undefined}>
       <CardHeader>
-        <CardTitle className="text-copy">{title}</CardTitle>
+        <CardTitle>{title}</CardTitle>
         {description && <CardDescription>{description}</CardDescription>}
       </CardHeader>
-      <CardContent className="p-0"><ul className="divide-y">{children}</ul></CardContent>
+      <CardContent className="p-0"><ul className="divide-y divide-[color:var(--look-rule,var(--border))]">{children}</ul></CardContent>
     </Card>
   );
 }
@@ -309,13 +318,22 @@ export function ChecklistBoard({ my, team, teamError, today, canManage }: { my: 
 
   return (
     <div className="space-y-6">
+      {/* The day in one line (the design's joined strip): only numbers this page already has. */}
+      {!nothingMine && (
+        <MetricStrip>
+          <StatTile label="Done today" value={`${doneToday} / ${todays.length}`} sub={todays.length ? `${pct}% of today's checks` : "No daily checks today"} />
+          <StatTile label="Still to do" value={todays.length - doneToday} sub="Today's checks not ticked yet" />
+          <StatTile label="Waiting for you to check" value={my.toVerify.length} sub="Marked done by their owner" />
+          <StatTile label="Still to close" value={stillToClose.length} sub={stillToClose.length ? "Missed or left open earlier" : "Nothing left from earlier"} />
+        </MetricStrip>
+      )}
       {/* 1. Today's list — the thing to do now. */}
       {!nothingMine && (
         <Card>
           <CardHeader className="flex-row items-center gap-4 space-y-0">
             {todays.length > 0 && <Donut value={pct} size={56} thickness={6} colorClass={pct === 100 ? "text-emerald-500" : "text-primary"} label={`${doneToday}/${todays.length}`} ariaLabel={`${doneToday} of ${todays.length} done today`} />}
             <div className="min-w-0 flex-1">
-              <CardTitle className="text-title">Today</CardTitle>
+              <CardTitle>Today</CardTitle>
               <CardDescription>
                 {todays.length === 0
                   ? "No daily checks today — it's not one of your working days, or none are set for your role."
@@ -326,7 +344,7 @@ export function ChecklistBoard({ my, team, teamError, today, canManage }: { my: 
             </div>
           </CardHeader>
           {todays.length > 0 && (
-            <CardContent className="p-0"><ul className="divide-y">{todays.map((r) => <TickRow key={r.id} r={r} showCompany={showCompany} onChanged={refresh} />)}</ul></CardContent>
+            <CardContent className="p-0"><ul className="divide-y divide-[color:var(--look-rule,var(--border))]">{todays.map((r) => <TickRow key={r.id} r={r} showCompany={showCompany} onChanged={refresh} />)}</ul></CardContent>
           )}
         </Card>
       )}
@@ -387,13 +405,13 @@ export function ChecklistBoard({ my, team, teamError, today, canManage }: { my: 
 
       {/* More: the team view, history, templates and the daily report. */}
       <details id="team" open={openMore} className={`group ${LOOK_CARD}`}>
-        <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-5 py-4 text-copy font-medium">
+        <summary className={`flex min-h-[54px] cursor-pointer list-none items-center justify-between gap-2 px-[15px] py-3 hover:text-primary sm:px-[22px] ${LOOK_CARD_TITLE} [&::-webkit-details-marker]:hidden`}>
           <span>More{hasTeam ? ": team and history" : ""}</span>
           <ChevronDown className="size-4 transition-transform group-open:rotate-180" aria-hidden />
         </summary>
-        <div className="space-y-4 border-t px-5 py-4">
+        <div className="space-y-4 border-t border-[color:var(--look-rule,var(--border))] px-[15px] py-4 sm:px-[22px]">
           <div className="flex flex-col gap-2 sm:flex-row">
-            <Link href="/hr-ops/eod" className={LOOK_BUTTON}><NotebookPen className="size-4" /> Daily report</Link>
+            <Link href="/hr-ops/eod" className={LOOK_BUTTON}><NotebookPen className="size-4" /> End-of-day report</Link>
             {canManage && <Link href="/hr-ops/checklists/templates" className={LOOK_BUTTON}><Settings2 className="size-4" /> Templates: what gets checked</Link>}
           </div>
           {teamError && <p className="text-body text-destructive">{teamError}</p>}

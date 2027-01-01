@@ -7,9 +7,11 @@ import { PageHeader } from "@/components/layout/page-header";
 import {
   getMyTickets, getHelpdeskQueue, getHelpdeskCategories, getArticles,
 } from "@/actions/hr-helpdesk.actions";
-import { HelpdeskHome, SeedCategoriesButton } from "@/app/(dashboard)/people/helpdesk/_components/helpdesk-home";
+import { HelpdeskHome, RaiseDialog, SeedCategoriesButton } from "@/app/(dashboard)/people/helpdesk/_components/helpdesk-home";
+import { StatTile } from "@/components/ui/stat-tile";
+import { MetricStrip } from "@/components/ui/metric-strip";
 
-export const metadata: Metadata = { title: "HR help desk" };
+export const metadata: Metadata = { title: "Help Desk" };
 
 // ============================================================
 // Employee self-service — HR Help Desk.
@@ -29,21 +31,33 @@ export default async function MyHelpdeskPage() {
     getMyTickets(), getHelpdeskQueue(), getHelpdeskCategories(), getArticles(),
   ]);
 
+  // The strip counts the tickets you raised yourself: this is the personal
+  // page. The whole agent queue is counted on /people/helpdesk.
+  const mine = my.mine as { status: string }[];
+  const at = (st: string) => mine.filter((t) => t.status === st).length;
+  const waiting = at("WAITING");
+
   return (
     <div className="space-y-6">
       <PageHeader
-        title="HR help desk"
-        description="Ask HR a question, follow it until it is answered, or find the answer yourself in the help articles."
+        title="Help Desk"
+        description="Ask HR a question, track your ticket or read the knowledge base."
       >
         {canAdmin && categories.length === 0 && <SeedCategoriesButton />}
+        <RaiseDialog categories={categories as never} />
       </PageHeader>
+      <MetricStrip>
+        <StatTile label="Open tickets" value={at("OPEN")} sub="Not picked up yet" />
+        <StatTile label="In progress" value={at("IN_PROGRESS")} sub="HR is working on it" />
+        <StatTile label="Waiting" value={waiting} sub={waiting > 0 ? "HR needs your reply" : "Nothing needs your reply"} />
+        <StatTile label="Resolved" value={at("RESOLVED") + at("CLOSED")} sub="Answered or closed" />
+      </MetricStrip>
       <HelpdeskHome
         mine={my.mine as never}
         assigned={my.assigned as never}
         isAgent={my.isAgent}
         queue={queue.rows as never}
         requesters={queue.requesters as never}
-        categories={categories as never}
         articles={articles as never}
         canAdmin={canAdmin}
       />

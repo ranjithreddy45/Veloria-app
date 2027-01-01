@@ -30,10 +30,9 @@ export default async function MyReimbursementsPage() {
     <div className="space-y-6">
       <PageHeader
         title="My reimbursements"
-        description="Claim back what you spent for work: travel, medical, telephone and more. Attach the bill and follow each claim until it is paid."
-      >
-        <NewReimbursementButton categories={REIMBURSEMENT_CATEGORIES} />
-      </PageHeader>
+        description="Attach a bill, send a claim and see who has to review it, until it is paid."
+        actions={<NewReimbursementButton categories={REIMBURSEMENT_CATEGORIES} />}
+      />
 
       <MyReimbursementsList claims={claims} />
     </div>

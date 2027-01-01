@@ -2,24 +2,11 @@
 
 import * as React from "react";
 import { MONEY_METRIC } from "@/lib/metrics/revenue";
-import {
-  UserIcon,
-  CalendarIcon,
-  IndianRupeeIcon,
-  TargetIcon,
-  CheckCircle2Icon,
-  ClockIcon,
-  StarIcon,
-  TrendingUpIcon,
-} from "lucide-react";
+import { UserIcon } from "lucide-react";
 
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Face, SectionCard } from "@/components/ui/list-card";
+import { StatTile } from "@/components/ui/stat-tile";
 import {
   Select,
   SelectContent,
@@ -40,25 +27,6 @@ import {
 
 interface IndividualPerformanceProps {
   teamMembers: { id: string; name: string | null; role: string }[];
-}
-
-// ============================================================
-// Trend indicator
-// ============================================================
-
-function TrendIndicator({ value, suffix = "" }: { value: number; suffix?: string }) {
-  if (value === 0) {
-    return (
-      <span className="text-xs text-muted-foreground">--</span>
-    );
-  }
-
-  return (
-    <span className="text-xs font-medium text-success">
-      {value.toLocaleString("en-IN")}
-      {suffix}
-    </span>
-  );
 }
 
 // ============================================================
@@ -106,54 +74,46 @@ export function IndividualPerformance({
 
   const selectedMember = teamMembers.find((m) => m.id === selectedUserId);
 
+  const perBooking =
+    metrics && metrics.bookingsManaged > 0 ? Math.round(metrics.revenueGenerated / metrics.bookingsManaged) : 0;
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* Member selector */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <UserIcon className="size-5 text-indigo-500" />
-            Individual Performance
-          </CardTitle>
-          <CardDescription>
-            Select a team member to view their detailed performance metrics.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Select value={selectedUserId} onValueChange={setSelectedUserId}>
-            <SelectTrigger className="w-full max-w-sm">
-              <SelectValue placeholder="Select a team member..." />
-            </SelectTrigger>
-            <SelectContent>
-              {teamMembers.map((member) => (
-                <SelectItem key={member.id} value={member.id}>
-                  {member.name ?? "Unknown"} ({formatRole(member.role)})
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </CardContent>
-      </Card>
+      <SectionCard
+        title="Individual performance"
+        description="Pick a team member to see their own figures."
+      >
+        <Select value={selectedUserId} onValueChange={setSelectedUserId}>
+          <SelectTrigger className="w-full max-w-sm">
+            <SelectValue placeholder="Select a team member..." />
+          </SelectTrigger>
+          <SelectContent>
+            {teamMembers.map((member) => (
+              <SelectItem key={member.id} value={member.id}>
+                {member.name ?? "Unknown"} ({formatRole(member.role)})
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </SectionCard>
 
       {/* Loading state */}
       {loading && (
-        <div className="flex items-center justify-center py-16">
-          <div className="size-6 animate-spin rounded-full border-2 border-indigo-500 border-t-transparent" />
+        <div className="flex items-center justify-center py-16" role="status" aria-label="Loading">
+          <div className="size-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
         </div>
       )}
 
       {/* Empty state */}
       {!loading && !metrics && selectedUserId === "" && (
-        <Card>
-          <CardContent className="flex items-center justify-center py-16">
-            <div className="text-center">
-              <UserIcon className="mx-auto size-10 text-zinc-300 dark:text-zinc-600" />
-              <p className="mt-3 text-sm text-muted-foreground">
-                Select a team member above to view their performance.
-              </p>
-            </div>
-          </CardContent>
-        </Card>
+        <SectionCard>
+          <EmptyState
+            icon={<UserIcon />}
+            title="No one picked yet"
+            description="Choose a team member above to see their bookings, leads, response time and rating."
+          />
+        </SectionCard>
       )}
 
       {/* Metrics display */}
@@ -161,175 +121,69 @@ export function IndividualPerformance({
         <div className="space-y-4">
           {/* Header */}
           <div className="flex items-center gap-3">
-            <div className="flex size-12 items-center justify-center rounded-full bg-indigo-100 text-lg font-semibold text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-400">
-              {getInitials(selectedMember.name ?? "U")}
-            </div>
-            <div>
-              <h3 className="text-lg font-semibold text-foreground">
+            <Face name={selectedMember.name ?? "U"} seed={selectedMember.id} className="size-11 text-[14px]" />
+            <div className="min-w-0">
+              <h3 className="truncate text-[17px] font-[675] tracking-[-0.03em] text-foreground">
                 {selectedMember.name}
               </h3>
-              <p className="text-sm text-muted-foreground">
+              <p className="text-[13px] text-muted-foreground">
                 {formatRole(selectedMember.role)}
               </p>
             </div>
           </div>
 
-          {/* Metrics Grid */}
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <MetricCard
-              icon={
-                <CalendarIcon className="size-4 text-blue-500" />
-              }
-              label="Booking Records, All Time"
-              value={metrics.bookingsManaged.toLocaleString("en-IN")}
-              detail={<TrendIndicator value={metrics.bookingsManaged} suffix=" total" />}
+          {/* Metrics grid. "Booked value" sums Booking.totalAmount: CONTRACTED
+              value, not cash in the bank, and the team table ranks people by
+              it. Read as cash, it turns into an argument about someone's
+              numbers. */}
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
+            <StatTile
+              label="Booking records, all time"
+              value={metrics.bookingsManaged}
+              sub={metrics.bookingsManaged > 0 ? `${metrics.bookingsManaged.toLocaleString("en-IN")} total` : "None yet"}
             />
-            <MetricCard
-              icon={
-                <IndianRupeeIcon className="size-4 text-emerald-500" />
-              }
-              // Was "Revenue Generated" with no qualifier. It sums
-              // Booking.totalAmount — CONTRACTED value, not cash in the bank —
-              // and the team table ranks people by it. Read as cash, it turns
-              // into an argument about someone's numbers.
+            <StatTile
               label={MONEY_METRIC.BOOKED_VALUE.label}
               value={formatINR(metrics.revenueGenerated)}
-              detail={
-                <TrendIndicator
-                  value={
-                    metrics.bookingsManaged > 0
-                      ? Math.round(
-                          metrics.revenueGenerated / metrics.bookingsManaged
-                        )
-                      : 0
-                  }
-                  suffix=" avg/booking"
-                />
-              }
+              sub={perBooking > 0 ? `${perBooking.toLocaleString("en-IN")} avg/booking` : "No bookings yet"}
             />
-            <MetricCard
-              icon={
-                <TargetIcon className="size-4 text-indigo-500" />
-              }
-              label="Leads Assigned"
-              value={metrics.leadsAssigned.toLocaleString("en-IN")}
-              detail={
-                <span className="text-xs text-muted-foreground">
-                  {metrics.leadsConverted.toLocaleString("en-IN")} converted
-                </span>
-              }
+            <StatTile
+              label="Leads assigned"
+              value={metrics.leadsAssigned}
+              sub={`${metrics.leadsConverted.toLocaleString("en-IN")} converted`}
             />
-            <MetricCard
-              icon={
-                <TrendingUpIcon className="size-4 text-amber-500" />
-              }
-              label="Conversion Rate"
+            <StatTile
+              label="Conversion rate"
               value={`${metrics.conversionRate}%`}
-              detail={
-                <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-muted">
-                  <div
-                    className={`h-full rounded-full transition-all ${
-                      metrics.conversionRate >= 60
-                        ? "bg-emerald-500"
-                        : metrics.conversionRate >= 30
-                          ? "bg-amber-500"
-                          : "bg-red-500"
-                    }`}
-                    style={{ width: `${metrics.conversionRate}%` }}
-                  />
-                </div>
-              }
+              pct={metrics.conversionRate}
+              accent="brand"
+              sub="Won out of leads assigned"
             />
-            <MetricCard
-              icon={
-                <ClockIcon className="size-4 text-orange-500" />
-              }
-              label="Avg Response Time"
-              value={
+            <StatTile
+              label="Average response time"
+              value={metrics.avgResponseTime > 0 ? `${metrics.avgResponseTime}h` : "--"}
+              sub={
                 metrics.avgResponseTime > 0
-                  ? `${metrics.avgResponseTime}h`
-                  : "--"
-              }
-              detail={
-                <span className="text-xs text-muted-foreground">
-                  {metrics.avgResponseTime > 0
-                    ? metrics.avgResponseTime <= 24
-                      ? "Within 24 hours"
-                      : `${Math.round(metrics.avgResponseTime / 24)} days`
-                    : "No data"}
-                </span>
+                  ? metrics.avgResponseTime <= 24
+                    ? "Within 24 hours"
+                    : `${Math.round(metrics.avgResponseTime / 24)} days`
+                  : "No data"
               }
             />
-            <MetricCard
-              icon={
-                <CheckCircle2Icon className="size-4 text-green-500" />
-              }
-              label="Tasks Completed"
-              value={metrics.tasksCompleted.toLocaleString("en-IN")}
-              detail={<TrendIndicator value={metrics.tasksCompleted} suffix=" done" />}
+            <StatTile
+              label="Tasks completed"
+              value={metrics.tasksCompleted}
+              sub={metrics.tasksCompleted > 0 ? `${metrics.tasksCompleted.toLocaleString("en-IN")} done` : "None yet"}
             />
-            <MetricCard
-              icon={<StarIcon className="size-4 text-yellow-500" />}
-              label="Average Rating"
+            <StatTile
+              label="Average rating"
               value={metrics.rating > 0 ? metrics.rating.toFixed(1) : "--"}
-              detail={
-                metrics.rating > 0 ? (
-                  <div className="flex items-center gap-0.5">
-                    {Array.from({ length: 5 }).map((_, i) => (
-                      <StarIcon
-                        key={i}
-                        className={`size-3 ${
-                          i < Math.round(metrics.rating)
-                            ? "fill-yellow-400 text-yellow-400"
-                            : "fill-muted text-muted-foreground/30"
-                        }`}
-                      />
-                    ))}
-                  </div>
-                ) : (
-                  <span className="text-xs text-muted-foreground">
-                    No reviews yet
-                  </span>
-                )
-              }
+              sub={metrics.rating > 0 ? `${Math.round(metrics.rating)} of 5 stars` : "No reviews yet"}
             />
           </div>
         </div>
       )}
     </div>
-  );
-}
-
-// ============================================================
-// MetricCard helper
-// ============================================================
-
-function MetricCard({
-  icon,
-  label,
-  value,
-  detail,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  value: string;
-  detail?: React.ReactNode;
-}) {
-  return (
-    <Card>
-      <CardContent className="pt-6">
-        <div className="flex items-center gap-2">
-          {icon}
-          <span className="text-xs font-medium text-muted-foreground">
-            {label}
-          </span>
-        </div>
-        <div className="mt-2 text-2xl font-bold text-foreground">
-          {value}
-        </div>
-        {detail && <div className="mt-1">{detail}</div>}
-      </CardContent>
-    </Card>
   );
 }
 
@@ -342,12 +196,4 @@ function formatRole(role: string): string {
     .split("_")
     .map((w) => w.charAt(0) + w.slice(1).toLowerCase())
     .join(" ");
-}
-
-function getInitials(name: string): string {
-  const parts = name.trim().split(/\s+/);
-  if (parts.length >= 2) {
-    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-  }
-  return (name[0] ?? "?").toUpperCase();
 }

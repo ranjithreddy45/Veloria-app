@@ -5,6 +5,7 @@ import { Loader2, Check, RefreshCw, Star } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
+  RowTitle,
   Table,
   TableBody,
   TableCell,
@@ -16,7 +17,8 @@ import {
   resolveFeedback,
   manualEnqueueReviewRequest,
 } from "@/actions/review-request.actions";
-import { LOOK_CARD } from "@/lib/ui/workspace-look";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Face, SectionCard } from "@/components/ui/list-card";
 
 // ============================================================
 // INTERNAL feedback table — review-request funnel + private feedback.
@@ -46,18 +48,15 @@ interface FeedbackRow {
   } | null;
 }
 
-const STATUS_VARIANT: Record<
-  string,
-  "default" | "secondary" | "success" | "warning" | "destructive" | "outline"
-> = {
-  PENDING: "secondary",
-  SENT: "outline",
-  RATED: "secondary",
-  ROUTED_PUBLIC: "success",
-  ROUTED_PRIVATE: "warning",
-  COMPLETED: "success",
-  FAILED: "destructive",
-  SKIPPED: "destructive",
+const STATUS_VARIANT: Record<string, "teal" | "purple" | "blue" | "gold" | "pink" | "red" | "grey"> = {
+  PENDING: "grey",
+  SENT: "blue",
+  RATED: "purple",
+  ROUTED_PUBLIC: "teal",
+  ROUTED_PRIVATE: "gold",
+  COMPLETED: "teal",
+  FAILED: "red",
+  SKIPPED: "red",
 };
 
 const STATUS_LABEL: Record<string, string> = {
@@ -109,21 +108,24 @@ export function FeedbackTable({ rows }: { rows: FeedbackRow[] }) {
 
   if (rows.length === 0) {
     return (
-      <div className={`${LOOK_CARD} p-10 text-center text-sm text-muted-foreground`}>
-        No review requests yet. They’re enqueued automatically when bookings are
-        marked completed.
-      </div>
+      <SectionCard title="Review requests">
+        <EmptyState
+          icon={<Star />}
+          title="No review requests yet"
+          description="A request is lined up by itself when a booking is marked completed."
+        />
+      </SectionCard>
     );
   }
 
   return (
     <div className="space-y-3">
       {notice && (
-        <div className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm">
+        <div role="status" className="rounded-[10px] border border-border bg-card px-3 py-2 text-[13px]">
           {notice}
         </div>
       )}
-      <div className={`overflow-hidden ${LOOK_CARD}`}>
+      <SectionCard title="Review requests" flush>
         <Table>
           <TableHeader>
             <TableRow>
@@ -143,15 +145,19 @@ export function FeedbackTable({ rows }: { rows: FeedbackRow[] }) {
               const rowBusy = busyId === r.id && pending;
               return (
                 <TableRow key={r.id}>
-                  <TableCell className="font-medium">{r.customerName}</TableCell>
                   <TableCell>
-                    <div className="text-sm">{r.eventName}</div>
-                    <div className="text-xs text-muted-foreground">
+                    <RowTitle lead={<Face name={r.customerName} seed={r.id} />} sub={r.bookingNumber}>
+                      {r.customerName}
+                    </RowTitle>
+                  </TableCell>
+                  <TableCell>
+                    <div className="text-foreground">{r.eventName}</div>
+                    <div className="text-[12px] text-muted-foreground">
                       {r.venueName} · {fmtDate(r.eventDate)}
                     </div>
                   </TableCell>
                   <TableCell>
-                    <Badge variant={STATUS_VARIANT[r.status] ?? "secondary"}>
+                    <Badge variant={STATUS_VARIANT[r.status] ?? "grey"} dot>
                       {STATUS_LABEL[r.status] ?? r.status}
                     </Badge>
                     {r.status === "FAILED" && r.failReason && (
@@ -170,7 +176,7 @@ export function FeedbackTable({ rows }: { rows: FeedbackRow[] }) {
                       <span className="text-muted-foreground">—</span>
                     )}
                   </TableCell>
-                  <TableCell className="max-w-[260px]">
+                  <TableCell className="max-w-[260px] whitespace-normal">
                     {fb?.comment ? (
                       <span className="text-sm">{fb.comment}</span>
                     ) : isPrivate ? (
@@ -182,7 +188,7 @@ export function FeedbackTable({ rows }: { rows: FeedbackRow[] }) {
                     )}
                     {fb?.isResolved && (
                       <div className="mt-1">
-                        <Badge variant="success">Resolved</Badge>
+                        <Badge variant="teal" dot>Resolved</Badge>
                       </div>
                     )}
                   </TableCell>
@@ -216,6 +222,7 @@ export function FeedbackTable({ rows }: { rows: FeedbackRow[] }) {
                           disabled={rowBusy}
                           onClick={() => onResend(r.id, r.bookingId)}
                           title="Re-send the review request"
+                          aria-label={`Re-send the review request to ${r.customerName}`}
                         >
                           {rowBusy ? (
                             <Loader2 className="size-3.5 animate-spin" />
@@ -231,7 +238,7 @@ export function FeedbackTable({ rows }: { rows: FeedbackRow[] }) {
             })}
           </TableBody>
         </Table>
-      </div>
+      </SectionCard>
     </div>
   );
 }

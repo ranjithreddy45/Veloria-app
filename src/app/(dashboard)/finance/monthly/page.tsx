@@ -7,7 +7,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { sessionAllows } from "@/lib/permission-claims";
 import { getMonthlyTransactions } from "@/actions/finance-monthly.actions";
 import { resolveMonthKey } from "./_lib/monthly";
-import { MonthlyWorkspace } from "./_components/monthly-workspace";
+import { MonthlyWorkspace, MonthPicker } from "./_components/monthly-workspace";
 import { HEAD_BUTTONS } from "@/app/(dashboard)/finance/_lib/look";
 
 export const metadata = { title: "Monthly Transactions · Veloria Grand" };
@@ -24,15 +24,18 @@ export default async function MonthlyTransactionsPage({ searchParams }: { search
     <div className="space-y-6">
       <PageHeader
         className={HEAD_BUTTONS}
-        title="Monthly transactions"
-        description="Bank statements, every vendor payment and the money that came in, one India month at a time."
+        title="Monthly Transactions"
+        description="Review receipts, supplier payments, bank statements and outstanding vendor bills, one India month at a time."
         actions={
           res.success ? (
-            <Button asChild variant="outline" size="sm">
-              <a href={`/api/finance/monthly?m=${res.data.monthKey}`} download>
-                <Download className="size-4" /> Export month (CSV)
-              </a>
-            </Button>
+            <>
+              <MonthPicker monthKey={res.data.monthKey} currentKey={res.data.currentKey} prevKey={res.data.prevKey} nextKey={res.data.nextKey} />
+              <Button asChild variant="outline" size="sm">
+                <a href={`/api/finance/monthly?m=${res.data.monthKey}`} download>
+                  <Download className="size-4" /> Export month (CSV)
+                </a>
+              </Button>
+            </>
           ) : undefined
         }
       />

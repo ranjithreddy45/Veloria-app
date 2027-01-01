@@ -101,7 +101,7 @@ export function TaskCard({ task, isOverlay = false }: TaskCardProps) {
       className={cn(
         "group cursor-pointer rounded-lg border border-border bg-card shadow-sm transition-all hover:shadow-md",
         isDragging && "opacity-40 shadow-lg",
-        isOverlay && "shadow-xl ring-2 ring-indigo-300"
+        isOverlay && "shadow-xl ring-2 ring-primary/40"
       )}
     >
       <div className="flex">
@@ -205,7 +205,7 @@ export function TaskCard({ task, isOverlay = false }: TaskCardProps) {
             {task.assignee && (
               <Avatar className="size-5">
                 <AvatarImage src={task.assignee.image ?? undefined} />
-                <AvatarFallback className="text-meta bg-indigo-100 text-indigo-700">
+                <AvatarFallback className="text-meta bg-accent text-primary">
                   {getInitials(task.assignee.name)}
                 </AvatarFallback>
               </Avatar>

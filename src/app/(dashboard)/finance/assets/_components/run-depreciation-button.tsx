@@ -26,7 +26,7 @@ export function RunDepreciationButton({ assetId, disabled }: { assetId: string; 
   }
 
   return (
-    <Button variant="outline" size="sm" className="gap-1.5" onClick={run} disabled={busy || disabled}>
+    <Button variant="outline" size="sm" className="gap-1.5 max-sm:h-10" onClick={run} disabled={busy || disabled}>
       {busy ? <Loader2 className="size-3.5 animate-spin" /> : <TrendingDown className="size-3.5" />}
       Run depreciation
     </Button>

@@ -1,7 +1,11 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { Handshake } from "lucide-react";
+import Link from "next/link";
+import { Building2, Handshake } from "lucide-react";
+import { EmptyState } from "@/components/ui/empty-state";
+import { IconTile } from "@/components/ui/list-card";
+import { LOOK_BUTTON } from "@/lib/ui/workspace-look";
 import { StatusPill } from "@/components/shared/status-pill";
 import {
   Table,
@@ -10,6 +14,8 @@ import {
   TableHead,
   TableHeader,
   TableRow,
+  RowTitle,
+  TableRowChevron,
 } from "@/components/ui/table";
 import { ACQ_DEAL_STAGE_LABEL, type AcqDealStage } from "@/lib/acq/constants";
 import type { AcqDealCard } from "./deal-board";
@@ -48,86 +54,68 @@ function fmtDate(iso: string | null | undefined): string {
     : d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 }
 
-export function DealList({ deals }: { deals: AcqDealCard[] }) {
+export function DealList({ deals, searching = false }: { deals: AcqDealCard[]; searching?: boolean }) {
   const router = useRouter();
 
   if (deals.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border py-16 text-center">
-        <Handshake className="size-6 text-muted-foreground" />
-        <p className="text-body font-medium text-foreground">No deals</p>
-        <p className="max-w-sm text-detail text-muted-foreground">
-          Qualify a lead to start a new acquisition deal.
-        </p>
-      </div>
+      <EmptyState
+        icon={<Handshake />}
+        title={searching ? "No deal matches this search" : "No deals yet"}
+        description={searching ? "Try the owner's name, the property or the city, or clear the search." : "Qualify a lead to start a new acquisition deal."}
+        action={
+          searching ? undefined : (
+            <Link href="/bd/leads" className={LOOK_BUTTON}>
+              Open BD leads
+            </Link>
+          )
+        }
+        className="py-12"
+      />
     );
   }
 
   return (
-    <div className="overflow-hidden rounded-lg border border-border">
-      <Table>
-        <TableHeader>
-          <TableRow className="hover:bg-transparent">
-            {["Deal", "Owner", "Property", "Stage", "Value", "BD Exec", "Updated"].map(
-              (h, i) => (
-                <TableHead
-                  key={h}
-                  className={
-                    "text-[12px] font-semibold text-muted-foreground" +
-                    (i === 4 ? " text-right" : "")
-                  }
-                >
-                  {h}
-                </TableHead>
-              )
-            )}
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {deals.map((d) => {
-            const stage = d.stage;
-            const place = [d.city, d.locality].filter(Boolean).join(" · ");
-            return (
-              <TableRow
-                key={d.id}
-                onClick={() => router.push(`/bd/deals/${d.id}`)}
-                className="cursor-pointer"
-              >
-                <TableCell>
-                  <span className="text-body font-medium text-foreground">{d.name}</span>
-                </TableCell>
-                <TableCell className="text-detail text-muted-foreground">
-                  {d.ownerName || "—"}
-                </TableCell>
-                <TableCell>
-                  <div className="flex flex-col">
-                    <span className="text-detail text-foreground">{d.propertyName}</span>
-                    {place && (
-                      <span className="text-meta text-muted-foreground">{place}</span>
-                    )}
-                  </div>
-                </TableCell>
-                <TableCell>
-                  <StatusPill
-                    label={ACQ_DEAL_STAGE_LABEL[stage]}
-                    hue={STAGE_HUE[stage]}
-                    size="xs"
-                  />
-                </TableCell>
-                <TableCell className="text-right text-detail tabular-nums text-foreground">
-                  {fmtValue(d.projectedFeeValue)}
-                </TableCell>
-                <TableCell className="text-detail text-muted-foreground">
-                  {d.bdExecutive?.name ?? "Unassigned"}
-                </TableCell>
-                <TableCell className="text-detail text-muted-foreground">
-                  {fmtDate(d.updatedAt)}
-                </TableCell>
-              </TableRow>
-            );
-          })}
-        </TableBody>
-      </Table>
-    </div>
+    <Table>
+      <TableHeader>
+        <TableRow>
+          {["Deal", "Owner", "Stage", "Value", "BD exec", "Updated"].map((h, i) => (
+            <TableHead key={h} className={i === 3 ? "text-right" : undefined}>
+              {h}
+            </TableHead>
+          ))}
+          <TableHead className="w-[34px]">
+            <span className="sr-only">Open</span>
+          </TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {deals.map((d) => {
+          const stage = d.stage;
+          const place = [d.city, d.locality].filter(Boolean).join(" · ");
+          // The property under the deal's name, unless they are the same words.
+          const sub = [d.propertyName !== d.name ? d.propertyName : null, place].filter(Boolean).join(" · ");
+          return (
+            <TableRow key={d.id} onClick={() => router.push(`/bd/deals/${d.id}`)} className="cursor-pointer">
+              <TableCell>
+                <RowTitle lead={<IconTile tone="purple"><Building2 /></IconTile>} sub={sub || undefined} href={`/bd/deals/${d.id}`}>
+                  {d.name}
+                </RowTitle>
+              </TableCell>
+              <TableCell>{d.ownerName || "—"}</TableCell>
+              <TableCell>
+                <StatusPill label={ACQ_DEAL_STAGE_LABEL[stage]} hue={STAGE_HUE[stage]} size="xs" />
+              </TableCell>
+              <TableCell className="text-right tabular-nums">
+                <b>{fmtValue(d.projectedFeeValue)}</b>
+              </TableCell>
+              <TableCell>{d.bdExecutive?.name ?? "Unassigned"}</TableCell>
+              <TableCell>{fmtDate(d.updatedAt)}</TableCell>
+              <TableRowChevron />
+            </TableRow>
+          );
+        })}
+      </TableBody>
+    </Table>
   );
 }

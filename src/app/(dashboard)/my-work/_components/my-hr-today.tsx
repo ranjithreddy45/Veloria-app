@@ -15,7 +15,7 @@ export function MyHrToday({ data }: { data: MyHrOpsToday }) {
     <div className="flex flex-wrap gap-3">
       {c && (
         <Link href="/hr-ops/checklists" className={STRIP}>
-          <ListChecks className="size-5 shrink-0 text-indigo-600 dark:text-indigo-400" aria-hidden />
+          <ListChecks className="size-5 shrink-0 text-primary" aria-hidden />
           <span className="min-w-0 text-[13.5px] text-foreground">
             Daily checks today: <span className="font-semibold">{c.done} of {c.total}</span> done
             {c.overdue ? <span className="text-destructive"> · {c.overdue} overdue</span> : null}

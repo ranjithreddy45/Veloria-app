@@ -51,7 +51,7 @@ export function PackageCard({ data, href }: PackageCardProps) {
   const card = (
     <div
       className={cn(
-        "group relative flex h-full flex-col overflow-hidden rounded-[14px] border border-border bg-card transition-colors duration-200",
+        "group relative flex h-full flex-col overflow-hidden rounded-[13px] border border-border bg-card transition-colors duration-200",
         href && "hover:border-primary/40",
         data.status === "ARCHIVED" && "opacity-70"
       )}
@@ -148,7 +148,7 @@ export function PackageCard({ data, href }: PackageCardProps) {
     return (
       <Link
         href={href}
-        className="block rounded-2xl focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="block rounded-[13px] focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         {card}
       </Link>

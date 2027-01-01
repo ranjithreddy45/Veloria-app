@@ -9,6 +9,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { getCustomFieldDefs, listOrgConfig } from "@/actions/hr-config.actions";
 import { CustomFieldsAdmin, type FieldDef } from "./_components/custom-fields-admin";
 import { OrgConfigAdmin, type OrgConfigData } from "./_components/org-config-admin";
+import { LOOK_BUTTON } from "@/lib/ui/workspace-look";
 
 export const metadata: Metadata = { title: "People Settings" };
 
@@ -22,15 +23,19 @@ export default async function PeopleSettingsPage() {
 
   return (
     <div className="space-y-6">
-      <Link href="/people" className="inline-flex items-center gap-1.5 text-body text-muted-foreground hover:text-foreground">
-        <ArrowLeft className="size-3.5" /> All people
-      </Link>
       <PageHeader
-        title="People settings"
-        description="Configure the People platform. Custom fields apply to every employee profile — add as many as you like."
+        title="Settings"
+        description="Manage entities, departments, designations and employee fields."
+      >
+        <Link href="/people" className={LOOK_BUTTON}>
+          <ArrowLeft className="size-4" aria-hidden /> All people
+        </Link>
+      </PageHeader>
+      <OrgConfigAdmin
+        data={orgConfig}
+        customFields={<CustomFieldsAdmin defs={defs} />}
+        customFieldCount={defs.length}
       />
-      <OrgConfigAdmin data={orgConfig} />
-      <CustomFieldsAdmin defs={defs} />
     </div>
   );
 }

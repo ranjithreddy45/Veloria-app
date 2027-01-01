@@ -43,16 +43,17 @@ export function EmptyLine({ children }: { children: React.ReactNode }) {
   return <p className="text-body text-muted-foreground">{children}</p>;
 }
 
-/** A scroll-x wrapper for tables on mobile. */
+/** A scroll-x wrapper for tables on mobile: a quiet box inside the section card. */
 export function TableScroll({ children }: { children: React.ReactNode }) {
-  return <div className="overflow-x-auto rounded-[12px] border border-border">{children}</div>;
+  return <div className="overflow-x-auto rounded-[12px] border border-[color:var(--look-rule,var(--border))]">{children}</div>;
 }
 
 export function Th({ children, className }: { children?: React.ReactNode; className?: string }) {
   return (
     <th
       className={cn(
-        "h-[39px] whitespace-nowrap border-b border-border bg-muted/30 px-3 text-left text-[12px] font-semibold text-muted-foreground",
+        // The app's table heading (owner's design, 1 Jan 2027): small capitals on a faint band.
+        "h-[41px] whitespace-nowrap border-b border-[color:var(--look-rule,var(--border))] bg-[color:var(--look-band,transparent)] px-3.5 text-left text-[11.25px] font-[650] uppercase tracking-[0.038em] text-[#756972] dark:text-muted-foreground",
         className
       )}
     >
@@ -62,5 +63,5 @@ export function Th({ children, className }: { children?: React.ReactNode; classN
 }
 
 export function Td({ children, className }: { children?: React.ReactNode; className?: string }) {
-  return <td className={cn("whitespace-nowrap px-3 py-2 text-body text-foreground", className)}>{children}</td>;
+  return <td className={cn("h-[46px] whitespace-nowrap px-3.5 py-2 text-[13px] text-[color:var(--look-cell,var(--foreground))]", className)}>{children}</td>;
 }

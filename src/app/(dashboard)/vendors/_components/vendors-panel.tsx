@@ -38,6 +38,8 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/ui/empty-state";
+import { Face } from "@/components/ui/list-card";
+import { lookToneFor, type LookTone } from "@/lib/ui/workspace-look";
 import { VendorFormDialog } from "./vendor-form-dialog";
 import type { VendorRow, CategoryOption, VenueOption } from "./vendor-module";
 import type { VendorAccess } from "../_lib/vendor-access";
@@ -47,12 +49,10 @@ import { useRememberedState } from "@/hooks/use-remembered-state";
 // Empanelment badge color map
 // ============================================================
 
-const EMPANELMENT_COLORS: Record<string, string> = {
-  empanelled:
-    "bg-success/12 text-success border-success/25",
-  probation:
-    "bg-warning/14 text-warning border-warning/25",
-  suspended: "bg-destructive/12 text-destructive border-destructive/25",
+const EMPANELMENT_TONES: Record<string, "teal" | "gold" | "red"> = {
+  empanelled: "teal",
+  probation: "gold",
+  suspended: "red",
 };
 
 const EMPANELMENT_LABELS: Record<string, string> = {
@@ -65,13 +65,15 @@ const EMPANELMENT_LABELS: Record<string, string> = {
 // Category chip hue (for multi-category chips on the card)
 // ============================================================
 
-const CATEGORY_HUE: Record<string, string> = {
-  decor: "bg-pink-500/12 text-pink-700 border-pink-500/25 dark:text-pink-300",
-  catering: "bg-amber-500/14 text-amber-700 border-amber-500/25 dark:text-amber-300",
-  emcee: "bg-violet-500/12 text-violet-700 border-violet-500/25 dark:text-violet-300",
-  photography: "bg-indigo-500/12 text-indigo-700 border-indigo-500/25 dark:text-indigo-300",
-  av_lighting: "bg-orange-500/12 text-orange-700 border-orange-500/25 dark:text-orange-300",
-  entertainment: "bg-rose-500/12 text-rose-700 border-rose-500/25 dark:text-rose-300",
+// The design's pastel badge families; a category added later in Settings gets
+// a steady one picked from its key.
+const CATEGORY_TONE: Record<string, LookTone> = {
+  decor: "pink",
+  catering: "gold",
+  emcee: "purple",
+  photography: "blue",
+  av_lighting: "gold",
+  entertainment: "pink",
 };
 
 // ============================================================
@@ -127,72 +129,55 @@ function VendorCard({ vendor, categories, venues, access }: VendorCardProps) {
   return (
     <div
       className={cn(
-        "group relative flex flex-col gap-4 rounded-[14px] border border-border bg-card p-5 transition-colors duration-200 hover:border-primary/40",
+        "group relative flex flex-col gap-3.5 rounded-[13px] border border-border bg-card p-[17px] transition-colors duration-200 hover:border-primary/40",
         vendor.isArchived && "opacity-60"
       )}
     >
-      {/* ── Header: name + empanelment badge ── */}
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
+      {/* ── Header: initials, name and city, then the empanelment badge ── */}
+      <div className="flex items-start gap-3">
+        <Face name={vendor.name} seed={vendor.id} className="size-[44px] text-[14px]" />
+        {/* The name's tap area is the whole name-and-city block (the ::before
+            hangs off this block, so the link's own line clamp does not clip it). */}
+        <div className="relative min-w-0 flex-1">
           <Link
             href={`/vendors/${vendor.id}`}
-            className="line-clamp-2 break-words text-copy font-semibold leading-snug tracking-[-0.01em] text-foreground hover:underline"
+            className="tap-exempt line-clamp-2 break-words text-[15.5px] font-[650] leading-snug tracking-[-0.02em] text-foreground outline-none before:absolute before:inset-x-0 before:-inset-y-[6px] hover:text-primary focus-visible:underline"
           >
             {vendor.name}
           </Link>
           {vendor.city && (
-            <p className="mt-0.5 flex items-center gap-1 text-detail text-muted-foreground">
+            <p className="mt-0.5 flex items-center gap-1 text-[12.5px] text-muted-foreground">
               <MapPinIcon className="size-3 shrink-0" />
               {vendor.city}
             </p>
           )}
         </div>
-
-        <Badge
-          variant="outline"
-          className={cn(
-            "shrink-0 gap-1 border text-meta font-medium",
-            EMPANELMENT_COLORS[empanelStatus] ?? "bg-muted text-foreground border-border"
-          )}
-        >
-          <span className="inline-block size-1.5 rounded-full bg-current opacity-70" aria-hidden />
+      </div>
+      {/* ── Status, then what the vendor does ── */}
+      <div className="flex flex-wrap gap-1.5">
+        <Badge variant={EMPANELMENT_TONES[empanelStatus] ?? "grey"} dot>
           {EMPANELMENT_LABELS[empanelStatus] ?? empanelStatus}
         </Badge>
+        {vendor.categories.map((cat) => (
+          <Badge key={cat} variant={CATEGORY_TONE[cat] ?? lookToneFor(cat)}>
+            {catLabel(cat)}
+          </Badge>
+        ))}
       </div>
 
-      {/* ── Category chips ── */}
-      {vendor.categories.length > 0 && (
-        <div className="flex flex-wrap gap-1.5">
-          {vendor.categories.map((cat) => (
-            <span
-              key={cat}
-              className={cn(
-                "inline-flex items-center rounded-full border px-2 py-0.5 text-meta font-medium",
-                CATEGORY_HUE[cat] ?? "bg-muted text-muted-foreground border-border"
-              )}
-            >
-              {catLabel(cat)}
-            </span>
-          ))}
-        </div>
-      )}
-
-      {/* ── Vendor type + venue scope ── */}
-      <div className="flex flex-wrap items-center gap-1.5 text-meta text-muted-foreground">
-        <span className="rounded-full border border-border bg-muted/50 px-2 py-0.5 font-medium">
-          {VENDOR_TYPE_LABELS[vendor.vendorType ?? "EXTERNAL"] ?? "External vendor"}
-        </span>
-        <span className="rounded-full border border-border bg-muted/50 px-2 py-0.5">
-          {venueScopeLabel}
-        </span>
-      </div>
+      {/* ── Vendor type + venue scope: one quiet line ── */}
+      <p className="text-[12.5px] leading-snug text-muted-foreground">
+        {VENDOR_TYPE_LABELS[vendor.vendorType ?? "EXTERNAL"] ?? "External vendor"}
+        <span aria-hidden> · </span>
+        {venueScopeLabel}
+      </p>
 
       {/* ── Contact details ── */}
       <div className="flex flex-col gap-1">
         {vendor.email && (
           <a
             href={`mailto:${vendor.email}`}
-            className="flex items-center gap-1.5 truncate text-detail text-muted-foreground hover:text-foreground"
+            className="flex items-center gap-1.5 truncate text-detail text-muted-foreground hover:text-foreground pointer-coarse:min-h-10"
             onClick={(e) => e.stopPropagation()}
           >
             <MailIcon className="size-3 shrink-0" />
@@ -221,10 +206,7 @@ function VendorCard({ vendor, categories, venues, access }: VendorCardProps) {
         </div>
 
         {vendor.qualityScore !== null && (
-          <Badge
-            variant="outline"
-            className="border-teal-500/25 bg-teal-500/12 text-meta font-semibold text-teal-700 dark:text-teal-300"
-          >
+          <Badge variant="teal" title="Quality score">
             QS <span className="numeric ml-1">{vendor.qualityScore}</span>
           </Badge>
         )}
@@ -242,7 +224,7 @@ function VendorCard({ vendor, categories, venues, access }: VendorCardProps) {
                 <Button
                   variant="outline"
                   size="sm"
-                  className="h-7 flex-1 text-detail"
+                  className="h-8 flex-1 text-detail pointer-coarse:h-10"
                 >
                   Edit
                 </Button>
@@ -254,7 +236,7 @@ function VendorCard({ vendor, categories, venues, access }: VendorCardProps) {
             <Button
               variant="outline"
               size="sm"
-              className="h-7 gap-1 text-detail text-muted-foreground"
+              className="h-8 gap-1 text-detail text-muted-foreground pointer-coarse:h-10"
               onClick={handleRestore}
               disabled={pending}
             >
@@ -267,7 +249,7 @@ function VendorCard({ vendor, categories, venues, access }: VendorCardProps) {
                 <Button
                   variant="outline"
                   size="sm"
-                  className="h-7 gap-1 text-detail text-muted-foreground hover:text-destructive"
+                  className="h-8 gap-1 text-detail text-muted-foreground hover:text-destructive pointer-coarse:h-10"
                   disabled={pending}
                 >
                   <ArchiveIcon className="size-3" />
@@ -358,14 +340,14 @@ export function VendorsPanel({ vendors, search, category, categories, venues, ac
           {vendors.filter((v) => !v.isArchived).length === 0 ? (
             <EmptyState
               icon={<StoreIcon />}
-              title="Every great event runs on a good bench"
-              description="Add your first empanelled partner and their packages become quotable across the whole app."
+              title="No vendors yet"
+              description="Add your first vendor with Add vendor. Their packages can then be used in quotations across the app."
             />
           ) : (
             <EmptyState
               icon={<StoreIcon />}
-              title="No partners match that search"
-              description="Try a different name or city, or clear the category filter to see the full bench."
+              title="No vendor matches"
+              description="Try a different name or city, or choose All categories to see every vendor."
             />
           )}
         </div>
@@ -388,7 +370,7 @@ export function VendorsPanelSkeleton() {
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
       {Array.from({ length: 8 }).map((_, i) => (
-        <div key={i} className="space-y-3 rounded-[14px] border border-border bg-card p-5">
+        <div key={i} className="space-y-3 rounded-[13px] border border-border bg-card p-[17px]">
           <Skeleton className="h-5 w-3/4 rounded" />
           <Skeleton className="h-3.5 w-1/2 rounded" />
           <div className="flex gap-1.5">

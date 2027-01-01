@@ -22,13 +22,13 @@ export default async function MenuPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Menu items"
+        title="Menu"
         help={<PageHelp id="menu" />}
-        description="Manage your catering menu catalog."
+        description="Filter catering items by course, cuisine, dietary tags and cost per head."
       >
         <Link href="/menu/new" className={LOOK_BUTTON_MAIN}>
-          <PlusIcon className="size-4" />
-          New item
+          <PlusIcon className="size-4" strokeWidth={2.4} aria-hidden />
+          Add dish
         </Link>
       </PageHeader>
       <MenuItemsTable data={items} />

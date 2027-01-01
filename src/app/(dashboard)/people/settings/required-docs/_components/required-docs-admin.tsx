@@ -3,7 +3,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Plus, Pencil, Trash2, Loader2, Info } from "lucide-react";
+import { Plus, Pencil, Trash2, Loader2, Info, FileCheck, SearchX } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -17,14 +17,16 @@ import {
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
-import { StatusPill } from "@/components/shared/status-pill";
 import {
   upsertRequiredDocType,
   toggleRequiredDocType,
   deleteRequiredDocType,
   type RequiredDocTypeRow,
 } from "@/actions/hr-required-docs.actions";
-import { LOOK_CARD, LOOK_CARD_TITLE } from "@/lib/ui/workspace-look";
+import { Badge } from "@/components/ui/badge";
+import { EmptyState } from "@/components/ui/empty-state";
+import { ListBody, ListCard, ListFooter, ListSearch, ListTab, ListTabs, ListToolbar } from "@/components/ui/list-card";
+import { LookBanner } from "../../../_components/look-banner";
 
 // appliesTo option list — inline here so the server action file exports only
 // async functions ("use server" constraint).
@@ -46,85 +48,95 @@ interface Overview {
   cap: number;
 }
 
+/** The page's main button, for the title row. */
+export function AddDocTypeButton() {
+  return <DocTypeDialog />;
+}
+
 export function RequiredDocsAdmin({
   types,
   overview,
+  documentsHref,
 }: {
   types: RequiredDocTypeRow[];
   overview: Overview;
+  /** Where the documents themselves are kept, when that page is switched on. */
+  documentsHref?: string;
 }) {
+  // The tabs and the search box only narrow what is drawn.
+  const [tab, setTab] = React.useState<"ALL" | "ON" | "OFF">("ALL");
+  const [q, setQ] = React.useState("");
+  const needle = q.trim().toLowerCase();
+  const onCount = types.filter((t) => t.mandatory).length;
+  const shown = types.filter(
+    (t) =>
+      (tab === "ALL" || (tab === "ON" ? t.mandatory : !t.mandatory)) &&
+      (!needle || t.name.toLowerCase().includes(needle)),
+  );
+
   return (
-    <div className="space-y-4">
-      <div className="flex items-start gap-2.5 rounded-xl border border-blue-200/70 bg-blue-50/60 p-3.5 text-detail leading-relaxed text-blue-900 dark:border-blue-400/20 dark:bg-blue-400/10 dark:text-blue-200">
-        <Info className="mt-0.5 size-4 shrink-0" />
-        <p>
-          Missing mandatory documents are surfaced on the employee profile and
-          gate activation — an employee can&apos;t be moved to Active until every
-          mandatory document that applies to their employment type is on file.
-          {overview.employeesWithMissing > 0 && (
-            <>
-              {" "}
-              <span className="font-semibold">
-                {overview.employeesWithMissing}
-              </span>{" "}
-              active employee
-              {overview.employeesWithMissing === 1 ? " is" : "s are"} currently
-              missing at least one mandatory document
-              {overview.capped ? ` (of the first ${overview.cap} scanned)` : ""}.
-            </>
-          )}
-        </p>
-      </div>
+    <div className="space-y-6">
+      <LookBanner
+        tone={overview.employeesWithMissing > 0 ? "amber" : "green"}
+        icon={overview.employeesWithMissing > 0 ? <Info /> : undefined}
+        title={
+          overview.employeesWithMissing > 0
+            ? `${overview.employeesWithMissing} active ${overview.employeesWithMissing === 1 ? "employee is" : "employees are"} missing a mandatory document${overview.capped ? ` (of the first ${overview.cap} checked)` : ""}`
+            : `${onCount} required`
+        }
+        href={documentsHref}
+        linkLabel="Documents"
+      >
+        A missing mandatory document shows on the employee profile. An employee cannot be moved to Active until
+        every mandatory document for their employment type is on file.
+      </LookBanner>
 
-      <div className={`${LOOK_CARD} overflow-clip p-5`}>
-        <div className="mb-4 flex items-center justify-between">
-          <div>
-            <h3 className={LOOK_CARD_TITLE}>Required document types</h3>
-            <p className="text-detail text-muted-foreground">
-              The documents every employee must have on file. Scope each to an
-              employment type, or apply to all.
-            </p>
-          </div>
-          <DocTypeDialog />
-        </div>
-
-        {types.length === 0 ? (
-          <div className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">
-            No required documents yet. Add things like “PAN Card”, “Aadhaar”,
-            “Offer Letter”, or “Signed Contract”.
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
+      <ListCard>
+        <ListTabs label="Required documents by kind">
+          <ListTab active={tab === "ALL"} onClick={() => setTab("ALL")} count={types.length}>All</ListTab>
+          <ListTab active={tab === "ON"} onClick={() => setTab("ON")} count={onCount}>Required</ListTab>
+          <ListTab active={tab === "OFF"} onClick={() => setTab("OFF")} count={types.length - onCount}>Optional</ListTab>
+        </ListTabs>
+        <ListToolbar>
+          <ListSearch value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search required documents" aria-label="Search required documents by name" />
+        </ListToolbar>
+        <ListBody>
+          {shown.length === 0 ? (
+            <EmptyState
+              icon={types.length === 0 ? <FileCheck /> : <SearchX />}
+              title={types.length === 0 ? "No required documents yet" : "No document matches"}
+              description={types.length === 0
+                ? "Add things like PAN Card, Aadhaar, Offer Letter or Signed Contract with Add document type."
+                : "Try another tab, or clear the search box."}
+            />
+          ) : (
             <Table>
               <TableHeader>
                 <TableRow>
                   <TableHead>Document</TableHead>
-                  <TableHead>Applies to</TableHead>
-                  <TableHead>Mandatory</TableHead>
-                  <TableHead>Active</TableHead>
+                  <TableHead>Required for</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead>In use</TableHead>
                   <TableHead className="w-[92px] text-right">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {types.map((t) => (
-                  <TableRow key={t.id} className={t.active ? "" : "opacity-60"}>
-                    <TableCell className="font-medium">{t.name}</TableCell>
-                    <TableCell>
-                      <StatusPill
-                        label={APPLIES_TO_LABEL[t.appliesTo] ?? t.appliesTo}
-                        hue={t.appliesTo === "ALL" ? "blue" : "slate"}
-                        size="xs"
-                      />
-                    </TableCell>
+                {shown.map((t) => (
+                  <TableRow key={t.id}>
+                    <TableCell><b className="font-[620]">{t.name}</b></TableCell>
+                    <TableCell>{APPLIES_TO_LABEL[t.appliesTo] ?? t.appliesTo}</TableCell>
                     <TableCell>
                       {t.mandatory ? (
-                        <StatusPill label="Mandatory" hue="amber" size="xs" />
+                        <Badge variant="teal" dot>Required</Badge>
                       ) : (
-                        <StatusPill label="Optional" hue="slate" size="xs" />
+                        <Badge variant="gold" dot>Optional</Badge>
                       )}
                     </TableCell>
                     <TableCell>
-                      <ActiveToggle id={t.id} active={t.active} />
+                      <div className="flex items-center gap-2.5">
+                        <ActiveToggle id={t.id} active={t.active} />
+                        <span className="text-[12.5px] text-muted-foreground">{t.active ? "On" : "Off"}</span>
+                      </div>
                     </TableCell>
                     <TableCell className="text-right">
                       <div className="inline-flex items-center gap-0.5">
@@ -136,9 +148,12 @@ export function RequiredDocsAdmin({
                 ))}
               </TableBody>
             </Table>
-          </div>
-        )}
-      </div>
+          )}
+        </ListBody>
+        <ListFooter>
+          <span>Set each document for one employment type, or for all staff. A document that is switched off is not asked for.</span>
+        </ListFooter>
+      </ListCard>
     </div>
   );
 }
@@ -242,11 +257,11 @@ function DocTypeDialog({ existing }: { existing?: RequiredDocTypeRow }) {
     >
       <DialogTrigger asChild>
         {existing ? (
-          <Button variant="ghost" size="icon" className="size-8 text-muted-foreground">
+          <Button variant="ghost" size="icon" className="size-10 text-muted-foreground sm:size-8" aria-label={`Edit ${existing.name}`}>
             <Pencil className="size-4" />
           </Button>
         ) : (
-          <Button size="sm" className="gap-1.5">
+          <Button className="gap-1.5">
             <Plus className="size-4" /> Add document type
           </Button>
         )}

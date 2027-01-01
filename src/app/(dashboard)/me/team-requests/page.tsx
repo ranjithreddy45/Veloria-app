@@ -6,10 +6,9 @@ import { FEATURES } from "@/config/features";
 import { PageHeader } from "@/components/layout/page-header";
 import { getLeaveApprovalQueue } from "@/actions/hr-leave.actions";
 import { getRegularizationQueue } from "@/actions/hr-attendance.actions";
-import { ApprovalQueue } from "@/app/(dashboard)/people/leave/approvals/_components/approval-queue";
-import { RegnQueue } from "@/app/(dashboard)/people/attendance/regularizations/_components/regn-queue";
+import { TeamRequestsBoard } from "./_components/team-requests-board";
 
-export const metadata: Metadata = { title: "Team requests" };
+export const metadata: Metadata = { title: "Team Requests" };
 
 // ============================================================
 // Leave and attendance-correction requests routed to THIS user as the
@@ -35,27 +34,16 @@ export default async function TeamRequestsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Team requests"
-        description="Leave and attendance corrections from people who report to you. Approve or reject each one; balances and attendance update by themselves."
+        title="Team Requests"
+        description="Review leave requests and attendance corrections for your team. Approve or reject each one; balances and attendance update by themselves."
       />
-
-      {FEATURES.hrLeave && (
-        <section className="space-y-3">
-          <h2 className="text-[17px] font-bold leading-snug tracking-[-0.015em] text-foreground">
-            Leave requests{leave.rows.length > 0 ? ` (${leave.rows.length})` : ""}
-          </h2>
-          <ApprovalQueue rows={leave.rows as never} linkEmployee={linkEmployee} />
-        </section>
-      )}
-
-      {FEATURES.hrAttendance && (
-        <section className="space-y-3">
-          <h2 className="text-[17px] font-bold leading-snug tracking-[-0.015em] text-foreground">
-            Attendance corrections{regn.rows.length > 0 ? ` (${regn.rows.length})` : ""}
-          </h2>
-          <RegnQueue rows={regn.rows as never} linkEmployee={linkEmployee} />
-        </section>
-      )}
+      <TeamRequestsBoard
+        leave={leave.rows as never}
+        regn={regn.rows as never}
+        showLeave={FEATURES.hrLeave}
+        showAttendance={FEATURES.hrAttendance}
+        linkEmployee={linkEmployee}
+      />
     </div>
   );
 }

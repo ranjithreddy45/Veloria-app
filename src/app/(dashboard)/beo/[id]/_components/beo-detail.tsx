@@ -419,7 +419,7 @@ function IncidentLog({ beo, canWrite }: { beo: BeoDetail; canWrite: boolean }) {
                   <p className="mt-1.5 text-body font-medium text-foreground">{i.title}</p>
                   {i.description && <p className="mt-0.5 text-detail text-muted-foreground">{i.description}</p>}
                   {i.photoUrl && (
-                    <a href={i.photoUrl} target="_blank" rel="noopener noreferrer" className="mt-1 inline-block text-meta text-indigo-600 hover:underline">View photo</a>
+                    <a href={i.photoUrl} target="_blank" rel="noopener noreferrer" className="mt-1 inline-block text-meta text-primary hover:underline">View photo</a>
                   )}
                   <p className="mt-1 text-meta text-muted-foreground">{i.reporterName ?? "—"} · {fmtDateTime(i.createdAt)}</p>
                 </div>

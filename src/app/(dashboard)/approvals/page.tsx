@@ -11,6 +11,7 @@ import { PendingQuoteApprovals } from "./_components/pending-quote-approvals";
 import { TabsContent } from "@/components/ui/tabs";
 import { ListBody, ListCard, ListTabsList, ListTabsTrigger } from "@/components/ui/list-card";
 import { RememberedTabs } from "@/components/view-memory/remembered-tabs";
+import { StatTile } from "@/components/ui/stat-tile";
 
 export const metadata: Metadata = { title: "My Approvals" };
 
@@ -29,14 +30,28 @@ export default async function ApprovalsPage() {
   const rejected = rejectedResult.success ? rejectedResult.data.requests : [];
   const all = allResult.success ? allResult.data.requests : [];
   const pendingQuotes = quoteResult.success ? quoteResult.data : [];
+  // The tiles and the tabs show the full counts; the lists below hold the latest 50 of each.
+  const approvedTotal = approvedResult.success ? approvedResult.data.pagination.total : 0;
+  const rejectedTotal = rejectedResult.success ? rejectedResult.data.pagination.total : 0;
+  const pendingTotal = pending.length + pendingQuotes.length;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
-        title="My approvals"
+        title="Approvals"
         help={<PageHelp id="approvals" />}
-        description="Review and manage approval requests assigned to you."
+        description="Review commercial exceptions and quotations waiting for your decision."
       />
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 lg:gap-4">
+        <StatTile
+          label="Pending"
+          value={pendingTotal}
+          sub={pendingTotal === 0 ? "Nothing waiting for you" : pendingQuotes.length > 0 ? `${pendingQuotes.length} quotation${pendingQuotes.length === 1 ? "" : "s"} among them` : "Waiting for your decision"}
+        />
+        <StatTile label="Approved" value={approvedTotal} sub="Requests approved so far" />
+        <StatTile label="Rejected" value={rejectedTotal} sub="Requests sent back" className="max-lg:col-span-2" />
+      </div>
 
       {/* ONE list card: the status tabs, then that tab's rows. */}
       <RememberedTabs
@@ -46,11 +61,15 @@ export default async function ApprovalsPage() {
       >
         <ListCard>
           <ListTabsList aria-label="Approvals by status">
-            <ListTabsTrigger value="pending" count={pending.length + pendingQuotes.length}>
+            <ListTabsTrigger value="pending" count={pendingTotal}>
               Pending
             </ListTabsTrigger>
-            <ListTabsTrigger value="approved">Approved</ListTabsTrigger>
-            <ListTabsTrigger value="rejected">Rejected</ListTabsTrigger>
+            <ListTabsTrigger value="approved" count={approvedTotal}>
+              Approved
+            </ListTabsTrigger>
+            <ListTabsTrigger value="rejected" count={rejectedTotal}>
+              Rejected
+            </ListTabsTrigger>
             <ListTabsTrigger value="all">All</ListTabsTrigger>
           </ListTabsList>
 

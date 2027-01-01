@@ -98,7 +98,7 @@ export function ProofUpload({ taskId, existingProofs = [] }: ProofUploadProps) {
                   <FileTextIcon className="size-3.5 text-success" />
                 )}
                 {proof.type === "SIGN_OFF" && (
-                  <ShieldCheckIcon className="size-3.5 text-violet-500" />
+                  <ShieldCheckIcon className="size-3.5 text-primary" />
                 )}
               </span>
               <div className="flex-1 min-w-0">

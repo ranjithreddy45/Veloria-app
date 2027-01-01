@@ -2,23 +2,14 @@
 
 import * as React from "react";
 import { MONEY_METRIC } from "@/lib/metrics/revenue";
-import {
-  ArrowUpDown,
-  TrendingUpIcon,
-  UsersIcon,
-  IndianRupeeIcon,
-  TargetIcon,
-} from "lucide-react";
+import { ArrowUpDown, UsersIcon } from "lucide-react";
 
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Face, SectionCard } from "@/components/ui/list-card";
+import { MetricStrip } from "@/components/ui/metric-strip";
+import { StatTile } from "@/components/ui/stat-tile";
+import { RowTitle, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatINR } from "@/lib/utils";
 import { useRememberedState } from "@/hooks/use-remembered-state";
 import type { TeamMemberPerformance } from "@/actions/performance.actions";
@@ -30,27 +21,6 @@ import type { TeamMemberPerformance } from "@/actions/performance.actions";
 interface TeamPerformanceTableProps {
   data: TeamMemberPerformance[];
 }
-
-// ============================================================
-// Role badge color mapping
-// ============================================================
-
-const ROLE_COLORS: Record<string, string> = {
-  SUPER_ADMIN:
-    "bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400",
-  ADMIN:
-    "bg-indigo-100 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-400",
-  SALES_EXEC:
-    "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400",
-  SALES_HEAD:
-    "bg-sky-100 text-sky-700 dark:bg-sky-900/30 dark:text-sky-400",
-  EVENT_COORDINATOR:
-    "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400",
-  FINANCE:
-    "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400",
-  STAFF:
-    "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-400",
-};
 
 function formatRole(role: string): string {
   return role
@@ -118,223 +88,135 @@ export function TeamPerformanceTable({ data }: TeamPerformanceTableProps) {
       : 0;
 
   return (
-    <div className="space-y-6">
-      {/* Summary Cards */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            {/* "Total Revenue" summed Booking.totalAmount — contracted value,
-                not cash. Ranking people by it is fine; calling it revenue
-                without saying which one is how the argument starts. */}
-            <CardTitle className="text-sm font-medium">
-              Total {MONEY_METRIC.BOOKED_VALUE.label.toLowerCase()}
-            </CardTitle>
-            <IndianRupeeIcon className="size-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{formatINR(totalRevenue)}</div>
-            <p className="text-xs text-muted-foreground">
-              {MONEY_METRIC.BOOKED_VALUE.sub} · all time, {data.length} team members
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">
-              Booking Records
-            </CardTitle>
-            <UsersIcon className="size-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">
-              {totalBookings.toLocaleString("en-IN")}
-            </div>
-            <p className="text-xs text-muted-foreground">
-              All time, any status
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">
-              Leads Won
-            </CardTitle>
-            <TrendingUpIcon className="size-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">
-              {totalLeadsConverted.toLocaleString("en-IN")}
-            </div>
-            <p className="text-xs text-muted-foreground">
-              All time
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">
-              Avg Conversion Rate
-            </CardTitle>
-            <TargetIcon className="size-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{avgConversion}%</div>
-            <p className="text-xs text-muted-foreground">
-              All time, won out of the leads each person has
-            </p>
-          </CardContent>
-        </Card>
-      </div>
+    <div className="space-y-5">
+      {/* The four all-time totals, as one joined strip.
+          "Total booked value" sums Booking.totalAmount: contracted value, not
+          cash. Ranking people by it is fine; the quiet line says which one. */}
+      <MetricStrip>
+        <StatTile
+          label={`Total ${MONEY_METRIC.BOOKED_VALUE.label.toLowerCase()}`}
+          value={formatINR(totalRevenue)}
+          sub={`${MONEY_METRIC.BOOKED_VALUE.sub} · all time, ${data.length} team members`}
+        />
+        <StatTile label="Booking records" value={totalBookings} sub="All time, any status" />
+        <StatTile label="Leads won" value={totalLeadsConverted} sub="All time" />
+        <StatTile
+          label="Average conversion rate"
+          value={`${avgConversion}%`}
+          sub="All time, won out of the leads each person has"
+        />
+      </MetricStrip>
 
       {/* Table */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Team performance</CardTitle>
-          <CardDescription>
-            All-time figures for each team member. Conversion is leads won out
-            of all the leads the person has. Click column headers to sort.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-border bg-muted/30 text-[12px]">
-                  <th className="px-3 py-3 text-left font-medium text-muted-foreground">
-                    Member
-                  </th>
-                  <th className="px-3 py-3 text-left font-medium text-muted-foreground">
-                    Role
-                  </th>
-                  <th className="px-3 py-3 text-right">
-                    <SortButton
-                      active={sortKey === "revenueGenerated"}
-                      asc={sortAsc}
-                      onClick={() => handleSort("revenueGenerated")}
-                    >
-                      {MONEY_METRIC.BOOKED_VALUE.label}
-                    </SortButton>
-                  </th>
-                  <th className="hidden px-3 py-3 text-right sm:table-cell">
-                    <SortButton
-                      active={sortKey === "bookingsWon"}
-                      asc={sortAsc}
-                      onClick={() => handleSort("bookingsWon")}
-                    >
-                      Booking records
-                    </SortButton>
-                  </th>
-                  <th className="hidden px-3 py-3 text-right md:table-cell" title="Leads won, all time">
-                    <SortButton
-                      active={sortKey === "leadsConverted"}
-                      asc={sortAsc}
-                      onClick={() => handleSort("leadsConverted")}
-                    >
-                      Leads Won
-                    </SortButton>
-                  </th>
-                  <th className="hidden px-3 py-3 text-right lg:table-cell">
-                    <SortButton
-                      active={sortKey === "avgDealSize"}
-                      asc={sortAsc}
-                      onClick={() => handleSort("avgDealSize")}
-                    >
-                      Avg Deal
-                    </SortButton>
-                  </th>
-                  <th className="px-3 py-3 text-right" title="Of all the leads this person has, how many are Won">
-                    <SortButton
-                      active={sortKey === "conversionRate"}
-                      asc={sortAsc}
-                      onClick={() => handleSort("conversionRate")}
-                    >
-                      Conversion
-                    </SortButton>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {sorted.length === 0 ? (
-                  <tr>
-                    <td
-                      colSpan={7}
-                      className="px-3 py-12 text-center text-muted-foreground"
-                    >
-                      No team performance data available.
-                    </td>
-                  </tr>
-                ) : (
-                  sorted.map((member) => (
-                    <tr
-                      key={member.userId}
-                      className="border-b border-border last:border-0"
-                    >
-                      <td className="px-3 py-3">
-                        <div className="flex items-center gap-3">
-                          {/* Initials avatar */}
-                          <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-xs font-semibold text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-400">
-                            {getInitials(member.userName)}
-                          </div>
-                          <span className="font-medium text-foreground">
-                            {member.userName}
-                          </span>
-                        </div>
-                      </td>
-                      <td className="px-3 py-3">
-                        <Badge
-                          variant="secondary"
-                          className={
-                            ROLE_COLORS[member.role] ?? ROLE_COLORS.STAFF
-                          }
-                        >
-                          {formatRole(member.role)}
-                        </Badge>
-                      </td>
-                      <td className="px-3 py-3 text-right">
-                        <div className="flex flex-col items-end gap-1">
-                          <span className="font-semibold text-foreground">
-                            {formatINR(member.revenueGenerated)}
-                          </span>
-                          {/* Mini bar */}
-                          <div className="h-1.5 w-20 overflow-hidden rounded-full bg-muted">
-                            <div
-                              className="h-full rounded-full bg-indigo-500 transition-all"
-                              style={{
-                                width: `${(member.revenueGenerated / maxRevenue) * 100}%`,
-                              }}
-                            />
-                          </div>
-                        </div>
-                      </td>
-                      <td className="hidden px-3 py-3 text-right sm:table-cell">
-                        <span className="font-medium text-muted-foreground">
-                          {member.bookingsWon.toLocaleString("en-IN")}
-                        </span>
-                      </td>
-                      <td className="hidden px-3 py-3 text-right md:table-cell">
-                        <span className="font-medium text-muted-foreground">
-                          {member.leadsConverted.toLocaleString("en-IN")}
-                        </span>
-                      </td>
-                      <td className="hidden px-3 py-3 text-right lg:table-cell">
-                        <span className="font-medium text-muted-foreground">
-                          {formatINR(member.avgDealSize)}
-                        </span>
-                      </td>
-                      <td className="px-3 py-3 text-right">
-                        <ConversionBadge rate={member.conversionRate} />
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-        </CardContent>
-      </Card>
+      <SectionCard
+        title="Team rankings"
+        description="All-time figures for each team member. Conversion is leads won out of all the leads the person has. Click a column heading to sort."
+        flush
+      >
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead className="w-14">Rank</TableHead>
+              <TableHead>Member</TableHead>
+              <TableHead className="text-right">
+                <SortButton
+                  active={sortKey === "revenueGenerated"}
+                  asc={sortAsc}
+                  onClick={() => handleSort("revenueGenerated")}
+                >
+                  {MONEY_METRIC.BOOKED_VALUE.label}
+                </SortButton>
+              </TableHead>
+              <TableHead className="hidden text-right sm:table-cell">
+                <SortButton
+                  active={sortKey === "bookingsWon"}
+                  asc={sortAsc}
+                  onClick={() => handleSort("bookingsWon")}
+                >
+                  Booking records
+                </SortButton>
+              </TableHead>
+              <TableHead className="hidden text-right md:table-cell" title="Leads won, all time">
+                <SortButton
+                  active={sortKey === "leadsConverted"}
+                  asc={sortAsc}
+                  onClick={() => handleSort("leadsConverted")}
+                >
+                  Leads won
+                </SortButton>
+              </TableHead>
+              <TableHead className="hidden text-right lg:table-cell">
+                <SortButton
+                  active={sortKey === "avgDealSize"}
+                  asc={sortAsc}
+                  onClick={() => handleSort("avgDealSize")}
+                >
+                  Avg deal
+                </SortButton>
+              </TableHead>
+              <TableHead className="text-right" title="Of all the leads this person has, how many are Won">
+                <SortButton
+                  active={sortKey === "conversionRate"}
+                  asc={sortAsc}
+                  onClick={() => handleSort("conversionRate")}
+                >
+                  Conversion
+                </SortButton>
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {sorted.length === 0 ? (
+              <TableRow className="hover:bg-transparent">
+                <TableCell colSpan={7} className="whitespace-normal p-0">
+                  <EmptyState
+                    icon={<UsersIcon />}
+                    title="No team figures yet"
+                    description="People show here once they hold a lead or a booking."
+                  />
+                </TableCell>
+              </TableRow>
+            ) : (
+              sorted.map((member, i) => (
+                <TableRow key={member.userId}>
+                  <TableCell className="tabular-nums text-muted-foreground">{i + 1}</TableCell>
+                  <TableCell>
+                    <RowTitle lead={<Face name={member.userName} seed={member.userId} />} sub={formatRole(member.role)}>
+                      {member.userName}
+                    </RowTitle>
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <div className="flex flex-col items-end gap-1.5">
+                      <b className="tabular-nums">{formatINR(member.revenueGenerated)}</b>
+                      {/* Mini bar */}
+                      <div className="h-[5px] w-24 overflow-hidden rounded-full bg-[#f1ecee] dark:bg-white/10">
+                        <div
+                          className="h-full rounded-full bg-[#853453] transition-all dark:bg-[#c0587f]"
+                          style={{
+                            width: `${(member.revenueGenerated / maxRevenue) * 100}%`,
+                          }}
+                        />
+                      </div>
+                    </div>
+                  </TableCell>
+                  <TableCell className="hidden text-right tabular-nums sm:table-cell">
+                    {member.bookingsWon.toLocaleString("en-IN")}
+                  </TableCell>
+                  <TableCell className="hidden text-right tabular-nums md:table-cell">
+                    {member.leadsConverted.toLocaleString("en-IN")}
+                  </TableCell>
+                  <TableCell className="hidden text-right tabular-nums lg:table-cell">
+                    {formatINR(member.avgDealSize)}
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <ConversionBadge rate={member.conversionRate} />
+                  </TableCell>
+                </TableRow>
+              ))
+            )}
+          </TableBody>
+        </Table>
+      </SectionCard>
     </div>
   );
 }
@@ -354,43 +236,20 @@ function SortButton({
   asc: boolean;
   onClick: () => void;
 }) {
+  // A plain button: inside a heading cell it takes the heading's small capitals by itself.
   return (
-    <Button
-      variant="ghost"
-      size="sm"
-      className="-mr-2 h-auto gap-1 px-2 py-1 text-xs font-medium text-muted-foreground hover:text-foreground"
+    <button
+      type="button"
       onClick={onClick}
+      className="tap-exempt -mr-1 inline-flex items-center gap-1 rounded-[6px] px-1 py-1 outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60"
     >
       {children}
-      <ArrowUpDown
-        className={`size-3 ${active ? "text-indigo-500" : "text-zinc-300 dark:text-zinc-600"}`}
-      />
-      {active && (
-        <span className="sr-only">{asc ? "ascending" : "descending"}</span>
-      )}
-    </Button>
+      <ArrowUpDown aria-hidden className={`size-3 ${active ? "text-primary" : "opacity-40"}`} />
+      {active && <span className="sr-only">{asc ? "ascending" : "descending"}</span>}
+    </button>
   );
 }
 
 function ConversionBadge({ rate }: { rate: number }) {
-  const color =
-    rate >= 60
-      ? "bg-success/15 text-success"
-      : rate >= 30
-        ? "bg-warning/15 text-warning"
-        : "bg-muted text-muted-foreground";
-
-  return (
-    <Badge variant="secondary" className={color}>
-      {rate}%
-    </Badge>
-  );
-}
-
-function getInitials(name: string): string {
-  const parts = name.trim().split(/\s+/);
-  if (parts.length >= 2) {
-    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-  }
-  return (name[0] ?? "?").toUpperCase();
+  return <Badge variant={rate >= 60 ? "teal" : rate >= 30 ? "gold" : "grey"}>{rate}%</Badge>;
 }

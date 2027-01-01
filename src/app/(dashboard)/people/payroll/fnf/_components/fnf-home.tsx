@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { UserMinus, Loader2, Calculator, Save } from "lucide-react";
@@ -16,7 +15,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { StatusPill } from "@/components/shared/status-pill";
 import { formatINR, formatDate } from "@/lib/utils";
 import { computeFnfPreview, saveFnf, type FnfBreakdown } from "@/actions/hr-fnf.actions";
-import { LOOK_CARD, LOOK_LABEL } from "@/lib/ui/workspace-look";
+import { LOOK_LABEL } from "@/lib/ui/workspace-look";
+import { EmptyState } from "@/components/ui/empty-state";
+import { RowTitle, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableRowChevron } from "@/components/ui/table";
+import { Face, ListBody, ListCard, ListFooter, ListTab, ListTabs } from "@/components/ui/list-card";
 
 interface EmpLite {
   id: string; empCode: string; firstName: string; lastName: string;
@@ -31,44 +33,75 @@ const STATUS_HUE: Record<string, "slate" | "amber" | "emerald"> = {
   DRAFT: "slate", APPROVED: "amber", PAID: "emerald",
 };
 
-export function FnfHome({ settlements, employees, initialEmployeeId }: { settlements: FnfRow[]; employees: EmpLite[]; initialEmployeeId?: string }) {
+export function FnfHome({ settlements }: { settlements: FnfRow[] }) {
+  const [tab, setTab] = React.useState<"ALL" | "DRAFT" | "APPROVED" | "PAID">("ALL");
+  const count = (st: string) => settlements.filter((s) => s.status === st).length;
+  const shown = tab === "ALL" ? settlements : settlements.filter((s) => s.status === tab);
+
   return (
-    <div className="space-y-4">
-      <div className="flex justify-end">
-        <NewSettlementDialog employees={employees} initialEmployeeId={initialEmployeeId} />
-      </div>
-      {settlements.length === 0 ? (
-        <div className="rounded-[17px] border border-dashed border-border bg-card/40 p-12 text-center text-sm text-muted-foreground">
-          No settlements yet. Start one when an employee is on their way out.
-        </div>
-      ) : (
-        <div className="space-y-2.5">
-          {settlements.map((s) => (
-            <Link key={s.id} href={`/people/payroll/fnf/${s.id}`}
-              className={`${LOOK_CARD} flex items-center gap-3 p-4 hover:shadow-sm`}>
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2">
-                  <span className="truncate font-medium">{s.name}</span>
-                  <span className="text-detail text-muted-foreground">{s.empCode}</span>
-                </div>
-                <div className="text-detail text-muted-foreground">
-                  Last day {formatDate(s.lastWorkingDay)} · Gratuity {formatINR(s.gratuityAmt)} · Leave {formatINR(s.leaveEncashAmt)}
-                </div>
-              </div>
-              <div className="text-right">
-                <div className="font-semibold tabular-nums">{formatINR(s.netPayable)}</div>
-                <div className="text-meta text-muted-foreground">net payable</div>
-              </div>
-              <StatusPill label={s.status[0] + s.status.slice(1).toLowerCase()} hue={STATUS_HUE[s.status] ?? "slate"} size="xs" />
-            </Link>
-          ))}
-        </div>
-      )}
-    </div>
+    <ListCard>
+      <ListTabs label="Settlements by status">
+        <ListTab active={tab === "ALL"} onClick={() => setTab("ALL")} count={settlements.length}>All</ListTab>
+        <ListTab active={tab === "DRAFT"} onClick={() => setTab("DRAFT")} count={count("DRAFT")}>Draft</ListTab>
+        <ListTab active={tab === "APPROVED"} onClick={() => setTab("APPROVED")} count={count("APPROVED")}>Approved</ListTab>
+        <ListTab active={tab === "PAID"} onClick={() => setTab("PAID")} count={count("PAID")}>Paid</ListTab>
+      </ListTabs>
+      <ListBody>
+        {shown.length === 0 ? (
+          <EmptyState
+            icon={<UserMinus />}
+            title={settlements.length === 0 ? "No settlements yet" : "No settlement at this step"}
+            description={settlements.length === 0
+              ? "Start one with New settlement when an employee is on their way out."
+              : "Pick another tab to see the other settlements."}
+          />
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Employee</TableHead>
+                <TableHead>Last day</TableHead>
+                <TableHead className="text-right">Gratuity</TableHead>
+                <TableHead className="text-right">Leave encashment</TableHead>
+                <TableHead className="text-right">Net payable</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead className="w-[34px]"><span className="sr-only">Open</span></TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {shown.map((s) => (
+                <TableRow key={s.id}>
+                  <TableCell>
+                    <RowTitle
+                      lead={<Face name={s.name} seed={s.empCode} />}
+                      sub={<span className="numeric">{s.empCode}</span>}
+                      href={`/people/payroll/fnf/${s.id}`}
+                    >
+                      {s.name}
+                    </RowTitle>
+                  </TableCell>
+                  <TableCell>{formatDate(s.lastWorkingDay)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{formatINR(s.gratuityAmt)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{formatINR(s.leaveEncashAmt)}</TableCell>
+                  <TableCell className="text-right tabular-nums"><b>{formatINR(s.netPayable)}</b></TableCell>
+                  <TableCell>
+                    <StatusPill label={s.status[0] + s.status.slice(1).toLowerCase()} hue={STATUS_HUE[s.status] ?? "slate"} size="xs" />
+                  </TableCell>
+                  <TableRowChevron href={`/people/payroll/fnf/${s.id}`} label={`Open ${s.name}'s settlement`} />
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </ListBody>
+      <ListFooter>
+        <span>Net payable is gratuity, leave encashment and pending salary, less notice recovery and other deductions.</span>
+      </ListFooter>
+    </ListCard>
   );
 }
 
-function NewSettlementDialog({ employees, initialEmployeeId }: { employees: EmpLite[]; initialEmployeeId?: string }) {
+export function NewSettlementDialog({ employees, initialEmployeeId }: { employees: EmpLite[]; initialEmployeeId?: string }) {
   const router = useRouter();
   // Pre-select only if the handed-off employee is actually in the picker.
   const prefill = initialEmployeeId && employees.some((e) => e.id === initialEmployeeId) ? initialEmployeeId : "";

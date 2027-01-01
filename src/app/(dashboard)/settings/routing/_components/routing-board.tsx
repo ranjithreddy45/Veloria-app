@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import {
-  Circle,
   Loader2,
   Save,
   Users,
@@ -18,7 +17,8 @@ import {
   type TeamAvailabilityRow,
   type RoutingDecisionData,
 } from "@/actions/rep-availability.actions";
-import { StatusPill } from "@/components/shared/status-pill";
+import { Badge } from "@/components/ui/badge";
+import { Face } from "@/components/ui/list-card";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
@@ -30,15 +30,21 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { cn } from "@/lib/utils";
 
 type Status = "ONLINE" | "BUSY" | "AWAY" | "OFFLINE";
 
-const STATUS_DOT: Record<string, string> = {
-  ONLINE: "fill-emerald-500 text-emerald-500",
-  BUSY: "fill-amber-500 text-amber-500",
-  AWAY: "fill-slate-400 text-muted-foreground",
-  OFFLINE: "fill-muted-foreground text-muted-foreground",
+const STATUS_TONE: Record<string, "teal" | "gold" | "grey"> = {
+  ONLINE: "teal",
+  BUSY: "gold",
+  AWAY: "grey",
+  OFFLINE: "grey",
+};
+
+const STATUS_WORD: Record<string, string> = {
+  ONLINE: "Online",
+  BUSY: "Busy",
+  AWAY: "Away",
+  OFFLINE: "Offline",
 };
 
 const STATUSES: Status[] = ["ONLINE", "BUSY", "AWAY", "OFFLINE"];
@@ -155,7 +161,7 @@ export function RoutingBoard({
   return (
     <div className="space-y-6">
       {teamError && (
-        <div className="rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304] px-5 py-4 text-sm text-muted-foreground">
+        <div className="rounded-[13px] border border-border bg-card shadow-[0_3px_5px_-3px_#4e35430b,0_1px_2px_#30212d04] sm:rounded-[15px] px-5 py-4 text-sm text-muted-foreground">
           {teamError === "Insufficient permissions"
             ? "You need the leads:assign permission to view the team availability board."
             : teamError}
@@ -163,10 +169,10 @@ export function RoutingBoard({
       )}
 
       {/* Team availability board */}
-      <section className="rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304]">
-        <div className="flex items-start justify-between gap-3 border-b px-5 py-4">
+      <section className="rounded-[13px] border border-border bg-card shadow-[0_3px_5px_-3px_#4e35430b,0_1px_2px_#30212d04] sm:rounded-[15px]">
+        <div className="flex items-start justify-between gap-3 border-b border-[color:var(--look-rule,var(--border))] px-[15px] py-4 sm:px-[22px]">
           <div className="min-w-0">
-            <h3 className="flex items-center gap-2 text-copy font-semibold tracking-[-0.01em]">
+            <h3 className="flex items-center gap-2 text-[16px] font-[675] leading-[1.3] tracking-[-0.03em] text-foreground sm:text-[17px]">
               <Users className="size-4 text-muted-foreground" />
               Team availability
             </h3>
@@ -175,13 +181,11 @@ export function RoutingBoard({
               routing weighs when picking an owner.
             </p>
           </div>
-          <StatusPill
-            label={`${onlineCount} active`}
-            hue={onlineCount > 0 ? "emerald" : "slate"}
-            size="xs"
-          />
+          <Badge variant={onlineCount > 0 ? "teal" : "grey"} dot className="shrink-0">
+            {onlineCount} active
+          </Badge>
         </div>
-        <div className="space-y-4 px-5 py-5">
+        <div>
           {team.length === 0 && !teamError && (
             <EmptyState
               icon={<Users />}
@@ -199,27 +203,22 @@ export function RoutingBoard({
             return (
               <div
                 key={rep.userId}
-                className="rounded-xl border p-4 transition-shadow hover:shadow-card"
+                className="border-t border-[color:var(--look-rule,var(--border))] px-[15px] py-4 first:border-t-0 sm:px-[22px]"
               >
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <Circle
-                        className={cn("size-2.5", STATUS_DOT[rep.status])}
-                      />
-                      <span className="truncate text-sm font-medium">
+                  <div className="flex min-w-0 items-center gap-[11px]">
+                    <Face name={rep.user?.name || rep.user?.email || rep.userId} seed={rep.userId} />
+                    <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="truncate text-[13.7px] font-[620] tracking-[-0.012em] text-foreground">
                         {rep.user?.name || rep.user?.email || rep.userId}
                       </span>
-                      {rep.user?.role && (
-                        <StatusPill
-                          label={rep.user.role}
-                          hue="slate"
-                          size="xs"
-                          noDot
-                        />
-                      )}
+                      <Badge variant={STATUS_TONE[rep.status] ?? "grey"} dot>
+                        {STATUS_WORD[rep.status] ?? rep.status}
+                      </Badge>
+                      {rep.user?.role && <Badge variant="grey">{rep.user.role}</Badge>}
                     </div>
-                    <p className="mt-1 text-xs text-muted-foreground">
+                    <p className="mt-[3px] text-xs text-muted-foreground">
                       <Gauge className="mr-1 inline size-3" />
                       <span className="numeric">
                         {rep.openLeadCount}/{rep.capacityLimit}
@@ -237,9 +236,12 @@ export function RoutingBoard({
                         </>
                       )}
                     </p>
+                    </div>
                   </div>
                   <Button
                     size="sm"
+                    variant="outline"
+                    className="max-sm:h-10"
                     onClick={() => save(rep.userId)}
                     disabled={savingId === rep.userId}
                   >
@@ -253,7 +255,7 @@ export function RoutingBoard({
                 </div>
 
                 {d && (
-                  <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  <div className="mt-3.5 grid gap-3 sm:grid-cols-2 sm:pl-[45px] lg:grid-cols-4">
                     <div className="space-y-1.5">
                       <Label className="text-xs">Status</Label>
                       <Select
@@ -262,7 +264,7 @@ export function RoutingBoard({
                           setField(rep.userId, "status", v as Status)
                         }
                       >
-                        <SelectTrigger className="h-9">
+                        <SelectTrigger className="h-10 w-full">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -288,7 +290,7 @@ export function RoutingBoard({
                             Number(e.target.value)
                           )
                         }
-                        className="h-9"
+                        className="h-10"
                       />
                     </div>
                     <div className="space-y-1.5">
@@ -303,7 +305,7 @@ export function RoutingBoard({
                             e.target.value
                           )
                         }
-                        className="h-9"
+                        className="h-10"
                       />
                     </div>
                     <div className="space-y-1.5">
@@ -314,7 +316,7 @@ export function RoutingBoard({
                         onChange={(e) =>
                           setField(rep.userId, "languages", e.target.value)
                         }
-                        className="h-9"
+                        className="h-10"
                       />
                     </div>
                   </div>
@@ -326,9 +328,9 @@ export function RoutingBoard({
       </section>
 
       {/* Routing decision audit feed */}
-      <section className="rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304]">
-        <div className="border-b px-5 py-4">
-          <h3 className="flex items-center gap-2 text-copy font-semibold tracking-[-0.01em]">
+      <section className="rounded-[13px] border border-border bg-card shadow-[0_3px_5px_-3px_#4e35430b,0_1px_2px_#30212d04] sm:rounded-[15px]">
+        <div className="border-b border-[color:var(--look-rule,var(--border))] px-[15px] py-4 sm:px-[22px]">
+          <h3 className="flex items-center gap-2 text-[16px] font-[675] leading-[1.3] tracking-[-0.03em] text-foreground sm:text-[17px]">
             <History className="size-4 text-muted-foreground" />
             Routing decisions
           </h3>
@@ -343,17 +345,13 @@ export function RoutingBoard({
             description="Once a SMART assignment rule routes its first lead, every decision it makes is logged here with the reasoning."
           />
         ) : (
-          <div className="divide-y">
+          <div>
             {decisions.map((dec) => (
               <div
                 key={dec.id}
-                className="flex flex-wrap items-center gap-2 px-5 py-3 text-xs"
+                className="flex flex-wrap items-center gap-2 border-t border-[color:var(--look-rule,var(--border))] px-[15px] py-3.5 text-xs first:border-t-0 sm:px-[22px]"
               >
-                <StatusPill
-                  label={dec.method}
-                  hue={dec.method === "SMART" ? "violet" : "slate"}
-                  size="xs"
-                />
+                <Badge variant={dec.method === "SMART" ? "purple" : "grey"}>{dec.method}</Badge>
                 <span className="text-body font-medium">
                   {dec.assignedTo?.name ||
                     dec.assignedTo?.email ||
@@ -363,10 +361,10 @@ export function RoutingBoard({
                   load <span className="numeric">{dec.repLoadAtDecision}</span>
                 </span>
                 {dec.matchedEventType && (
-                  <StatusPill label="event match" hue="emerald" size="xs" />
+                  <Badge variant="teal" dot>event match</Badge>
                 )}
                 {dec.matchedLanguage && (
-                  <StatusPill label="language match" hue="blue" size="xs" />
+                  <Badge variant="blue" dot>language match</Badge>
                 )}
                 <span className="numeric ml-auto text-muted-foreground">
                   {new Date(dec.createdAt).toLocaleString("en-IN", {

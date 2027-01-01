@@ -79,7 +79,7 @@ export function GadsSettingsForm({
       {/* Value map */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-lg">Value per qualified lead</CardTitle>
+          <CardTitle>Value per qualified lead</CardTitle>
           <CardDescription>
             Tells Google a wedding lead is worth several birthday leads. Sent as the{" "}
             <code>conversion_value</code> for the Qualified-Lead conversion. Bookings use the
@@ -116,7 +116,7 @@ export function GadsSettingsForm({
       {/* API key */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-lg">Offline-conversion API key</CardTitle>
+          <CardTitle>Offline-conversion API key</CardTitle>
           <CardDescription>
             The uploader authenticates every pull with this key as{" "}
             <code>Authorization: Bearer &lt;key&gt;</code>. Generate one, hand it to whoever runs
@@ -157,7 +157,7 @@ export function GadsSettingsForm({
       {/* Endpoints */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-lg">Endpoints (for the uploader)</CardTitle>
+          <CardTitle>Endpoints (for the uploader)</CardTitle>
           <CardDescription>
             Pull READY conversions, upload to Google, then acknowledge so nothing uploads twice.
           </CardDescription>

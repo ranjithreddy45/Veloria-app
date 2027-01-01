@@ -47,7 +47,7 @@ export default function WebsiteFormPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Paste this where the form should appear</CardTitle>
+          <CardTitle>Paste this where the form should appear</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
           <pre className="overflow-x-auto rounded-xl border bg-muted/40 p-3 text-detail leading-relaxed">
@@ -64,7 +64,7 @@ export default function WebsiteFormPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Optional — change the wording or colour</CardTitle>
+          <CardTitle>Optional: change the wording or colour</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
           <pre className="overflow-x-auto rounded-xl border bg-muted/40 p-3 text-detail leading-relaxed">
@@ -76,7 +76,7 @@ export default function WebsiteFormPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">What happens to a submission</CardTitle>
+          <CardTitle>What happens to a submission</CardTitle>
         </CardHeader>
         <CardContent className="space-y-2 text-body leading-relaxed text-muted-foreground">
           <p>

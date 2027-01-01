@@ -253,7 +253,7 @@ export function VendorWorkOrdersCard({ bookingId, workOrders, vendors }: Props) 
     <Card>
       <CardHeader className="flex flex-row items-center justify-between gap-2 pb-3">
         <CardTitle className="flex items-center gap-2 text-base">
-          <HardHatIcon className="size-4 text-violet-600" /> Vendor work orders
+          <HardHatIcon className="size-4 text-primary" /> Vendor work orders
           {workOrders.length > 0 && (
             <span className="text-muted-foreground text-xs font-normal">({workOrders.length})</span>
           )}

@@ -501,7 +501,8 @@ describe("sections and the default eyebrow", () => {
     it("finds the pages whose title is their module's label", () => {
       const repeats = byDefault.filter((u) => sameDisplayName(MODULES[u.key].label, u.title)).map((u) => u.route);
       // The cases that read "RESOURCES" over "Resources" before the fix.
-      expect(repeats).toEqual(expect.arrayContaining(["/resources", "/people/payroll"]));
+      // (/people/payroll left this list when its title became "Payroll Runs".)
+      expect(repeats).toEqual(expect.arrayContaining(["/resources", "/approvals"]));
     });
 
     it("no default eyebrow repeats its page title", () => {

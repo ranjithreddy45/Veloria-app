@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { getVenues } from "@/actions/booking.actions";
 import { getVenueHierarchy } from "@/actions/multi-venue.actions";
 import { getPublicPhotoCountsByVenue } from "@/actions/gallery.actions";
-import { PageHeader } from "@/components/layout/page-header";
 import { PageHelp } from "@/lib/page-help";
 import { VenuesList } from "./_components/venues-list";
 import { VenueHierarchy } from "./_components/venue-hierarchy";
@@ -26,12 +25,8 @@ export default async function VenuesPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Venues"
-        help={<PageHelp id="venues" />}
-        description="Manage your event venues and their availability."
-      />
-      <VenuesList venues={venues} />
+      {/* VenuesList draws the page title, so "Add venue" can sit beside it. */}
+      <VenuesList venues={venues} help={<PageHelp id="venues" />} />
       <VenuePublicInfoEditor venues={venues} photoCounts={photoCounts} />
       <VenueHierarchy venues={hierarchyVenues} />
     </div>

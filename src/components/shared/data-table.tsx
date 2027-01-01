@@ -37,6 +37,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { LIST_STEP, ListSearch } from "@/components/ui/list-card";
 import {
   LOOK_LIST_CARD,
+  LOOK_LIST_CARD_FLUSH_PHONE,
   LOOK_PAGER,
   LOOK_THEAD_ROW,
   LOOK_TOOL,
@@ -224,6 +225,13 @@ function columnLabel(column: { id: string; columnDef: { header?: unknown; meta?:
 
 const FRAME = `${LOOK_LIST_CARD} in-data-[slot=card]:rounded-none! in-data-[slot=card]:border-0! in-data-[slot=card]:bg-transparent! in-data-[slot=card]:shadow-none! in-data-[frame]:rounded-none! in-data-[frame]:border-0! in-data-[frame]:bg-transparent! in-data-[frame]:shadow-none!`;
 
+/**
+ * With one card per row on a phone (`mobileCards`), the table has no outer
+ * card below md: the row cards sit on the page, and the search, the tabs and
+ * the page controls run to the page's own edge.
+ */
+const PHONE_FLUSH = `${LOOK_LIST_CARD_FLUSH_PHONE} max-md:[&>[data-slot=list-toolbar]]:px-0 max-md:[&>[data-slot=list-tabs]]:px-0 max-md:[&>[data-slot=list-pager]]:border-t-0 max-md:[&>[data-slot=list-pager]]:px-0`;
+
 /** A Card pads its own content, so the rows of the table run to that edge. */
 const IN_CARD_EDGE = "in-data-[slot=card]:px-0!";
 
@@ -234,11 +242,11 @@ const IN_CARD_EDGE = "in-data-[slot=card]:px-0!";
  * filled button keeps its colour.
  */
 const TOOL_SLOT =
-  "[&_:is(button,a)[data-variant][data-size]:not([data-size^=icon])]:h-10! [&_:is(button,a)[data-variant][data-size]:not([data-size^=icon])]:gap-2! [&_:is(button,a)[data-variant][data-size]:not([data-size^=icon])]:rounded-[10px]! [&_:is(button,a)[data-variant][data-size]:not([data-size^=icon])]:px-3! [&_:is(button,a)[data-variant][data-size]:not([data-size^=icon])]:text-[12.7px]! [&_:is(button,a)[data-variant][data-size]:not([data-size^=icon])]:font-semibold! md:[&_:is(button,a)[data-variant][data-size]:not([data-size^=icon])]:h-[38px]! [&_:is(button,a)[data-variant][data-size][data-size^=icon]]:size-10! [&_:is(button,a)[data-variant][data-size][data-size^=icon]]:rounded-[10px]! md:[&_:is(button,a)[data-variant][data-size][data-size^=icon]]:size-[38px]! [&_:is(button,a)[data-variant][data-size]>svg]:mr-0! [&_:is(button,a)[data-variant][data-size][data-variant=outline]]:border-border! [&_:is(button,a)[data-variant][data-size][data-variant=outline]]:bg-card! [&_:is(button,a)[data-variant][data-size][data-variant=outline]]:shadow-[0_1px_2px_#34202808]! [&_:is(button,a)[data-variant][data-size][data-variant=outline]]:backdrop-blur-none! [&_:is(button,a)[data-variant][data-size][data-variant=outline]:hover]:border-primary! [&_:is(button,a)[data-variant][data-size][data-variant=outline]:hover]:bg-primary/5! [&_:is(button,a)[data-variant][data-size][data-variant=outline]:hover]:text-primary! [&_[data-slot=select-trigger]]:h-10! [&_[data-slot=select-trigger]]:rounded-[10px]! md:[&_[data-slot=select-trigger]]:h-[38px]!";
+  "[&_:is(button,a)[data-variant][data-size]:not([data-size^=icon])]:h-10! [&_:is(button,a)[data-variant][data-size]:not([data-size^=icon])]:gap-2! [&_:is(button,a)[data-variant][data-size]:not([data-size^=icon])]:rounded-[9px]! [&_:is(button,a)[data-variant][data-size]:not([data-size^=icon])]:px-3! [&_:is(button,a)[data-variant][data-size]:not([data-size^=icon])]:text-[13px]! [&_:is(button,a)[data-variant][data-size]:not([data-size^=icon])]:font-[535]! md:[&_:is(button,a)[data-variant][data-size]:not([data-size^=icon])]:h-[38px]! [&_:is(button,a)[data-variant][data-size][data-size^=icon]]:size-10! [&_:is(button,a)[data-variant][data-size][data-size^=icon]]:rounded-[9px]! md:[&_:is(button,a)[data-variant][data-size][data-size^=icon]]:size-[38px]! [&_:is(button,a)[data-variant][data-size]>svg]:mr-0! [&_:is(button,a)[data-variant][data-size][data-variant=outline]]:border-border! [&_:is(button,a)[data-variant][data-size][data-variant=outline]]:bg-card! [&_:is(button,a)[data-variant][data-size][data-variant=outline]]:shadow-[0_1px_2px_#34202808]! [&_:is(button,a)[data-variant][data-size][data-variant=outline]]:backdrop-blur-none! [&_:is(button,a)[data-variant][data-size][data-variant=outline]:hover]:border-primary! [&_:is(button,a)[data-variant][data-size][data-variant=outline]:hover]:bg-primary/5! [&_:is(button,a)[data-variant][data-size][data-variant=outline]:hover]:text-primary! [&_[data-slot=select-trigger]]:h-10! [&_[data-slot=select-trigger]]:rounded-[9px]! md:[&_[data-slot=select-trigger]]:h-[38px]!";
 
 /** Rows per page: a plain select in the pager's own size. */
 const ROWS_SELECT =
-  "h-10 rounded-lg border border-border bg-card px-2 text-[12px] tabular-nums text-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 md:h-[34px]";
+  "h-10 rounded-[9px] border border-input bg-card px-2 text-[12px] tabular-nums text-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 md:h-[34px]";
 
 // ============================================================
 // Selection Column Helper
@@ -431,7 +439,7 @@ export function DataTable<TData, TValue>({
   const nothing = empty ?? "No results.";
 
   return (
-    <div data-slot="data-table" className={cn(FRAME, className)}>
+    <div data-slot="data-table" className={cn(FRAME, mobileCards && PHONE_FLUSH, className)}>
       {tabs}
 
       {/* Search and tools. On a phone the search takes the first line and the
@@ -527,7 +535,7 @@ export function DataTable<TData, TValue>({
                 <div
                   key={row.id}
                   data-state={row.getIsSelected() ? "selected" : undefined}
-                  className="rounded-2xl border border-border bg-card p-3.5 shadow-[0_1px_2px_#34202808] transition-colors data-[state=selected]:border-primary/40 data-[state=selected]:bg-primary/5"
+                  className="rounded-[13px] border border-border bg-card p-3.5 shadow-[0_3px_5px_-3px_#4e35430b,0_1px_2px_#30212d04] transition-colors data-[state=selected]:border-primary/40 data-[state=selected]:bg-primary/5"
                 >
                   <div className="flex items-start gap-3">
                     {selectCell && (
@@ -594,7 +602,7 @@ export function DataTable<TData, TValue>({
       {/* The rows. A wide table scrolls inside its own box (the Table's own
           container) instead of overflowing the page. Hidden below md when the
           card view is on. */}
-      <div className={cn("min-w-0 border-t border-border", mobileCards && "hidden md:block")}>
+      <div className={cn("min-w-0", mobileCards && "hidden md:block")}>
         <Table>
           <TableHeader>
             {table.getHeaderGroups().map((headerGroup) => (
@@ -603,7 +611,7 @@ export function DataTable<TData, TValue>({
                 {headerGroup.headers.map((header) => (
                   <TableHead
                     key={header.id}
-                    className="h-[39px] px-3 first:pl-[19px] last:pr-[19px]"
+                    className="h-[41px]"
                   >
                     {header.isPlaceholder
                       ? null
@@ -627,7 +635,7 @@ export function DataTable<TData, TValue>({
                   {row.getVisibleCells().map((cell) => (
                     <TableCell
                       key={cell.id}
-                      className="h-[54px] px-3 py-2 align-middle first:pl-[19px] last:pr-[19px]"
+                      className="h-[58px] py-2"
                     >
                       {flexRender(
                         cell.column.columnDef.cell,
@@ -769,15 +777,16 @@ export function DataTableColumnHeader<TData, TValue>({
     return <div className={className}>{title}</div>;
   }
 
-  // Sentence case like every other heading; the arrow shows which way the
-  // column is sorted, and both arrows when it is not.
+  // Small capitals like every other heading (size, weight, case and colour
+  // come from the heading cell); the arrow shows which way the column is
+  // sorted, and both arrows when it is not.
   const sorted = column.getIsSorted();
   const Arrow = sorted === "asc" ? ArrowUpIcon : sorted === "desc" ? ArrowDownIcon : ArrowUpDownIcon;
   return (
     <button
       type="button"
       className={cn(
-        "-ml-1.5 inline-flex h-7 items-center gap-1 rounded-md px-1.5 text-[12px] font-semibold text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60",
+        "-ml-1.5 inline-flex h-7 items-center gap-1 rounded-md px-1.5 text-[length:inherit] font-[inherit] uppercase tracking-[inherit] text-inherit outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60",
         sorted && "text-foreground",
         className,
       )}

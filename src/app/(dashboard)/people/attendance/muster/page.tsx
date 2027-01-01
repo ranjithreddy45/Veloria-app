@@ -41,8 +41,8 @@ export default async function AttendanceMusterPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Muster / register"
-        description="The attendance register for everyone. Pick a day, or a From–To range of up to 31 days, to see who's present, absent, on leave or working from home, or switch to the monthly grid."
+        title="Muster"
+        description="Inspect the daily muster, a range of up to 31 days, or export the monthly attendance register."
       />
       <MusterView initialDate={date} initial={initial} initialFy={currentFy()} initialMonth={new Date().getMonth() + 1} canEdit={canEdit} canAdmin={canAdmin} />
     </div>

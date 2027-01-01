@@ -12,7 +12,7 @@ import { StatusPill } from "@/components/shared/status-pill";
 import { explainIntegrityFlag, reviewIntegrityFlag, runIntegrityScanNow, type FlagView } from "@/actions/hr-ops-integrity.actions";
 import { fmtIst } from "@/lib/hr-ops/labels";
 import { REF_TYPE_LABEL, refLink, type CrmAccess } from "@/lib/hr-ops/scorecard-links";
-import { LOOK_BUTTON } from "@/lib/ui/workspace-look";
+import { LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
 
 const SEVERITY_HUE = { HIGH: "rose", MEDIUM: "amber", LOW: "slate" } as const;
 const OUTCOMES = [
@@ -28,9 +28,9 @@ function Flag({ f, open, crm }: { f: FlagView; open: boolean; crm: CrmAccess }) 
   return (
     <Card id={f.id} className={open ? "ring-2 ring-primary/40" : undefined}>
       <CardHeader>
-        <CardTitle className="flex flex-wrap items-center gap-2 text-copy">
+        <CardTitle className="flex flex-wrap items-center gap-2">
           {f.title}
-          <StatusPill label={f.kindLabel} hue="indigo" size="xs" />
+          <StatusPill label={f.kindLabel} hue="blue" size="xs" />
           <StatusPill label={f.severity === "HIGH" ? "High" : f.severity === "MEDIUM" ? "Medium" : "Low"} hue={SEVERITY_HUE[f.severity as keyof typeof SEVERITY_HUE] ?? "slate"} size="xs" />
           <StatusPill label={f.statusLabel} hue={f.status === "OPEN" ? "amber" : f.status === "CONFIRMED" ? "rose" : "emerald"} size="xs" />
         </CardTitle>
@@ -50,7 +50,7 @@ function Flag({ f, open, crm }: { f: FlagView; open: boolean; crm: CrmAccess }) 
             </ul>
           </div>
         )}
-        {f.subjectNote && <p className="rounded-lg bg-muted/40 p-2 text-detail"><span className="text-muted-foreground">Explanation from the person concerned ({fmtIst(f.subjectNoteAt)}):</span> {f.subjectNote}</p>}
+        {f.subjectNote && <p className="rounded-[9px] bg-muted/40 px-3 py-2 text-detail"><span className="text-muted-foreground">Explanation from the person concerned ({fmtIst(f.subjectNoteAt)}):</span> {f.subjectNote}</p>}
         {f.outcomeNote && <p className="text-detail"><span className="text-muted-foreground">What the check found ({fmtIst(f.reviewedAt)}):</span> {f.outcomeNote}</p>}
 
         {f.access.isSubject && !f.subjectNote && (
@@ -97,13 +97,13 @@ export function RunScanButton() {
   const router = useRouter();
   const [busy, setBusy] = React.useState(false);
   return (
-    <button type="button" className={LOOK_BUTTON} disabled={busy} onClick={async () => {
+    <button type="button" className={`${LOOK_BUTTON_MAIN} disabled:opacity-60`} disabled={busy} onClick={async () => {
       setBusy(true);
       const r = await runIntegrityScanNow();
       setBusy(false);
       if (!r.success) { toast.error(r.error); return; }
       toast.success(r.data.raised ? `${r.data.raised} new thing(s) to double-check.` : "Nothing new.");
       router.refresh();
-    }}>{busy ? <Loader2 className="size-4 animate-spin" /> : <ScanSearch className="size-4 text-primary" />} Run the checks now</button>
+    }}>{busy ? <Loader2 className="size-4 animate-spin" /> : <ScanSearch className="size-4" aria-hidden />} Run the checks now</button>
   );
 }

@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { SectionCard } from "@/components/ui/list-card";
-import { LOOK_BUTTON, LOOK_LABEL } from "@/lib/ui/workspace-look";
+import { MetricStrip } from "@/components/ui/metric-strip";
+import { StatTile } from "@/components/ui/stat-tile";
+import { LOOK_BUTTON, LOOK_ROW_NAME, LOOK_ROW_SUB } from "@/lib/ui/workspace-look";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import { shortRupees } from "@/lib/finance-ops/checks";
@@ -19,9 +21,18 @@ export function DayTasks({ v, hrefFor }: { v: DayView; hrefFor: (day: string | u
   const isToday = v.day === v.today;
   const of = (s: DayState) => v.rows.filter((r) => r.state === s);
   const to = (d: string) => hrefFor(d === v.today ? undefined : d);
+  const dayWord = isToday ? "today" : "that day";
   return (
+    // The anchor sits on the box around both, so a day link lands on the strip.
+    <div id="tasks" className="scroll-mt-24 space-y-6">
+      {/* The day in one line (the owner's design): the same four counts the card below lists. */}
+      <MetricStrip aria-label={`Tasks, ${dayLabel(v.day)}`}>
+        <StatTile label="Done" value={c.done} sub={c.total === 0 ? "Nothing on the list" : `Of ${c.total} ${dayWord}`} href={c.done > 0 ? "#tasks-done" : undefined} />
+        <StatTile label="Finance to do" value={c.todo} sub={c.todo === 0 ? "Nothing left for Finance" : "Still with Finance"} href={c.todo > 0 ? "#tasks-todo" : undefined} />
+        <StatTile label="Waiting on others" value={c.waiting} sub={c.waiting === 0 ? "Nobody is holding one" : "Held by someone else"} href={c.waiting > 0 ? "#tasks-waiting" : undefined} />
+        <StatTile label="Late" value={c.late > 0 ? <span className="text-destructive">{c.late}</span> : 0} sub={c.late === 0 ? "Nothing is late" : "Open past the deadline"} />
+      </MetricStrip>
     <SectionCard
-      id="tasks"
       title={`${isToday ? "Today's tasks" : "Tasks"}, ${dayLabel(v.day)}`}
       description={
         <>
@@ -46,13 +57,6 @@ export function DayTasks({ v, hrefFor }: { v: DayView; hrefFor: (day: string | u
       }
       bodyClassName="space-y-6"
     >
-        <dl className="grid grid-cols-2 gap-x-4 gap-y-5 sm:grid-cols-4">
-          <Figure label="Done" n={c.done} />
-          <Figure label="Finance to do" n={c.todo} />
-          <Figure label="Waiting on others" n={c.waiting} />
-          <Figure label="Late" n={c.late} bad />
-        </dl>
-
         <div className="grid gap-6 md:grid-cols-2">
           <section className="space-y-2">
             <h3 className="text-[13.5px] font-bold text-foreground">Who has them</h3>
@@ -71,10 +75,13 @@ export function DayTasks({ v, hrefFor }: { v: DayView; hrefFor: (day: string | u
             <h3 className="text-[13.5px] font-bold text-foreground">Day by day</h3>
             <ul className="divide-y text-body">
               {[...v.strip].reverse().map((s) => (
-                <li key={s.day} className="flex flex-wrap items-center justify-between gap-x-4 py-2">
-                  <Link href={to(s.day)} aria-current={s.day === v.day ? "date" : undefined} className={cn("underline-offset-4 hover:underline", s.day === v.day && "font-semibold")}>
-                    {dayLabel(s.day)}
-                    {s.off && <span className="font-normal text-muted-foreground"> (off)</span>}
+                <li key={s.day} className="flex flex-wrap items-center justify-between gap-x-4 py-2 max-sm:py-0">
+                  {/* 40px to tap on a phone; one child, so the space before "(off)" is kept. */}
+                  <Link href={to(s.day)} aria-current={s.day === v.day ? "date" : undefined} className={cn("underline-offset-4 hover:underline max-sm:inline-flex max-sm:min-h-10 max-sm:items-center", s.day === v.day && "font-semibold")}>
+                    <span>
+                      {dayLabel(s.day)}
+                      {s.off && <span className="font-normal text-muted-foreground"> (off)</span>}
+                    </span>
                   </Link>
                   <span className="tabular-nums text-muted-foreground">
                     {s.count.total ? `${s.count.done} of ${s.count.total} done` : "Nothing"}
@@ -86,9 +93,9 @@ export function DayTasks({ v, hrefFor }: { v: DayView; hrefFor: (day: string | u
           </section>
         </div>
 
-        <Group title="Finance to do" rows={of("TODO")} empty={c.total ? "Nothing left for Finance." : null} />
-        <Group title="Waiting on others" rows={of("WAITING")} />
-        <Group title="Done" rows={of("DONE")} />
+        <Group id="tasks-todo" title="Finance to do" rows={of("TODO")} empty={c.total ? "Nothing left for Finance." : null} />
+        <Group id="tasks-waiting" title="Waiting on others" rows={of("WAITING")} />
+        <Group id="tasks-done" title="Done" rows={of("DONE")} />
         {v.also.length > 0 && (
           <p className="text-body text-muted-foreground">
             Finance also: {v.also.map((a) => `${a.what.charAt(0).toLowerCase()}${a.what.slice(1)} (${a.n})`).join(", ")}.{" "}
@@ -96,21 +103,14 @@ export function DayTasks({ v, hrefFor }: { v: DayView; hrefFor: (day: string | u
           </p>
         )}
     </SectionCard>
-  );
-}
-
-function Figure({ label, n, bad }: { label: string; n: number; bad?: boolean }) {
-  return (
-    <div>
-      <dt className={LOOK_LABEL}>{label}</dt>
-      <dd className="text-display font-semibold tabular-nums">{bad && n > 0 ? <span className="text-destructive">{n}</span> : n}</dd>
     </div>
   );
 }
 
-const VARIANT: Record<Importance, "default" | "secondary" | "outline"> = { URGENT: "default", IMPORTANT: "secondary", NORMAL: "outline" };
-const Level = ({ r }: { r: Row }) => <Badge variant={VARIANT[r.importance]}>{IMPORTANCE_WORD[r.importance]}</Badge>;
-const Title = ({ r }: { r: Row }) => (r.link ? <Link href={r.link} className="font-medium underline-offset-4 hover:underline">{r.title}</Link> : <span className="font-medium">{r.title}</span>);
+// The design's pastel families: urgent = red, important = gold, normal = grey.
+const VARIANT: Record<Importance, "red" | "gold" | "grey"> = { URGENT: "red", IMPORTANT: "gold", NORMAL: "grey" };
+const Level = ({ r }: { r: Row }) => <Badge variant={VARIANT[r.importance]} dot>{IMPORTANCE_WORD[r.importance]}</Badge>;
+const Title = ({ r }: { r: Row }) => (r.link ? <Link href={r.link} className={`${LOOK_ROW_NAME} underline-offset-4 hover:text-primary hover:underline`}>{r.title}</Link> : <span className={LOOK_ROW_NAME}>{r.title}</span>);
 const Status = ({ r }: { r: Row }) => <span className={r.late && r.state !== "DONE" ? "font-semibold text-destructive" : "text-muted-foreground"}>{r.status.charAt(0).toUpperCase() + r.status.slice(1)}{r.state === "DONE" && r.late ? " (late)" : ""}</span>;
 
 function Depends({ r }: { r: Row }) {
@@ -133,11 +133,11 @@ function Depends({ r }: { r: Row }) {
   );
 }
 
-function Group({ title, rows, empty }: { title: string; rows: Row[]; empty?: string | null }) {
-  if (!rows.length) return empty ? <section className="space-y-2"><h3 className="text-[13.5px] font-bold text-foreground">{title}</h3><p className="text-body text-muted-foreground">{empty}</p></section> : null;
+function Group({ id, title, rows, empty }: { id: string; title: string; rows: Row[]; empty?: string | null }) {
+  if (!rows.length) return empty ? <section id={id} className="scroll-mt-24 space-y-2"><h3 className="text-[13.5px] font-bold text-foreground">{title}</h3><p className="text-body text-muted-foreground">{empty}</p></section> : null;
   const done = rows[0].state === "DONE";
   return (
-    <section className="space-y-2">
+    <section id={id} className="scroll-mt-24 space-y-2">
       <h3 className="text-[13.5px] font-bold text-foreground">
         {title} <span className="font-normal text-muted-foreground">{rows.length}</span>
       </h3>
@@ -167,8 +167,8 @@ function Group({ title, rows, empty }: { title: string; rows: Row[]; empty?: str
         <Table className="table-fixed">
           <TableHeader>
             <TableRow>
-              {!done && <TableHead className="w-28">Importance</TableHead>}
               <TableHead>Task</TableHead>
+              {!done && <TableHead className="w-28">Importance</TableHead>}
               <TableHead className="w-28">With</TableHead>
               {!done && <TableHead className="w-[26%]">Depends on</TableHead>}
               <TableHead className="w-24 text-right">Amount</TableHead>
@@ -178,12 +178,12 @@ function Group({ title, rows, empty }: { title: string; rows: Row[]; empty?: str
           <TableBody>
             {rows.map((r) => (
               <TableRow key={r.key} className="align-top">
-                {!done && <TableCell><Level r={r} /></TableCell>}
                 <TableCell className="whitespace-normal">
                   <Title r={r} />
-                  {r.detail && <span className="block text-meta text-muted-foreground">{r.detail}</span>}
-                  {!done && <span className="block text-meta">{r.why}</span>}
+                  {r.detail && <span className={LOOK_ROW_SUB}>{r.detail}</span>}
+                  {!done && <span className="mt-[3px] block text-[12px] leading-[1.4]">{r.why}</span>}
                 </TableCell>
+                {!done && <TableCell><Level r={r} /></TableCell>}
                 <TableCell className="whitespace-normal font-medium">{r.who}</TableCell>
                 {!done && <TableCell className="whitespace-normal text-meta"><Depends r={r} /></TableCell>}
                 <TableCell className="text-right tabular-nums">{r.amount == null ? "—" : shortRupees(r.amount)}</TableCell>

@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { SectionCard } from "@/components/ui/list-card";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -197,45 +198,51 @@ export function PipelineStageSettings({
   return (
     <div className="space-y-4">
       {/* Stage List */}
-      <div className="rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304]">
-        {stages.map((stage, index) => (
+      <SectionCard
+        title="Deal stages"
+        description={`${stages.length} ${stages.length === 1 ? "stage" : "stages"}, in the order deals move through them`}
+        flush
+        action={
+          <Button onClick={() => setAddDialogOpen(true)} className="gap-2">
+            <Plus className="size-4" />
+            Add stage
+          </Button>
+        }
+      >
+        {stages.map((stage) => (
           <div
             key={stage.id}
-            className={`flex items-center gap-3 px-4 py-3 ${
-              index !== stages.length - 1
-                ? "border-b border-border"
-                : ""
-            }`}
+            className={`flex min-h-[56px] items-center gap-3 border-t border-[color:var(--look-rule,var(--border))] px-[15px] py-2 sm:px-[22px]`}
           >
             {/* Drag Handle Placeholder */}
-            <GripVertical className="size-4 text-muted-foreground/50" />
+            <GripVertical className="size-4 shrink-0 text-muted-foreground/50 max-sm:hidden" />
 
             {/* Color indicator */}
             <div
-              className="size-4 rounded-full shrink-0"
+              className="size-2.5 rounded-full shrink-0"
               style={{ backgroundColor: stage.color }}
             />
 
             {/* Stage Name */}
             <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-2">
-                <span className="text-sm font-medium text-foreground truncate">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <span className="min-w-0 text-[13.5px] font-[650] text-foreground sm:truncate">
                   {stage.name}
                 </span>
                 {stage.isWonStage && (
-                  <Badge className="bg-success/15 text-success text-meta gap-1">
+                  <Badge variant="teal" className="gap-1">
                     <Trophy className="size-2.5" />
                     Won Stage
                   </Badge>
                 )}
                 {stage.isLostStage && (
-                  <Badge className="bg-destructive/15 text-destructive text-meta gap-1">
+                  <Badge variant="red" className="gap-1">
                     <XCircle className="size-2.5" />
                     Lost Stage
                   </Badge>
                 )}
                 {stage.isDefault && (
-                  <Badge variant="secondary" className="text-meta">
+                  <Badge variant="grey">
                     Default
                   </Badge>
                 )}
@@ -243,16 +250,18 @@ export function PipelineStageSettings({
             </div>
 
             {/* Deal Count */}
-            <span className="text-xs text-muted-foreground shrink-0">
+            <span className="shrink-0 text-[13px] tabular-nums text-muted-foreground">
               {stage.dealCount} {stage.dealCount === 1 ? "deal" : "deals"}
             </span>
 
             {/* Actions */}
-            <div className="flex items-center gap-1">
+            <div className="flex shrink-0 items-center sm:gap-1">
               <Button
-                size="icon-xs"
+                size="icon"
                 variant="ghost"
-                className="text-muted-foreground hover:text-muted-foreground"
+                className="size-10 text-muted-foreground hover:text-foreground sm:size-8"
+                aria-label={`Edit ${stage.name}`}
+                title="Edit stage"
                 onClick={() => openEditDialog(stage)}
               >
                 <Pencil className="size-3.5" />
@@ -260,9 +269,10 @@ export function PipelineStageSettings({
 
               {stage.isWonStage || stage.isLostStage ? (
                 <Button
-                  size="icon-xs"
+                  size="icon"
                   variant="ghost"
-                  className="cursor-not-allowed text-muted-foreground/40"
+                  className="size-10 cursor-not-allowed text-muted-foreground/40 sm:size-8"
+                  aria-label="System stages cannot be deleted"
                   disabled
                   title="System stages cannot be deleted"
                 >
@@ -272,9 +282,10 @@ export function PipelineStageSettings({
                 <AlertDialog>
                   <AlertDialogTrigger asChild>
                     <Button
-                      size="icon-xs"
+                      size="icon"
                       variant="ghost"
-                      className="text-muted-foreground hover:text-destructive"
+                      className="size-10 text-muted-foreground hover:text-destructive sm:size-8"
+                      aria-label={`Delete ${stage.name}`}
                       disabled={stage.dealCount > 0}
                       title={
                         stage.dealCount > 0
@@ -315,23 +326,13 @@ export function PipelineStageSettings({
         ))}
 
         {stages.length === 0 && (
-          <div className="flex items-center justify-center py-12">
+          <div className="flex items-center justify-center border-t border-[color:var(--look-rule,var(--border))] py-12">
             <p className="text-sm text-muted-foreground">
               No pipeline stages configured yet.
             </p>
           </div>
         )}
-      </div>
-
-      {/* Add Stage Button */}
-      <Button
-        variant="outline"
-        onClick={() => setAddDialogOpen(true)}
-        className="gap-2"
-      >
-        <Plus className="size-4" />
-        Add stage
-      </Button>
+      </SectionCard>
 
       {/* Add Stage Dialog */}
       <Dialog open={addDialogOpen} onOpenChange={setAddDialogOpen}>

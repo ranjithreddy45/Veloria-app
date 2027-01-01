@@ -2,10 +2,10 @@
 
 import { useState } from "react";
 import { Sparkles, Send, Loader2, RotateCcw, Lock, Pencil } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import { LOOK_BUTTON, LOOK_BUTTON_MAIN, LOOK_LINK, LOOK_TONES } from "@/lib/ui/workspace-look";
 import { toast } from "sonner";
 import {
   generateReplyDrafts,
@@ -109,87 +109,60 @@ export function CopilotPanel({
   }
 
   return (
-    <div
-      className={cn(
-        "rounded-lg border bg-muted/30 p-3",
-        className
-      )}
-    >
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5 text-xs font-medium">
-          <Sparkles className="size-3.5 text-violet-500" />
-          AI Co-pilot
-          {aiOff && variants.length > 0 && (
-            <Badge variant="secondary" className="h-4 px-1.5 text-meta">
-              suggested
-            </Badge>
-          )}
+    <div className={cn("rounded-[11px] border border-border bg-[color:var(--look-band,transparent)] p-3", className)}>
+      <div className="mb-2 flex min-h-8 items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 text-[13px] font-[650] text-foreground">
+          <Sparkles className="size-4 text-primary" aria-hidden />
+          AI co-pilot
+          {aiOff && variants.length > 0 && <Badge variant="grey">Suggested</Badge>}
         </div>
         {variants.length > 0 && (
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-6 px-2 text-meta"
-            onClick={handleGenerate}
-            disabled={generating}
-          >
-            <RotateCcw className="mr-1 size-3" />
+          <button type="button" onClick={handleGenerate} disabled={generating} className={cn(LOOK_LINK, "disabled:opacity-50")}>
+            <RotateCcw className="size-3.5" aria-hidden />
             Regenerate
-          </Button>
+          </button>
         )}
       </div>
 
       {/* Closed-session hint — actual gating happens in the send action. */}
       {!sessionOpen && (
-        <div className="mb-2 flex items-start gap-1.5 rounded bg-amber-50 px-2 py-1.5 text-meta leading-snug text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
-          <Lock className="mt-0.5 size-3 shrink-0" />
+        <div className={cn("mb-2.5 flex items-start gap-1.5 rounded-[8px] px-2.5 py-2 text-[12px] leading-snug", LOOK_TONES.gold)}>
+          <Lock className="mt-0.5 size-3.5 shrink-0" aria-hidden />
           <span>
-            The 24h window is closed — free-text may be rejected by WhatsApp. Use
-            a template from the composer, or send a re-engagement draft below.
+            The 24-hour window is closed, so WhatsApp may reject a reply in your
+            own words. Use a template from the message box, or send one of the
+            drafts below to start the conversation again.
           </span>
         </div>
       )}
 
       {variants.length === 0 ? (
-        <Button
-          variant="outline"
-          size="sm"
-          className="w-full text-xs"
-          onClick={handleGenerate}
-          disabled={generating}
-        >
+        <button type="button" onClick={handleGenerate} disabled={generating} className={cn(LOOK_BUTTON, "w-full")}>
           {generating ? (
             <>
-              <Loader2 className="mr-1.5 size-3.5 animate-spin" />
-              Drafting replies...
+              <Loader2 className="size-4 animate-spin" aria-hidden />
+              Drafting replies…
             </>
           ) : (
             <>
-              <Sparkles className="mr-1.5 size-3.5" />
+              <Sparkles className="size-4" aria-hidden />
               Draft replies
             </>
           )}
-        </Button>
+        </button>
       ) : (
-        <div className="space-y-2">
+        <div className="space-y-2.5">
           {variants.map((variant, idx) => (
-            <div
-              key={idx}
-              className="rounded-md border bg-background p-2"
-            >
-              <div className="mb-1 flex items-center gap-1.5">
-                <Badge
-                  variant="outline"
-                  className="h-4 px-1.5 text-meta font-medium"
-                >
-                  {variant.tone}
-                </Badge>
-                <span className="flex items-center gap-1 text-meta text-muted-foreground">
-                  <Pencil className="size-2.5" />
-                  editable
+            <div key={idx} className="rounded-[9px] border border-border bg-card p-2.5">
+              <div className="mb-1.5 flex items-center gap-2">
+                <Badge variant="pink">{variant.tone}</Badge>
+                <span className="flex items-center gap-1 text-[11.5px] text-muted-foreground">
+                  <Pencil className="size-3" aria-hidden />
+                  You can edit this
                 </span>
               </div>
               <Textarea
+                aria-label={`${variant.tone} reply`}
                 value={drafts[idx] ?? ""}
                 onChange={(e) =>
                   setDrafts((prev) => {
@@ -198,13 +171,13 @@ export function CopilotPanel({
                     return next;
                   })
                 }
-                className="min-h-[60px] resize-none text-sm"
+                className="min-h-[60px] resize-none bg-card text-sm"
                 disabled={sentDraft}
               />
-              <div className="mt-1.5 flex justify-end">
-                <Button
-                  size="sm"
-                  className="h-7 bg-emerald-600 text-xs hover:bg-emerald-700"
+              <div className="mt-2 flex justify-end">
+                <button
+                  type="button"
+                  className={cn(LOOK_BUTTON_MAIN, "h-9 px-3 text-[13px]")}
                   onClick={() => handleSend(idx)}
                   disabled={
                     sentDraft ||
@@ -213,18 +186,18 @@ export function CopilotPanel({
                   }
                 >
                   {sendingIdx === idx ? (
-                    <Loader2 className="mr-1 size-3 animate-spin" />
+                    <Loader2 className="size-3.5 animate-spin" aria-hidden />
                   ) : (
-                    <Send className="mr-1 size-3" />
+                    <Send className="size-3.5" aria-hidden />
                   )}
                   Send this
-                </Button>
+                </button>
               </div>
             </div>
           ))}
           {sentDraft && (
-            <p className="text-center text-meta text-muted-foreground">
-              Reply sent. Generate fresh drafts to continue.
+            <p className="text-center text-[12px] text-muted-foreground">
+              Reply sent. Draft again to continue.
             </p>
           )}
         </div>

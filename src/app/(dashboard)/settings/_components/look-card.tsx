@@ -7,7 +7,7 @@ import { LOOK_CARD } from "@/lib/ui/workspace-look";
 // ------------------------------------------------------------
 // Same layout as <Card> (a column, 24px gap, 24px top and bottom padding) so
 // CardHeader / CardTitle / CardContent keep working inside it, but drawn as
-// the white card from /leads and /dashboard: 17px corners, a 1px border and a
+// the white card of the owner's design: 15px corners, a 1px border and a
 // very soft shadow (LOOK_CARD). The shared <Card> keeps its glass material
 // because the finished pages use it; pages in the settings, reports and BD
 // groups import this one under the name Card instead.

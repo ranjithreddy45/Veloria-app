@@ -3,20 +3,31 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Loader2 } from "lucide-react";
+import { CalendarDays, CheckCircle2, Loader2, ShieldAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Face, SectionCard } from "@/components/ui/list-card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { approvePayments } from "@/actions/finance-ops.actions";
 import { shortRupees } from "@/lib/finance-ops/checks";
 import type { RunView } from "@/lib/finance-ops/server/views";
-import { CARD_LOOK } from "@/app/(dashboard)/finance/_lib/look";
+import { RunBanner } from "@/app/(dashboard)/finance/_components/run-banner";
+import { LOOK_LINE, LOOK_ROW_NAME, LOOK_ROW_SUB } from "@/lib/ui/workspace-look";
 
 type Data = { runs: RunView[]; bank: { amount: number; asOf: string; adjusted?: boolean } | null };
 
 export function ApprovePayments({ data }: { data: Data }) {
   if (data.runs.length === 0) {
-    return <p className="text-muted-foreground text-body">No payments are waiting for you. Finance prepares the Monday and Thursday runs.</p>;
+    return (
+      <SectionCard>
+        <EmptyState
+          icon={<CheckCircle2 className="size-5" />}
+          title="No payments are waiting for you"
+          description="Finance prepares the Monday and Thursday runs. A run shows here once it is sent to you."
+        />
+      </SectionCard>
+    );
   }
   return (
     <div className="space-y-8">
@@ -59,65 +70,87 @@ function Run({ run, bank }: { run: RunView; bank: Data["bank"] }) {
   const label = done != null ? `Approved, ${shortRupees(done)}` : n ? `Approve ${n} ${n === 1 ? "payment" : "payments"}, ${shortRupees(sum)}` : "Pick at least one payment";
 
   return (
-    <section className="space-y-4">
-      <div>
-        <h2 className="text-[15.5px] font-bold leading-snug tracking-[-0.01em] text-foreground">{run.title}</h2>
-        <p className="text-muted-foreground text-meta">
-          {bank
-            ? `Bank after paying all: ${shortRupees(bank.amount - allReady)} (statement of ${new Date(bank.asOf).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" })}${bank.adjusted ? ", with money in and out since" : ""})`
-            : "Bank balance unknown: no bank statement has been imported yet."}
-          {" · "}Prepared by {run.preparedBy}
-          {run.reason ? ` · Outside a run: ${run.reason}` : ""}
-        </p>
-      </div>
+    <section className="space-y-4" aria-label={run.title}>
+      <RunBanner
+        icon={<CalendarDays />}
+        title={run.title}
+        sub={
+          <>
+            Prepared by {run.preparedBy}
+            {run.reason ? ` · Outside a run: ${run.reason}` : ""}
+          </>
+        }
+        figure={shortRupees(allReady)}
+        figureLabel="Ready to approve"
+      />
 
-      <Card className={CARD_LOOK}>
-        <CardContent className="space-y-1 p-4">
-          <p className="text-meta font-semibold text-muted-foreground">
-            {ready.length > 0 && ready.every((r) => r.outsideRunOnly) ? "Advance: no bill yet, the other checks passed" : "Ready, every check passed"}
-          </p>
-          {ready.length === 0 && <p className="text-body text-muted-foreground py-2">Nothing in this run has passed every check.</p>}
-          {ready.map((r) => (
-            <label key={r.id} className="flex cursor-pointer items-center gap-3 rounded-md px-1 py-2 hover:bg-muted/50">
-              <Checkbox checked={!!on[r.id]} onCheckedChange={(v) => { setDone(null); setOn((s) => ({ ...s, [r.id]: v === true })); }} />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-body font-medium">{r.payee}</span>
-                <span className="block truncate text-meta text-muted-foreground">{r.why}{r.billNumber ? ` · ${r.billNumber}` : ""}</span>
-              </span>
-              <span className="text-body font-semibold tabular-nums">{shortRupees(r.amount)}</span>
-            </label>
-          ))}
-        </CardContent>
-      </Card>
-
-      {held.length > 0 && (
-        <Card className={CARD_LOOK}>
-          <CardContent className="space-y-1 p-4">
-            <p className="text-meta font-semibold text-muted-foreground">Held by the system</p>
-            {held.map((r) => (
-              <div key={r.id} className="flex items-center gap-3 px-1 py-2 opacity-80">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(320px,400px)] lg:items-start">
+        <div className="min-w-0 space-y-6">
+          <SectionCard
+            title={ready.length > 0 && ready.every((r) => r.outsideRunOnly) ? "Advance: no bill yet, the other checks passed" : "Ready, every check passed"}
+            action={<span className="text-[12.5px] text-muted-foreground">{ready.length} {ready.length === 1 ? "item" : "items"}</span>}
+            flush
+          >
+            {ready.length === 0 && (
+              <EmptyState
+                icon={<ShieldAlert className="size-5" />}
+                title="Nothing has passed every check"
+                description="The payments in this run are held. Finance clears the reasons listed below."
+              />
+            )}
+            {ready.map((r) => (
+              <label key={r.id} className={`${LOOK_LINE} cursor-pointer ${on[r.id] ? "bg-accent/60" : ""}`}>
+                <Checkbox checked={!!on[r.id]} onCheckedChange={(v) => { setDone(null); setOn((s) => ({ ...s, [r.id]: v === true })); }} />
+                <Face name={r.payee} className="max-sm:hidden" />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-body font-medium">{r.payee}</span>
-                  <span className="block text-meta text-destructive">{r.reasons.join(" · ")}</span>
+                  <span className={`${LOOK_ROW_NAME} truncate`}>{r.payee}</span>
+                  <span className={`${LOOK_ROW_SUB} truncate`}>{r.why}{r.billNumber ? ` · ${r.billNumber}` : ""}</span>
                 </span>
-                <span className="text-body tabular-nums">{shortRupees(r.amount)}</span>
-              </div>
+                <b className="shrink-0 text-[13.5px] tabular-nums text-foreground">{shortRupees(r.amount)}</b>
+                <Badge variant={r.outsideRunOnly ? "gold" : "teal"} dot className="max-sm:hidden">{r.outsideRunOnly ? "Advance" : "Ready"}</Badge>
+              </label>
             ))}
-          </CardContent>
-        </Card>
-      )}
+          </SectionCard>
 
-      {approved.length > 0 && (
-        <p className="text-meta text-muted-foreground">
-          Already approved in this run: {approved.length}, {shortRupees(approved.reduce((t, r) => t + r.amount, 0))}. Finance pays them and records the proof.
-        </p>
-      )}
+          {held.length > 0 && (
+            <SectionCard title="Held by the system" action={<span className="text-[12.5px] text-muted-foreground">{held.length} {held.length === 1 ? "item" : "items"}</span>} flush>
+              {held.map((r) => (
+                <div key={r.id} className={`${LOOK_LINE} hover:bg-transparent`}>
+                  <Face name={r.payee} className="max-sm:hidden" />
+                  <span className="min-w-0 flex-1">
+                    <span className={`${LOOK_ROW_NAME} truncate`}>{r.payee}</span>
+                    <span className={`${LOOK_ROW_SUB} text-destructive!`}>{r.reasons.join(" · ")}</span>
+                  </span>
+                  <span className="shrink-0 text-[13.5px] tabular-nums">{shortRupees(r.amount)}</span>
+                  <Badge variant="red" dot className="max-sm:hidden">Held</Badge>
+                </div>
+              ))}
+            </SectionCard>
+          )}
+        </div>
 
-      {ready.length > 0 && (
-        <Button className="w-full" size="lg" disabled={!n || busy || done != null} onClick={send}>
-          {busy && <Loader2 className="size-4 animate-spin" />} {label}
-        </Button>
-      )}
+        <SectionCard title="Approve" className="lg:sticky lg:top-24">
+          <p className="font-serif text-[34px] font-[510] leading-none tracking-[-0.04em] tabular-nums text-primary">{shortRupees(sum)}</p>
+          <p className="mt-2 text-[12.5px] text-muted-foreground">
+            {n} of {ready.length} {ready.length === 1 ? "payment" : "payments"} picked
+          </p>
+          <p className="mt-4 rounded-[11px] bg-muted/60 px-3.5 py-3 text-[12.5px] leading-relaxed text-muted-foreground">
+            {bank
+              ? `Bank after paying all: ${shortRupees(bank.amount - allReady)} (statement of ${new Date(bank.asOf).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" })}${bank.adjusted ? ", with money in and out since" : ""})`
+              : "Bank balance unknown: no bank statement has been imported yet."}
+          </p>
+          {approved.length > 0 && (
+            <p className="mt-3 text-[12.5px] leading-relaxed text-muted-foreground">
+              Already approved in this run: {approved.length}, {shortRupees(approved.reduce((t, r) => t + r.amount, 0))}. Finance pays them and records the proof.
+            </p>
+          )}
+          {ready.length > 0 && (
+            <Button className="mt-4 h-11 w-full" size="lg" disabled={!n || busy || done != null} onClick={send}>
+              {busy && <Loader2 className="size-4 animate-spin" />} {label}
+            </Button>
+          )}
+        </SectionCard>
+      </div>
     </section>
   );
 }

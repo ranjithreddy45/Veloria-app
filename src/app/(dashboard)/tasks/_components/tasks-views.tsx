@@ -1,5 +1,6 @@
 "use client";
 
+import * as React from "react";
 import { LayoutList, KanbanIcon } from "lucide-react";
 
 import { ListBody, ListCard, ListTab, ListTabs } from "@/components/ui/list-card";
@@ -22,10 +23,41 @@ interface TasksViewsProps {
   tasks: TaskItem[];
 }
 
+type Tab = "all" | "open" | "today" | "overdue" | "done";
+
+/** The local day a date falls on, as YYYY-MM-DD. */
+function dayKey(d: Date): string {
+  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+}
+
 export function TasksViews({ tasks }: TasksViewsProps) {
   const [view, setView] = useRememberedState<View>("tasks-views:view", "list", {
     accept: (v) => v === "list" || v === "board",
   });
+
+  // The design's pill tabs. They only narrow the tasks already on the page.
+  const [tab, setTab] = React.useState<Tab>("all");
+  const groups = React.useMemo(() => {
+    const now = new Date();
+    const today = dayKey(now);
+    const open = tasks.filter((t) => t.status !== "DONE");
+    return {
+      all: tasks,
+      open,
+      today: open.filter((t) => t.dueDate != null && dayKey(new Date(t.dueDate)) === today),
+      overdue: open.filter((t) => t.dueDate != null && new Date(t.dueDate).getTime() < now.getTime()),
+      done: tasks.filter((t) => t.status === "DONE"),
+    } satisfies Record<Tab, TaskItem[]>;
+  }, [tasks]);
+  const shown = groups[tab];
+
+  const TABS: { value: Tab; label: string }[] = [
+    { value: "all", label: "All tasks" },
+    { value: "open", label: "Open" },
+    { value: "today", label: "Due today" },
+    { value: "overdue", label: "Overdue" },
+    { value: "done", label: "Done" },
+  ];
 
   const tabs = (
     <ListTabs
@@ -42,19 +74,21 @@ export function TasksViews({ tasks }: TasksViewsProps) {
         />
       }
     >
-      <ListTab active count={tasks.length}>
-        All tasks
-      </ListTab>
+      {TABS.map((t) => (
+        <ListTab key={t.value} active={tab === t.value} count={groups[t.value].length} onClick={() => setTab(t.value)}>
+          {t.label}
+        </ListTab>
+      ))}
     </ListTabs>
   );
 
-  if (view === "list") return <TaskList tasks={tasks} tabs={tabs} />;
+  if (view === "list") return <TaskList tasks={shown} tabs={tabs} />;
 
   return (
     <ListCard>
       {tabs}
       <ListBody className="py-4 md:border-t-0 md:p-[18px]">
-        <TasksBoardView tasks={tasks} />
+        <TasksBoardView tasks={shown} />
       </ListBody>
     </ListCard>
   );

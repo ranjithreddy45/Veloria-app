@@ -9,16 +9,13 @@ import {
   MessageSquare,
   Star,
   Send,
-  Hourglass,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  Card,
-  CardContent,
-} from "@/components/ui/card";
 import { StatTile } from "@/components/ui/stat-tile";
+import { EmptyState } from "@/components/ui/empty-state";
+import { LOOK_CARD } from "@/lib/ui/workspace-look";
 import {
   Dialog,
   DialogContent,
@@ -35,7 +32,6 @@ import { ReviewCard } from "@/components/shared/review-card";
 import { approveReview, respondToReview } from "@/actions/review.actions";
 import { formatDate } from "@/lib/utils";
 import { useRememberedState } from "@/hooks/use-remembered-state";
-import { REVIEW_RATING_COLORS } from "@/lib/constants";
 import { ListCard, ListSearch, ListTabsList, ListTabsTrigger, ListToolbar } from "@/components/ui/list-card";
 
 // ============================================================
@@ -154,31 +150,24 @@ export function ReviewsModerationList({
   return (
     <div className="space-y-6">
       {/* Rating Summary */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
         <StatTile
           label="Average rating"
           value={stats.average ? stats.average.toFixed(1) : "—"}
-          accent="amber"
-          icon={<Star className="size-4" />}
           sub="out of 5 stars"
         />
         <StatTile
           label="Total reviews"
           value={stats.total}
-          accent="indigo"
-          icon={<MessageSquare className="size-4" />}
           sub="all time"
         />
         <StatTile
           label="Pending moderation"
           value={pendingReviews.length}
-          accent="gold"
-          icon={<Hourglass className="size-4" />}
           sub="awaiting review"
         />
-        <Card className="gap-0 py-0">
-          <CardContent className="px-5 py-5">
-            <p className="mb-2 text-body font-semibold tracking-[-0.01em] text-foreground">
+        <div className={`${LOOK_CARD} p-4 sm:p-5`}>
+            <p className="mb-2 text-[13px] font-[560] text-[color:var(--look-label,var(--muted-foreground))]">
               Rating distribution
             </p>
             <div className="space-y-1">
@@ -188,25 +177,24 @@ export function ReviewsModerationList({
                 return (
                   <div key={star} className="flex items-center gap-2 text-xs">
                     <span
-                      className={`w-4 text-right font-medium tabular-nums ${REVIEW_RATING_COLORS[star] ?? ""}`}
+                      className="w-4 text-right font-medium tabular-nums text-foreground"
                     >
                       {star}
                     </span>
-                    <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
+                    <div className="h-[5px] flex-1 overflow-hidden rounded-full bg-[#f1ecee] dark:bg-white/10">
                       <div
-                        className="h-full rounded-full bg-gradient-to-r from-amber-400 to-yellow-300 transition-all"
+                        className="h-full rounded-full bg-[#d99225] transition-all"
                         style={{ width: `${pct}%` }}
                       />
                     </div>
-                    <span className="w-6 text-right tabular-nums text-muted-foreground/70">
+                    <span className="w-6 text-right tabular-nums text-muted-foreground">
                       {count}
                     </span>
                   </div>
                 );
               })}
             </div>
-          </CardContent>
-        </Card>
+        </div>
       </div>
 
       {/* Tabs */}
@@ -235,17 +223,12 @@ export function ReviewsModerationList({
         <div className="border-t border-border pt-4 md:p-[18px]">
         <TabsContent value="pending" className="space-y-4">
           {pendingReviews.length === 0 ? (
-            <Card className="gap-0 py-0">
-              <CardContent className="flex flex-col items-center justify-center px-5 py-12 text-center">
-                <CheckCircle2 className="size-10 text-emerald-400" />
-                <h3 className="mt-3 text-sm font-semibold text-foreground">
-                  All caught up
-                </h3>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  No reviews pending moderation.
-                </p>
-              </CardContent>
-            </Card>
+            <EmptyState
+              icon={<CheckCircle2 />}
+              tone="success"
+              title="All caught up"
+              description="No reviews are waiting for a decision. New ones show here before they go public."
+            />
           ) : (
             pendingReviews.map((review) => (
               <div key={review.id} className="space-y-2">
@@ -254,7 +237,7 @@ export function ReviewsModerationList({
                   <Button
                     size="sm"
                     variant="outline"
-                    className="gap-1.5 text-green-700 border-green-200 hover:bg-green-50"
+                    className="gap-1.5 border-[#bfe3d6] text-[#166650] hover:bg-[#e2f3ed] hover:text-[#166650] dark:border-[#249a77]/40 dark:text-[#8fdcc3] dark:hover:bg-[#249a77]/20"
                     disabled={isPending}
                     onClick={() => handleApprove(review.id, true)}
                   >
@@ -264,7 +247,7 @@ export function ReviewsModerationList({
                   <Button
                     size="sm"
                     variant="outline"
-                    className="gap-1.5 text-red-700 border-red-200 hover:bg-red-50"
+                    className="gap-1.5 border-[#f3c9cf] text-[#a92c3d] hover:bg-[#ffeded] hover:text-[#a92c3d] dark:border-[#df596e]/40 dark:text-[#f5a9b4] dark:hover:bg-[#df596e]/20"
                     disabled={isPending}
                     onClick={() => handleApprove(review.id, false)}
                   >
@@ -349,17 +332,11 @@ export function ReviewsModerationList({
 
         <TabsContent value="approved" className="space-y-4">
           {approvedReviews.length === 0 ? (
-            <Card className="gap-0 py-0">
-              <CardContent className="flex flex-col items-center justify-center px-5 py-12 text-center">
-                <Star className="size-10 text-muted-foreground/40" />
-                <h3 className="mt-3 text-sm font-semibold text-foreground">
-                  No approved reviews
-                </h3>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  Approved reviews will appear here.
-                </p>
-              </CardContent>
-            </Card>
+            <EmptyState
+              icon={<Star />}
+              title="No approved reviews"
+              description="Approve a review on the Pending tab and it shows here and in the customer app."
+            />
           ) : (
             approvedReviews.map((review) => (
               <div key={review.id} className="space-y-2">
@@ -368,7 +345,7 @@ export function ReviewsModerationList({
                   <Button
                     size="sm"
                     variant="outline"
-                    className="gap-1.5 text-red-700 border-red-200 hover:bg-red-50"
+                    className="gap-1.5 border-[#f3c9cf] text-[#a92c3d] hover:bg-[#ffeded] hover:text-[#a92c3d] dark:border-[#df596e]/40 dark:text-[#f5a9b4] dark:hover:bg-[#df596e]/20"
                     disabled={isPending}
                     onClick={() => handleApprove(review.id, false)}
                   >

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Activity, CalendarClock, ChevronDown, Hash, IndianRupee, Percent } from "lucide-react";
 import { StatTile } from "@/components/ui/stat-tile";
+import { MetricStrip } from "@/components/ui/metric-strip";
 import { drillHref, metricMeaning, metricTone, type DashboardFilter, type DateRange, type MetricTone, type MetricUnit, type MetricValue } from "@/lib/hr-ops/dashboards";
 import { currentRange } from "@/lib/hr-ops/dashboard-query";
 import { deltaIntent, fmtDelta, fmtValue } from "@/lib/hr-ops/dashboard-format";
@@ -52,7 +53,7 @@ export function MetricTile({ m, filter, meaning }: { m: MetricValue; filter: Das
   return (
     <Link
       href={drillFor(m, filter)}
-      className="block rounded-[22px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="block rounded-[var(--look-r-card,22px)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       aria-label={`${m.label}: ${empty ? "no data yet" : shown}${m.snapshot ? " right now" : ""}, ${records(m.refs.length)}. Open the records.`}
     >
       <StatTile
@@ -67,11 +68,14 @@ export function MetricTile({ m, filter, meaning }: { m: MetricValue; filter: Das
   );
 }
 
-export function MetricGrid({ metrics, filter, meanings = {} }: { metrics: MetricValue[]; filter: DashboardFilter; meanings?: Record<string, string> }) {
+/** The headline numbers: a row of tiles, or with `strip` one joined card (the design's strip). */
+export function MetricGrid({ metrics, filter, meanings = {}, strip = false }: { metrics: MetricValue[]; filter: DashboardFilter; meanings?: Record<string, string>; strip?: boolean }) {
   if (!metrics.length) return null;
+  const tiles = metrics.map((m) => <MetricTile key={m.key} m={m} filter={filter} meaning={meanings[m.key]} />);
+  if (strip) return <MetricStrip>{tiles}</MetricStrip>;
   return (
-    <div className={`grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 ${metrics.length >= 4 ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}>
-      {metrics.map((m) => <MetricTile key={m.key} m={m} filter={filter} meaning={meanings[m.key]} />)}
+    <div className={`grid grid-cols-2 gap-3 lg:gap-4 ${metrics.length >= 4 ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}>
+      {tiles}
     </div>
   );
 }
@@ -87,22 +91,22 @@ export function MetricTable({ metrics, filter, title = "All figures", open = fal
   const before = previousLabel(filter.range, filter.asOf);
   return (
     <details className={`group ${LOOK_CARD}`} open={open || undefined}>
-      <summary className={`flex min-h-[54px] cursor-pointer list-none items-center gap-2 rounded-[16px] px-5 py-3 hover:text-primary group-open:rounded-b-none ${LOOK_CARD_TITLE} [&::-webkit-details-marker]:hidden`}>
+      <summary className={`flex min-h-[54px] cursor-pointer list-none items-center gap-2 rounded-[14px] px-[15px] py-3 sm:px-[22px] hover:text-primary group-open:rounded-b-none ${LOOK_CARD_TITLE} [&::-webkit-details-marker]:hidden`}>
         <ChevronDown className="size-4 shrink-0 -rotate-90 text-muted-foreground transition-transform group-open:rotate-0" aria-hidden />
         <span className="group-open:hidden">Show {title.toLowerCase()} ({metrics.length})</span>
         <span className="hidden group-open:inline">{title} ({metrics.length})</span>
       </summary>
-      <div className="border-t border-border">
-        <div className="hidden grid-cols-[minmax(0,1fr)_9rem_9rem] items-center gap-3 border-b border-border bg-muted/30 px-5 py-2.5 text-[12px] font-semibold text-muted-foreground sm:grid">
+      <div className="border-t border-[color:var(--look-rule,var(--border))]">
+        <div className="hidden h-[41px] grid-cols-[minmax(0,1fr)_9rem_9rem] items-center gap-3 border-b border-[color:var(--look-rule,var(--border))] bg-[color:var(--look-band,transparent)] px-[22px] text-[11.25px] font-[650] uppercase tracking-[0.038em] text-[#756972] dark:text-muted-foreground sm:grid">
           <span>Figure</span>
           <span>Now</span>
           <span>{before}</span>
         </div>
-        <ul className="divide-y divide-border">
+        <ul className="divide-y divide-[color:var(--look-rule,var(--border))]">
           {metrics.map((m) => {
             const empty = m.value == null;
             return (
-              <li key={m.key} className="grid gap-1 px-5 py-3 sm:grid-cols-[minmax(0,1fr)_9rem_9rem] sm:gap-3">
+              <li key={m.key} className="grid gap-1 px-[15px] py-3 sm:grid-cols-[minmax(0,1fr)_9rem_9rem] sm:gap-3 sm:px-[22px]">
                 <div className="min-w-0">
                   <p className="text-body font-medium">{m.label}</p>
                   <p className="text-meta text-muted-foreground" title={m.formula}>{metricMeaning(m.key)}</p>
@@ -147,7 +151,7 @@ export function MetricTable({ metrics, filter, title = "All figures", open = fal
 
 export function NoFigures({ text }: { text: string }) {
   return (
-    <p className={`flex items-center gap-2 px-5 py-3.5 text-[13px] text-muted-foreground ${LOOK_CARD}`}>
+    <p className={`flex items-center gap-2 px-[15px] py-3.5 text-[13px] text-muted-foreground sm:px-[22px] ${LOOK_CARD}`}>
       <Activity className="size-4" aria-hidden /> {text}
     </p>
   );

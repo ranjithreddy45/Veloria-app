@@ -152,7 +152,7 @@ export function MacrosManager() {
 
   if (loading) {
     return (
-      <div className="rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304] p-4">
+      <div className="rounded-[13px] border border-border bg-card shadow-[0_3px_5px_-3px_#4e35430b,0_1px_2px_#30212d04] sm:rounded-[15px] p-4">
         <div className="space-y-3">
           <Skeleton className="h-4 w-40" />
           <Skeleton className="h-20 w-full rounded-xl" />
@@ -226,7 +226,7 @@ export function MacrosManager() {
                     return (
                       <div
                         key={macro.id}
-                        className="rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304] transition-shadow hover:shadow-card-hover"
+                        className="rounded-[13px] border border-border bg-card shadow-[0_3px_5px_-3px_#4e35430b,0_1px_2px_#30212d04] sm:rounded-[15px] transition-shadow hover:shadow-card-hover"
                       >
                         <div className="p-4 sm:p-5">
                           <div className="flex items-start justify-between gap-4">

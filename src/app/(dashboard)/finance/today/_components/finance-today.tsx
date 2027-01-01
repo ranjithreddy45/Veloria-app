@@ -4,9 +4,13 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Loader2, MoreHorizontal } from "lucide-react";
+import { CalendarClock, CheckCircle2, Clock, Loader2, MoreHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { EmptyState } from "@/components/ui/empty-state";
+import { IconTile, ListRow, SectionCard } from "@/components/ui/list-card";
+import { MetricStrip } from "@/components/ui/metric-strip";
+import { StatTile } from "@/components/ui/stat-tile";
 import { Progress } from "@/components/ui/progress";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -19,7 +23,8 @@ import { askAboutItem, giveDate, mdDecide, recordCall, resolveItem } from "@/act
 import { shortRupees } from "@/lib/finance-ops/checks";
 import type { ItemView, TodayView } from "@/lib/finance-ops/server/today";
 import { dayLabel } from "@/lib/finance-ops/chase";
-import { CARD_LOOK } from "@/app/(dashboard)/finance/_lib/look";
+import { CARD_ROW, PHONE_TAPS } from "@/app/(dashboard)/finance/_lib/look";
+import { LOOK_HERO, LOOK_HERO_EYEBROW, LOOK_HERO_FIGURE, LOOK_ROW_NAME, LOOK_ROW_SUB } from "@/lib/ui/workspace-look";
 
 type Mode = "call" | "ask" | "date" | "resolve" | "payby" | "allow" | "credit";
 type Open = { mode: Mode; item: ItemView } | null;
@@ -33,112 +38,142 @@ export function FinanceToday({ data, isMd, isFinance, meId }: { data: TodayView;
 
   return (
     <div className="space-y-6">
-      <Card className={CARD_LOOK}>
-        <CardContent className="space-y-3 p-5">
-          <p className="text-meta text-muted-foreground">Today, {data.dayLabel}</p>
-          {c.events === 0 ? (
-            <p className="text-[15.5px] font-bold leading-snug tracking-[-0.01em] text-foreground">No events in the next 7 days</p>
-          ) : (
-            <>
-              <div>
-                <p className="text-display font-semibold tabular-nums">{shortRupees(c.toCollect)} to collect</p>
-                <p className="text-body text-muted-foreground">
-                  {c.events} {c.events === 1 ? "event" : "events"} in the next 7 days
-                </p>
-              </div>
-              <Progress value={pct} aria-label="Collected so far" />
-              <p className="text-meta text-muted-foreground tabular-nums">
-                {shortRupees(c.collected)} of {shortRupees(c.total)} collected
-              </p>
-            </>
-          )}
-        </CardContent>
-      </Card>
+      <MetricStrip>
+        {isMd && <StatTile label="Needs the MD" value={data.forMd.length + data.creditWaiting.length} sub="Waiting for a decision" />}
+        <StatTile label="Act now" value={data.actNow.length} sub={data.actNow.length === 0 ? "Nothing is urgent" : "Most urgent on top"} />
+        <StatTile label="Waiting" value={data.waiting.length} sub="On a date or a person" />
+        <StatTile
+          label="Left to explain"
+          value={data.unexplained}
+          sub={data.unexplained > 0 ? "Receipts and bank lines not matched" : data.closedToday ? "Today is closed" : "Every receipt is matched"}
+          href="/finance/daily-close"
+        />
+        <StatTile label="Due next" value={data.dueNext.length} sub={data.dueNext.length === 0 ? "No instalments are due" : data.dueNext.length === 1 ? "Instalment coming up" : "Instalments coming up"} />
+      </MetricStrip>
 
-      {isMd && data.forMd.length > 0 && (
-        <Section title="Needs the MD" right={`${data.forMd.length} open`}>
-          {data.forMd.map((i) => (
-            <Row key={i.id} item={i}>
-              {i.rule === "BALANCE_3" && !i.mdDecision ? (
-                <div className="flex gap-2">
-                  <Button size="sm" onClick={() => setOpen({ mode: "payby", item: i })}>Set a pay-by date</Button>
-                  <Button size="sm" variant="outline" onClick={() => setOpen({ mode: "allow", item: i })}>Allow unpaid</Button>
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(320px,400px)] lg:grid-rows-[auto_1fr] lg:items-start">
+        {/* The money to collect for the next 7 days: the page's one big number. */}
+        <div className={`${LOOK_HERO} lg:col-start-2 lg:row-start-1`}>
+          <div>
+            <p className={LOOK_HERO_EYEBROW}>To collect · next 7 days</p>
+            {c.events === 0 ? (
+              <p className="mt-3 text-[17px] font-[640] leading-snug tracking-[-0.02em]">No events in the next 7 days</p>
+            ) : (
+              <p className={`${LOOK_HERO_FIGURE} mt-2 tabular-nums`}>{shortRupees(c.toCollect)}</p>
+            )}
+          </div>
+          <div>
+            {c.events > 0 && (
+              <>
+                <div className="flex items-baseline justify-between gap-3">
+                  <p className="text-[16px] font-[650] tracking-[-0.02em]">{pct}% collected</p>
+                  <p className="text-[12.5px] text-white/75">
+                    {c.events} {c.events === 1 ? "event" : "events"}
+                  </p>
                 </div>
-              ) : i.mdDecision ? (
-                <span className="text-meta text-muted-foreground">{i.mdDecision === "ALLOWED" ? "You allowed it" : `Pay by ${i.promisedDate}`}</span>
-              ) : i.link ? (
-                <Button size="sm" variant="outline" asChild><Link href={i.link}>Open</Link></Button>
-              ) : null}
-            </Row>
-          ))}
-        </Section>
-      )}
+                <Progress value={pct} aria-label="Collected so far" className="mt-2.5 h-1.5 bg-white/20 [&>[data-slot=progress-indicator]]:bg-[#f5d5ab]" />
+                <p className="mt-2.5 text-[12.5px] tabular-nums text-white/75">
+                  {shortRupees(c.collected)} of {shortRupees(c.total)} collected
+                </p>
+              </>
+            )}
+            <p className="mt-3 text-[12.5px] text-white/75">Today, {data.dayLabel}</p>
+          </div>
+        </div>
 
-      {isMd && data.creditWaiting.length > 0 && (
-        <Section title="Corporate credit waiting for you" right={`${data.creditWaiting.length}`}>
-          {data.creditWaiting.map((c) => (
-            <CreditRow key={c.invoiceId} c={c} canApprove={c.addedById !== meId} />
-          ))}
-        </Section>
-      )}
+        <div className={`min-w-0 space-y-6 lg:col-start-1 lg:row-span-2 lg:row-start-1 ${PHONE_TAPS}`}>
+          {isMd && data.forMd.length > 0 && (
+            <Section title="Needs the MD" right={`${data.forMd.length} open`}>
+              {data.forMd.map((i) => (
+                <Row key={i.id} item={i}>
+                  {i.rule === "BALANCE_3" && !i.mdDecision ? (
+                    <div className="flex shrink-0 flex-wrap gap-2">
+                      <Button size="sm" onClick={() => setOpen({ mode: "payby", item: i })}>Set a pay-by date</Button>
+                      <Button size="sm" variant="outline" onClick={() => setOpen({ mode: "allow", item: i })}>Allow unpaid</Button>
+                    </div>
+                  ) : i.mdDecision ? (
+                    <span className="text-[12px] text-muted-foreground">{i.mdDecision === "ALLOWED" ? "You allowed it" : `Pay by ${i.promisedDate}`}</span>
+                  ) : i.link ? (
+                    <Button size="sm" variant="outline" asChild><Link href={i.link}>Open</Link></Button>
+                  ) : null}
+                </Row>
+              ))}
+            </Section>
+          )}
 
-      <Section title="Act now" right={data.actNow.length ? `${data.actNow.length} open` : undefined}>
-        {data.actNow.length === 0 ? (
-          <p className="py-3 text-body text-muted-foreground">Nothing needs action right now.</p>
-        ) : (
-          data.actNow.map((i) => (
-            <Row key={i.id} item={i}>
-              {isFinance || isMd ? <ItemButtons item={i} onPick={(mode) => setOpen({ mode, item: i })} /> : null}
-            </Row>
-          ))
-        )}
-      </Section>
+          {isMd && data.creditWaiting.length > 0 && (
+            <Section title="Corporate credit waiting for you" right={`${data.creditWaiting.length}`}>
+              {data.creditWaiting.map((c) => (
+                <CreditRow key={c.invoiceId} c={c} canApprove={c.addedById !== meId} />
+              ))}
+            </Section>
+          )}
 
-      {data.unexplained > 0 && (
-        <Link href="/finance/daily-close" className="block">
-          <Card className={`${CARD_LOOK} hover:bg-muted/40`}>
-            <CardContent className="flex items-center justify-between gap-3 p-4">
-              <span>
-                <span className="block text-body font-medium">
-                  {data.unexplained} left to explain: receipts and bank lines not matched
-                </span>
-                <span className="block text-meta text-muted-foreground">Finish in today&apos;s daily close</span>
-              </span>
-              <span className="text-meta font-medium">Open</span>
-            </CardContent>
-          </Card>
-        </Link>
-      )}
-      {data.unexplained === 0 && !data.closedToday && (
-        <p className="text-meta text-muted-foreground">
-          Every receipt is matched or explained. <Link className="underline" href="/finance/daily-close">Close the day</Link> by 18:30.
-        </p>
-      )}
+          <Section title="Act now" right={data.actNow.length ? `${data.actNow.length} open` : undefined}>
+            {data.actNow.length === 0 ? (
+              <EmptyState
+                icon={<CheckCircle2 className="size-5" />}
+                title="Nothing needs action right now"
+                description="New items show here as soon as a payment runs late or a bill needs a second look."
+              />
+            ) : (
+              data.actNow.map((i) => (
+                <Row key={i.id} item={i}>
+                  {isFinance || isMd ? <ItemButtons item={i} onPick={(mode) => setOpen({ mode, item: i })} /> : null}
+                </Row>
+              ))
+            )}
+          </Section>
 
-      {data.waiting.length > 0 && (
-        <Section title="Waiting" right={`${data.waiting.length}`}>
-          {data.waiting.map((i) => (
-            <Row key={i.id} item={i}>
-              {(isFinance || isMd) && <ItemButtons item={i} onPick={(mode) => setOpen({ mode, item: i })} />}
-            </Row>
-          ))}
-        </Section>
-      )}
+          {data.unexplained > 0 && (
+            <SectionCard flush>
+              <ListRow
+                href="/finance/daily-close"
+                lead={<IconTile tone="gold"><Clock /></IconTile>}
+                title={`${data.unexplained} left to explain: receipts and bank lines not matched`}
+                sub="Finish in today's daily close"
+              />
+            </SectionCard>
+          )}
+          {data.unexplained === 0 && !data.closedToday && (
+            <p className="text-[12.5px] text-muted-foreground">
+              Every receipt is matched or explained.{" "}
+              <Link className="inline-flex min-h-10 items-center font-semibold text-primary hover:underline sm:min-h-0" href="/finance/daily-close">Close the day</Link> by 18:30.
+            </p>
+          )}
 
-      <Section title="Due next">
-        {data.dueNext.length === 0 ? (
-          <p className="py-3 text-body text-muted-foreground">No instalments are due.</p>
-        ) : (
-          data.dueNext.map((d) => (
-            <Link key={`${d.invoiceId}-${d.dueDay}`} href={`/invoices/${d.invoiceId}`} className="flex items-center justify-between gap-3 rounded-md px-1 py-2 hover:bg-muted/50">
-              <span className="min-w-0 truncate text-body">
-                {d.label}, {d.dueLabel}
-              </span>
-              <span className="text-body font-semibold tabular-nums">{shortRupees(d.amount)}</span>
-            </Link>
-          ))
-        )}
-      </Section>
+          {data.waiting.length > 0 && (
+            <Section title="Waiting" right={`${data.waiting.length}`}>
+              {data.waiting.map((i) => (
+                <Row key={i.id} item={i}>
+                  {(isFinance || isMd) && <ItemButtons item={i} onPick={(mode) => setOpen({ mode, item: i })} />}
+                </Row>
+              ))}
+            </Section>
+          )}
+        </div>
+
+        <SectionCard title="Due next" flush className="lg:col-start-2 lg:row-start-2">
+          {data.dueNext.length === 0 ? (
+            <EmptyState
+              icon={<CalendarClock className="size-5" />}
+              title="No instalments are due"
+              description="The next instalment shows here once an invoice has a payment plan."
+            />
+          ) : (
+            data.dueNext.map((d) => (
+              <ListRow
+                key={`${d.invoiceId}-${d.dueDay}`}
+                href={`/invoices/${d.invoiceId}`}
+                title={d.label}
+                sub={d.dueLabel}
+                end={<b className="tabular-nums text-foreground">{shortRupees(d.amount)}</b>}
+                mark="chevron"
+              />
+            ))
+          )}
+        </SectionCard>
+      </div>
 
       <ActionDialog open={open} onClose={() => setOpen(null)} people={data.people.filter((p) => p.id !== meId)} />
     </div>
@@ -147,35 +182,29 @@ export function FinanceToday({ data, isMd, isFinance, meId }: { data: TodayView;
 
 function Section({ title, right, children }: { title: string; right?: string; children: React.ReactNode }) {
   return (
-    <Card className={CARD_LOOK}>
-      <CardContent className="space-y-1 p-4">
-        <div className="flex items-baseline justify-between">
-          <h2 className="text-[15.5px] font-bold leading-snug tracking-[-0.01em] text-foreground">{title}</h2>
-          {right && <span className="text-meta text-muted-foreground">{right}</span>}
-        </div>
-        <div className="divide-y divide-border/60">{children}</div>
-      </CardContent>
-    </Card>
+    <SectionCard title={title} action={right ? <span className="text-[12.5px] text-muted-foreground">{right}</span> : undefined} flush>
+      {children}
+    </SectionCard>
   );
 }
 
 function Row({ item, children }: { item: ItemView; children?: React.ReactNode }) {
   const status = item.withMd ? "With the MD" : item.late ? "Late" : null;
   return (
-    <div className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
+    <div className={CARD_ROW}>
       <div className="min-w-0">
-        <p className="text-body font-medium">
+        <p className={`${LOOK_ROW_NAME} flex flex-wrap items-center gap-x-2 gap-y-1`}>
           {item.title}
-          {status && <span className={`ml-2 text-meta font-medium ${item.withMd || item.late ? "text-destructive" : ""}`}>{status}</span>}
+          {status && <Badge variant="red" dot>{status}</Badge>}
         </p>
-        <p className="text-meta text-muted-foreground">
+        <p className={LOOK_ROW_SUB}>
           {item.detail}
           {item.amount != null ? `, ${shortRupees(item.amount)}` : ""}
         </p>
-        {item.waitingFor && <p className="text-meta text-muted-foreground">Waiting for {item.waitingFor}</p>}
-        {item.promisedDate && !item.mdDecision && <p className="text-meta text-muted-foreground">Date given: {item.promisedDate}</p>}
+        {item.waitingFor && <p className={LOOK_ROW_SUB}>Waiting for {item.waitingFor}</p>}
+        {item.promisedDate && !item.mdDecision && <p className={LOOK_ROW_SUB}>Date given: {item.promisedDate}</p>}
         {item.callCount > 0 && (
-          <p className="text-meta text-muted-foreground">
+          <p className={LOOK_ROW_SUB}>
             Called {item.callCount} {item.callCount === 1 ? "time" : "times"}
             {item.lastAction === "CALLED" && item.lastActionNote ? `: ${item.lastActionNote}` : ""}
           </p>
@@ -187,15 +216,17 @@ function Row({ item, children }: { item: ItemView; children?: React.ReactNode })
 }
 
 function ItemButtons({ item, onPick }: { item: ItemView; onPick: (m: Mode) => void }) {
+  // Quiet buttons: a list of rows must not be a wall of wine buttons (the
+  // page's one wine button is "Daily close" beside the title).
   const main =
     item.doKind === "CALL" ? (
-      <Button size="sm" onClick={() => onPick("call")}>Call</Button>
+      <Button size="sm" variant="outline" onClick={() => onPick("call")}>Call</Button>
     ) : item.doKind === "ASK" ? (
-      <Button size="sm" onClick={() => onPick("ask")}>Ask</Button>
+      <Button size="sm" variant="outline" onClick={() => onPick("ask")}>Ask</Button>
     ) : item.doKind === "RESOLVE" ? (
-      <Button size="sm" onClick={() => onPick("resolve")}>{item.doLabel}</Button>
+      <Button size="sm" variant="outline" onClick={() => onPick("resolve")}>{item.doLabel}</Button>
     ) : (
-      <Button size="sm" asChild><Link href={item.link ?? "/finance/daily-close"}>{item.doLabel}</Link></Button>
+      <Button size="sm" variant="outline" asChild><Link href={item.link ?? "/finance/daily-close"}>{item.doLabel}</Link></Button>
     );
   return (
     <div className="flex shrink-0 items-center gap-1">
@@ -221,10 +252,10 @@ function CreditRow({ c, canApprove }: { c: TodayView["creditWaiting"][number]; c
   const router = useRouter();
   const [busy, setBusy] = React.useState(false);
   return (
-    <div className="flex items-center justify-between gap-3 py-3">
+    <div className={CARD_ROW}>
       <span className="min-w-0">
-        <span className="block text-body font-medium">{c.invoiceNumber}: PO {c.poNumber}</span>
-        <span className="block text-meta text-muted-foreground">Due on {dayLabel(c.creditDate)} instead of before the event. Entered by {c.addedBy}</span>
+        <span className={LOOK_ROW_NAME}>{c.invoiceNumber}: PO {c.poNumber}</span>
+        <span className={LOOK_ROW_SUB}>Due on {dayLabel(c.creditDate)} instead of before the event. Entered by {c.addedBy}</span>
       </span>
       {canApprove ? (
         <Button size="sm" disabled={busy} onClick={async () => {
@@ -236,7 +267,7 @@ function CreditRow({ c, canApprove }: { c: TodayView["creditWaiting"][number]; c
           router.refresh();
         }}>Approve credit</Button>
       ) : (
-        <span className="text-meta text-muted-foreground">You entered it; Finance must enter it for you to approve</span>
+        <span className="text-[12px] text-muted-foreground">You entered it; Finance must enter it for you to approve</span>
       )}
     </div>
   );

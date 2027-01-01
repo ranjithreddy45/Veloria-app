@@ -19,8 +19,8 @@ export default async function AdminDrawPage() {
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Guest draw register"
-        description="Monthly lucky-draw entries captured at the venue — search the register, run the draw, and manage winners."
+        title="Guest Draw"
+        description="Review the month's guest register before drawing a winner."
       />
       <DrawRegister isAdmin={isAdmin} currentMonth={currentMonth} />
     </div>

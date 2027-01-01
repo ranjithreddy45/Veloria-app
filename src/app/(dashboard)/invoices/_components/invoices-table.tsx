@@ -28,6 +28,7 @@ import {
   DataTable,
   DataTableColumnHeader,
 } from "@/components/shared/data-table";
+import { RowOpen, RowTitle } from "@/components/ui/table";
 import { formatINR } from "@/lib/utils";
 import { invoicePresentation } from "@/lib/finance/invoice-presentation";
 import { formatEventDay } from "@/lib/finance/event-day";
@@ -133,35 +134,27 @@ function useColumns({ rights, canSend }: InvoiceRowActions): ColumnDef<InvoiceRo
 
   return [
     {
+      // The invoice and who it bills, in one cell: the customer in bold over
+      // the invoice number (and their company).
       accessorKey: "invoiceNumber",
+      meta: { label: "Invoice" },
       header: ({ column }) => (
-        <DataTableColumnHeader column={column} title="Invoice #" />
+        <DataTableColumnHeader column={column} title="Invoice" />
       ),
-      cell: ({ row }) => (
-        <Link
-          href={`/invoices/${row.original.id}`}
-          className="numeric text-body font-medium text-foreground underline-offset-4 hover:text-primary hover:underline"
-        >
-          {row.original.invoiceNumber}
-        </Link>
-      ),
-    },
-    {
-      accessorKey: "contact",
-      header: "Contact",
       cell: ({ row }) => {
         const c = row.original.contact;
         return (
-          <div className="min-w-0">
-            <div className="truncate text-body font-medium">
-              {c.firstName} {c.lastName}
-            </div>
-            {c.company && (
-              <div className="truncate text-detail text-muted-foreground">
-                {c.company}
-              </div>
-            )}
-          </div>
+          <RowTitle
+            href={`/invoices/${row.original.id}`}
+            sub={
+              <>
+                <span className="numeric">{row.original.invoiceNumber}</span>
+                {c.company ? ` · ${c.company}` : ""}
+              </>
+            }
+          >
+            {`${c.firstName} ${c.lastName}`.trim() || row.original.invoiceNumber}
+          </RowTitle>
         );
       },
     },
@@ -173,8 +166,8 @@ function useColumns({ rights, canSend }: InvoiceRowActions): ColumnDef<InvoiceRo
         if (!b) return <span className="text-muted-foreground">—</span>;
         return (
           <div className="min-w-0">
-            <div className="numeric text-detail">{b.bookingNumber}</div>
-            <div className="truncate text-detail text-muted-foreground">
+            <div className="numeric">{b.bookingNumber}</div>
+            <div className="truncate text-[12px] text-muted-foreground">
               {b.eventName}
             </div>
           </div>
@@ -189,7 +182,7 @@ function useColumns({ rights, canSend }: InvoiceRowActions): ColumnDef<InvoiceRo
         <DataTableColumnHeader column={column} title="Event date" />
       ),
       cell: ({ row }) => (
-        <span className="numeric text-detail">
+        <span className="numeric whitespace-nowrap">
           {formatEventDay(row.original.eventDate) ?? <span className="text-muted-foreground">—</span>}
         </span>
       ),
@@ -200,7 +193,7 @@ function useColumns({ rights, canSend }: InvoiceRowActions): ColumnDef<InvoiceRo
         <DataTableColumnHeader column={column} title="Issue date" />
       ),
       cell: ({ row }) => (
-        <span className="numeric text-detail text-muted-foreground">
+        <span className="numeric whitespace-nowrap">
           {row.original.issueDate
             ? format(new Date(row.original.issueDate), "dd MMM yyyy")
             : "—"}
@@ -213,7 +206,7 @@ function useColumns({ rights, canSend }: InvoiceRowActions): ColumnDef<InvoiceRo
         <DataTableColumnHeader column={column} title="Due date" />
       ),
       cell: ({ row }) => (
-        <span className="numeric text-detail text-muted-foreground">
+        <span className="numeric whitespace-nowrap">
           {row.original.dueDate
             ? format(new Date(row.original.dueDate), "dd MMM yyyy")
             : "—"}
@@ -222,29 +215,26 @@ function useColumns({ rights, canSend }: InvoiceRowActions): ColumnDef<InvoiceRo
     },
     {
       accessorKey: "totalAmount",
+      // The same word on the phone card and in the Columns menu as the heading.
+      meta: { label: "Billed" },
       header: ({ column }) => (
         <div className="flex justify-end">
-          <DataTableColumnHeader column={column} title="Total" />
+          <DataTableColumnHeader column={column} title="Billed" />
         </div>
       ),
       cell: ({ row }) => (
-        <div className="numeric text-right text-body font-semibold text-foreground">
-          {formatINR(row.original.totalAmount)}
-        </div>
+        <div className="numeric text-right">{formatINR(row.original.totalAmount)}</div>
       ),
     },
     {
       accessorKey: "paidAmount",
-      header: () => <div className="text-right">Paid</div>,
+      meta: { label: "Received" },
+      header: () => <div className="text-right">Received</div>,
       cell: ({ row }) => {
         const paid = Number(row.original.paidAmount?.toString() ?? 0);
         return (
           <div
-            className={
-              paid > 0
-                ? "numeric text-right text-body text-success"
-                : "numeric text-right text-body text-muted-foreground"
-            }
+            className={paid > 0 ? "numeric text-right" : "numeric text-right text-muted-foreground"}
           >
             {formatINR(row.original.paidAmount)}
           </div>
@@ -253,6 +243,7 @@ function useColumns({ rights, canSend }: InvoiceRowActions): ColumnDef<InvoiceRo
     },
     {
       accessorKey: "balanceDue",
+      meta: { label: "Balance" },
       header: () => <div className="text-right">Balance</div>,
       cell: ({ row }) => {
         // What is still owed (finance's owed rule), or why nothing is: a fully
@@ -264,13 +255,9 @@ function useColumns({ rights, canSend }: InvoiceRowActions): ColumnDef<InvoiceRo
         });
         return (
           <div
-            className={
-              view.tone === "due"
-                ? "numeric text-right text-body font-semibold text-destructive"
-                : "numeric text-right text-body text-muted-foreground"
-            }
+            className={view.tone === "due" ? "numeric text-right" : "numeric text-right text-muted-foreground"}
           >
-            {view.balanceLabel}
+            {view.tone === "due" ? <b>{view.balanceLabel}</b> : view.balanceLabel}
           </div>
         );
       },
@@ -296,6 +283,7 @@ function useColumns({ rights, canSend }: InvoiceRowActions): ColumnDef<InvoiceRo
         const canDelete = mayDeleteDraft(rights, invoice);
         const canSendThis = canSend && invoice.status === "DRAFT";
         return (
+          <div className="flex items-center justify-end gap-1">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" size="icon-xs">
@@ -338,6 +326,12 @@ function useColumns({ rights, canSend }: InvoiceRowActions): ColumnDef<InvoiceRo
               )}
             </DropdownMenuContent>
           </DropdownMenu>
+          <RowOpen
+            href={`/invoices/${invoice.id}`}
+            label={`Open invoice ${invoice.invoiceNumber}`}
+            className="max-md:hidden"
+          />
+          </div>
         );
       },
     },
@@ -396,7 +390,14 @@ export function InvoicesTable({ data, actions = NO_ACTIONS, tabs, toolbarStart }
       columns={columns}
       data={data}
       searchKey="invoiceNumber"
-      searchPlaceholder="Search invoices"
+      searchFields={(inv) => [
+        inv.invoiceNumber,
+        `${inv.contact.firstName} ${inv.contact.lastName}`,
+        inv.contact.company,
+        inv.booking?.bookingNumber,
+        inv.booking?.eventName,
+      ]}
+      searchPlaceholder="Find invoice, customer or event"
       tabs={tabs}
       toolbarStart={toolbarStart}
       toolbarExtra={<ExportButton />}
@@ -404,7 +405,7 @@ export function InvoicesTable({ data, actions = NO_ACTIONS, tabs, toolbarStart }
         <EmptyState
           icon={<FileTextIcon className="size-5" />}
           title="No invoices found"
-          description="No invoices match the current filters. Adjust the filters or create a new invoice to get started."
+          description="No invoices match the search, tab and filters. Clear the search or choose the All tab to see every invoice."
         />
       }
     />

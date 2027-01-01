@@ -1,0 +1,425 @@
+// ============================================================
+// Related work: the quiet line at the end of a page.
+// ------------------------------------------------------------
+//   Related work   Follow-ups ↗   Pipeline ↗   Quotations ↗
+//
+// The owner's design (1 Jan 2027) ends every landing and list page with the
+// two or three pages a person usually goes to next. This file is the whole
+// list: page → where it leads. The line is drawn ONCE, by
+// src/components/layout/related-work.tsx, mounted in the staff layout under
+// the page; no page draws its own.
+//
+// Rules the component keeps (so a link here can never be a dead end):
+//   - a link shows only if the signed-in person's MENU holds that page: the
+//     same permission, role and switch filter the menu uses
+//     (filterNavigationByPermissions + applyHrOpsMenu in navigation.ts).
+//     A page the menu does not know cannot be checked, so it is not shown.
+//     SAME_ACCESS_AS names the few pages that are checked through another.
+//   - a page shows the line only on its exact address (a list, not a record).
+//   - a page with no entry, or with no link left after the filter, shows nothing.
+//
+// To change a page's line: edit its row. To take the line off a page: delete
+// its row. To add a page: add a row; every target must be a real route and
+// have a title in RELATED_TITLES (src/config/related-work.test.ts checks both).
+//
+// The Dashboard, the Booking Calendar and the Playbook have no line, as in
+// the design: they are laid out as full screens of their own.
+// ============================================================
+
+/** Page → the pages it leads to, in the order shown. */
+export const RELATED_WORK: Readonly<Record<string, readonly string[]>> = {
+  // ---- Daily work ----
+  "/my-work": ["/leads/followups", "/bookings", "/tasks"],
+  "/fix-list": ["/leads", "/sales/accountability", "/approvals"],
+  // ---- Sales & leads ----
+  "/bd/dashboard": ["/bd/leads", "/bd/deals", "/bd/contracts"],
+  "/bd/leads": ["/bd/deals", "/owners"],
+  "/sales/dashboard": ["/leads", "/sales/sprint", "/sales/accountability"],
+  "/sales/teams": ["/leads", "/sales/accountability", "/settings/sales-teams"],
+  "/sales/reports": ["/pipeline", "/bookings", "/collections"],
+  "/sales/accountability": ["/leads/followups", "/fix-list"],
+  "/calendar": ["/leads/followups", "/site-visits", "/bookings/calendar"],
+  "/contacts": ["/leads", "/crm/inbox"],
+  "/leads": ["/leads/followups", "/pipeline", "/quotations"],
+  "/whatsapp/chats": ["/whatsapp/console", "/crm/calls"],
+  "/settings/public-quotes": ["/leads", "/quotations"],
+  "/leads/followups": ["/calendar", "/leads"],
+  "/inquiries": ["/contacts", "/leads"],
+  "/pipeline": ["/quotations", "/bookings"],
+  "/quotations": ["/approvals", "/contracts"],
+  "/contracts": ["/quotations", "/bookings"],
+  "/approvals": ["/quotations", "/pipeline"],
+  "/crm/inbox": ["/crm/calls", "/whatsapp", "/crm/email-tracking"],
+  "/crm/calls": ["/crm/inbox", "/leads/followups"],
+  "/bd/deals": ["/bd/leads", "/bd/contracts", "/bd/properties"],
+  "/bd/contracts": ["/bd/deals", "/bd/properties"],
+  "/bd/properties": ["/bd/contracts", "/settings/venues"],
+  "/owners": ["/bd/leads", "/bd/deals"],
+  "/crm/email-tracking": ["/crm/inbox", "/settings/email-templates"],
+  "/whatsapp": ["/whatsapp/chats", "/whatsapp/console"],
+  "/whatsapp/console": ["/whatsapp", "/leads"],
+  // ---- Bookings ----
+  "/bookings": ["/bookings/calendar", "/availability", "/beo"],
+  "/availability": ["/bookings/calendar", "/bookings"],
+  "/site-visits": ["/calendar", "/leads"],
+  "/admin/draw": ["/bookings", "/gallery"],
+  "/concierge": ["/crm/inbox", "/bookings"],
+  // ---- Sales team ----
+  "/sales/sprint": ["/sales/sprint/bests", "/sales/sprint/competitions", "/sales/sprint/coach"],
+  "/sales/sprint/bests": ["/sales/sprint", "/sales/sprint/competitions"],
+  "/sales/sprint/competitions": ["/sales/sprint/bests", "/sales/sprint/rewards"],
+  "/sales/sprint/rewards": ["/sales/sprint/earn", "/performance/velos"],
+  "/sales/sprint/coach": ["/leads/followups", "/sales/sprint"],
+  "/sales/sprint/earn": ["/sales/sprint/rewards", "/performance/velos"],
+  // ---- Operations ----
+  "/tasks": ["/tasks/templates", "/settings/sop-templates", "/beo"],
+  "/tasks/templates": ["/tasks", "/beo"],
+  "/vendors": ["/resources", "/payouts/vendor-payments"],
+  "/resources": ["/staff", "/beo"],
+  "/staff": ["/resources", "/people/shifts"],
+  "/settings/sop-templates": ["/tasks/templates", "/beo"],
+  "/beo": ["/kitchen", "/tasks"],
+  "/kitchen": ["/beo", "/vendors"],
+  "/support": ["/concierge", "/feedback"],
+  // ---- People ----
+  "/hr-ops": ["/hr-ops/attention", "/hr-ops/tasks", "/hr-ops/checklists", "/hr-ops/eod"],
+  "/hr-ops/attention": ["/hr-ops/approvals", "/hr-ops/integrity"],
+  "/hr-ops/recruitment/dashboard": ["/hr-ops/recruitment", "/recruitment/jobs", "/recruitment/applications"],
+  "/hr-ops/reports": ["/hr-ops/scorecard", "/hr-ops/records"],
+  "/hr-ops/tasks": ["/hr-ops/checklists", "/hr-ops/approvals"],
+  "/hr-ops/checklists": ["/hr-ops/eod", "/hr-ops/scorecard"],
+  "/hr-ops/eod": ["/hr-ops/checklists", "/hr-ops/attention"],
+  "/hr-ops/reviews": ["/people/lifecycle", "/hr-ops/approvals"],
+  "/hr-ops/scorecard": ["/hr-ops/reports", "/hr-ops/checklists"],
+  "/hr-ops/integrity": ["/hr-ops/attention", "/hr-ops/records"],
+  "/hr-ops/records": ["/hr-ops/reports", "/hr-ops/approvals"],
+  "/hr-ops/approvals": ["/hr-ops/tasks", "/hr-ops/attention"],
+  "/hr-ops/settings": ["/hr-ops", "/people/settings"],
+  "/me/profile": ["/people/requests", "/me/security"],
+  "/me/attendance": ["/me/team-requests", "/me/leave"],
+  "/me/leave": ["/me/team-requests", "/people/leave/holidays"],
+  "/me/payslips": ["/me/reimbursements", "/me/kra"],
+  "/me/kra": ["/performance/kra", "/me/profile"],
+  "/hr-ops/me": ["/hr-ops/tasks", "/hr-ops/checklists", "/hr-ops/eod"],
+  "/hr-ops/recruitment": ["/recruitment/jobs", "/hr-ops/recruitment/my-part"],
+  "/hr-ops/recruitment/my-part": ["/hr-ops/recruitment", "/recruitment/applications"],
+  "/me/reimbursements": ["/me/approvals", "/people/payroll/reimbursements"],
+  "/me/approvals": ["/people/payroll/reimbursements", "/finance/reimbursements"],
+  "/me/team-requests": ["/people/leave", "/people/attendance"],
+  "/me/documents": ["/people/handbook", "/me/helpdesk"],
+  "/people/handbook": ["/me/documents", "/me/helpdesk"],
+  "/me/helpdesk": ["/me/documents", "/people/handbook"],
+  "/me/security": ["/me/profile", "/settings/notifications"],
+  "/settings/notifications": ["/settings/rep-availability", "/me/profile"],
+  "/settings/rep-availability": ["/settings/routing", "/settings/sales-teams"],
+  "/people": ["/people/lifecycle", "/people/attendance"],
+  "/people/attendance": ["/people/attendance/muster", "/people/leave"],
+  "/people/attendance/muster": ["/people/attendance", "/people/payroll/attendance-sheet"],
+  "/people/leave": ["/me/team-requests", "/people/attendance/muster"],
+  "/people/payroll/attendance-sheet": ["/people/payroll", "/people/attendance/muster"],
+  "/people/payroll": ["/people/payroll/attendance-sheet", "/people/payroll/disbursement"],
+  "/people/payroll/disbursement": ["/people/payroll", "/me/payslips"],
+  "/people/payroll/advances": ["/people/payroll", "/people/payroll/arrears"],
+  "/people/payroll/arrears": ["/people/payroll", "/people/payroll/advances"],
+  "/people/payroll/reimbursements": ["/me/approvals", "/finance/reimbursements", "/people/payroll/reimbursements/approvers"],
+  "/people/payroll/recurring": ["/people/payroll", "/people/payroll/settings"],
+  "/people/payroll/registers": ["/people/payroll/statutory-config", "/people/payroll"],
+  "/people/payroll/statutory-config": ["/people/payroll/registers", "/people/payroll/settings"],
+  "/people/gratuity": ["/people/payroll/fnf", "/people/compensation"],
+  "/people/payroll/fnf": ["/people/gratuity", "/people/lifecycle"],
+  "/people/payroll/settings": ["/people/compensation", "/people/payroll/statutory-config"],
+  "/people/payroll/reimbursements/approvers": ["/people/payroll/reimbursements", "/me/reimbursements"],
+  "/recruitment/jobs": ["/recruitment/candidates", "/recruitment/applications"],
+  "/recruitment/candidates": ["/recruitment/applications", "/recruitment/jobs"],
+  "/recruitment/applications": ["/recruitment/candidates", "/people/lifecycle"],
+  "/people/lifecycle": ["/people/documents", "/people/payroll/fnf"],
+  "/people/documents": ["/people/settings/required-docs", "/me/documents"],
+  "/people/leave/comp-off": ["/people/leave", "/people/leave/holidays"],
+  "/people/leave/holidays": ["/me/leave", "/people/attendance/policy"],
+  "/people/shifts": ["/staff", "/people/attendance"],
+  "/people/attendance/policy": ["/people/attendance", "/people/payroll/attendance-sheet"],
+  "/people/reports": ["/people/attendance/muster", "/people/payroll/registers"],
+  "/people/helpdesk": ["/me/helpdesk", "/people/requests"],
+  "/people/requests": ["/me/profile", "/people"],
+  "/people/compensation": ["/people/settings/grades", "/people/payroll/settings"],
+  "/people/settings/grades": ["/people/compensation", "/people/payroll/settings"],
+  "/people/settings/required-docs": ["/people/documents", "/people/lifecycle"],
+  "/people/settings/reminders": ["/hr-ops/reviews", "/people/documents"],
+  "/people/settings": ["/people", "/people/settings/grades"],
+  // ---- Catalog ----
+  "/packages": ["/pricing", "/menu", "/quotations"],
+  "/pricing": ["/packages", "/quotations"],
+  "/menu": ["/kitchen", "/packages"],
+  // ---- Finance ----
+  "/finance/accountability": ["/finance/today", "/finance/daily-close"],
+  "/finance/today": ["/finance/daily-close", "/finance/payment-runs", "/collections"],
+  "/finance/daily-close": ["/finance/bank", "/finance/today"],
+  "/finance/payment-runs": ["/finance/approve-payments", "/payouts/bills"],
+  "/finance/approve-payments": ["/finance/payment-runs", "/payouts"],
+  "/finance/money": ["/finance/money/known-payments", "/finance/costs", "/finance/cash-flow"],
+  "/finance/money/known-payments": ["/finance/cash-flow", "/finance/payment-runs"],
+  "/finance/costs": ["/finance/reports/event-profitability", "/payouts/vendor-payments"],
+  "/finance": ["/finance/bank", "/finance/reports"],
+  "/finance/bank": ["/finance/daily-close", "/finance"],
+  "/finance/monthly": ["/finance/bank", "/payouts/vendor-payments"],
+  "/finance/reports": ["/finance", "/finance/tax"],
+  "/finance/reports/event-profitability": ["/finance/costs", "/collections"],
+  "/finance/tax": ["/finance/reports", "/finance"],
+  "/finance/reimbursements": ["/people/payroll/reimbursements", "/finance/payment-runs"],
+  "/finance/command-center": ["/finance/money", "/finance/cash-flow", "/finance/approve-payments"],
+  "/finance/cash-flow": ["/finance/money/known-payments", "/collections"],
+  "/finance/budgets": ["/finance/reports", "/finance/cash-flow"],
+  "/finance/anomalies": ["/finance/bank", "/finance"],
+  "/invoices": ["/payments", "/collections"],
+  "/payments": ["/invoices", "/finance/bank"],
+  "/collections": ["/collections/events", "/payments"],
+  "/collections/events": ["/collections", "/invoices"],
+  "/payouts": ["/finance/payment-runs", "/finance/approve-payments"],
+  "/payouts/bills": ["/payouts/vendor-payments", "/finance/payment-runs"],
+  "/payouts/vendor-payments": ["/payouts/bills", "/finance/payment-runs"],
+  "/commissions": ["/payouts", "/performance"],
+  "/finance/payroll": ["/people/payroll", "/finance"],
+  "/finance/assets": ["/finance/reports/event-profitability", "/finance"],
+  "/insurance": ["/settings/venues", "/finance/money/known-payments"],
+  // ---- Marketing & insights ----
+  "/performance": ["/performance/kra", "/performance/leaderboard"],
+  "/performance/kra": ["/me/kra", "/performance"],
+  "/performance/velos": ["/sales/sprint/earn", "/sales/sprint/rewards"],
+  "/performance/leaderboard": ["/performance", "/sales/sprint/competitions"],
+  "/accounts": ["/contacts", "/quotations"],
+  "/reports": ["/sales/reports", "/finance/reports/event-profitability", "/marketing"],
+  "/marketing": ["/reports", "/settings/google-ads"],
+  "/reviews": ["/feedback", "/concierge"],
+  "/feedback": ["/reviews", "/concierge"],
+  // ---- Documents & gallery ----
+  "/documents": ["/gallery", "/contracts"],
+  "/gallery": ["/documents", "/settings/venues"],
+  // ---- Settings ----
+  "/settings/venues": ["/availability", "/settings/venue-crm", "/settings/venue-owners"],
+  "/settings/business-contact": ["/settings/customer-content", "/concierge"],
+  "/settings/customer-content": ["/settings/business-contact", "/concierge"],
+  "/settings/pipeline": ["/pipeline", "/settings/blueprints"],
+  "/settings/contract-templates": ["/contracts", "/bd/contracts"],
+  "/settings/users": ["/settings/roles", "/leads"],
+  "/settings/roles": ["/settings/users", "/settings/privacy"],
+  "/settings/privacy": ["/settings/customer-content", "/settings/activity-log"],
+  "/settings/venue-crm": ["/settings/venues", "/performance"],
+  "/settings/venue-owners": ["/settings/venues", "/owners"],
+  "/settings/email-templates": ["/crm/inbox", "/settings/workflows"],
+  "/settings/workflows": ["/settings/escalation-rules", "/settings/blueprints"],
+  "/settings/integrations": ["/settings/integrations/health", "/settings/system-health"],
+  "/settings/integrations/health": ["/settings/integrations", "/settings/system-health"],
+  "/settings/system-health": ["/settings/integrations/health", "/settings/activity-log"],
+  "/settings/google-ads": ["/marketing", "/settings/assignment-rules"],
+  "/settings/emergency": ["/support", "/beo"],
+  "/settings/activity-log": ["/settings/system-health", "/settings/users"],
+  "/settings/escalation-rules": ["/tasks", "/settings/workflows"],
+  "/settings/assignment-rules": ["/settings/routing", "/settings/sales-teams"],
+  "/settings/routing": ["/settings/rep-availability", "/settings/assignment-rules"],
+  "/settings/sales-teams": ["/sales/teams", "/settings/routing"],
+  "/settings/approval-rules": ["/approvals", "/quotations"],
+  "/settings/blueprints": ["/settings/pipeline", "/settings/workflows"],
+};
+
+/** The words for each link: the page's own title, made clearer where two pages share one. */
+export const RELATED_TITLES: Readonly<Record<string, string>> = {
+  "/approvals": "Approvals",
+  "/availability": "Slot Availability",
+  "/bd/contracts": "BD contracts",
+  "/bd/deals": "Deal Board",
+  "/bd/leads": "BD leads",
+  "/bd/properties": "Properties",
+  "/beo": "Function Sheets (BEO)",
+  "/bookings": "All Bookings",
+  "/bookings/calendar": "Booking Calendar",
+  "/calendar": "My Calendar",
+  "/collections": "Collections",
+  "/collections/events": "Money due on events",
+  "/concierge": "Customer Concierge",
+  "/contacts": "Enquiry",
+  "/contracts": "Contracts",
+  "/crm/calls": "Call Log",
+  "/crm/email-tracking": "Email Insights",
+  "/crm/inbox": "Inbox",
+  "/documents": "Documents",
+  "/feedback": "Feedback",
+  "/finance": "General Ledger",
+  "/finance/approve-payments": "Approve payments",
+  "/finance/bank": "Bank & Reconcile",
+  "/finance/cash-flow": "Cash Flow",
+  "/finance/costs": "Costs & margin",
+  "/finance/daily-close": "Daily close",
+  "/finance/money": "Money at a glance",
+  "/finance/money/known-payments": "Payments due",
+  "/finance/payment-runs": "Payment runs",
+  "/finance/reimbursements": "Finance reimbursements",
+  "/finance/reports": "Finance reports",
+  "/finance/reports/event-profitability": "Event Profitability",
+  "/finance/tax": "Tax & Compliance",
+  "/finance/today": "Finance today",
+  "/fix-list": "Fix list",
+  "/gallery": "Gallery",
+  "/hr-ops": "HR dashboard",
+  "/hr-ops/approvals": "HR approvals",
+  "/hr-ops/attention": "Management attention",
+  "/hr-ops/checklists": "HR checklists",
+  "/hr-ops/eod": "End-of-day report",
+  "/hr-ops/integrity": "Integrity review",
+  "/hr-ops/records": "HR records",
+  "/hr-ops/recruitment": "Hiring requests",
+  "/hr-ops/recruitment/my-part": "My part in hiring",
+  "/hr-ops/reports": "HR reports",
+  "/hr-ops/reviews": "New-employee reviews",
+  "/hr-ops/scorecard": "HR scorecard",
+  "/hr-ops/tasks": "HR tasks",
+  "/invoices": "Invoices",
+  "/kitchen": "Kitchen & F&B",
+  "/leads": "Leads",
+  "/leads/followups": "Follow-ups",
+  "/marketing": "Marketing",
+  "/me/approvals": "My Approvals",
+  "/me/documents": "Company Policies",
+  "/me/helpdesk": "My help desk",
+  "/me/kra": "My KRA",
+  "/me/leave": "My Leave",
+  "/me/payslips": "My Payslips",
+  "/me/profile": "My profile",
+  "/me/reimbursements": "My Reimbursements",
+  "/me/security": "Security & 2FA",
+  "/me/team-requests": "Team Requests",
+  "/menu": "Menu",
+  "/owners": "Hall Owners",
+  "/packages": "Packages",
+  "/payments": "Payments",
+  "/payouts": "Payouts",
+  "/payouts/bills": "Vendor Bills",
+  "/payouts/vendor-payments": "Vendor Payments",
+  "/people": "Directory",
+  "/people/attendance": "Attendance",
+  "/people/attendance/muster": "Muster",
+  "/people/attendance/policy": "Attendance Policy",
+  "/people/compensation": "Compensation",
+  "/people/documents": "People documents",
+  "/people/gratuity": "Gratuity",
+  "/people/handbook": "Employee Handbook",
+  "/people/leave": "Leave",
+  "/people/leave/holidays": "Holidays",
+  "/people/lifecycle": "Joining & Exits",
+  "/people/payroll": "Payroll Runs",
+  "/people/payroll/advances": "Salary Advances",
+  "/people/payroll/arrears": "Arrears",
+  "/people/payroll/attendance-sheet": "Attendance Sheet",
+  "/people/payroll/disbursement": "Disbursement",
+  "/people/payroll/fnf": "Full & Final",
+  "/people/payroll/registers": "Statutory Registers",
+  "/people/payroll/reimbursements": "Payroll reimbursements",
+  "/people/payroll/reimbursements/approvers": "Reimbursement Approvers",
+  "/people/payroll/settings": "Pay Components",
+  "/people/payroll/statutory-config": "Statutory Config",
+  "/people/requests": "Change Requests",
+  "/people/settings": "Settings",
+  "/people/settings/grades": "Pay Grades",
+  "/people/settings/required-docs": "Required Documents",
+  "/people/shifts": "Shifts",
+  "/performance": "Performance",
+  "/performance/kra": "KRA Scorecards",
+  "/performance/leaderboard": "Leaderboard",
+  "/performance/velos": "Velos",
+  "/pipeline": "Pipeline",
+  "/pricing": "Pricing",
+  "/quotations": "Quotations",
+  "/recruitment/applications": "Applications",
+  "/recruitment/candidates": "Candidates",
+  "/recruitment/jobs": "Job Openings",
+  "/reports": "Reports",
+  "/resources": "Resources",
+  "/reviews": "Reviews",
+  "/sales/accountability": "Sales accountability",
+  "/sales/reports": "Sales reports",
+  "/sales/sprint": "Sales sprint",
+  "/sales/sprint/bests": "Personal bests",
+  "/sales/sprint/coach": "Sales coach",
+  "/sales/sprint/competitions": "Competitions",
+  "/sales/sprint/earn": "Earn Velos",
+  "/sales/sprint/rewards": "Reward store",
+  "/sales/teams": "Team Dashboard",
+  "/settings/activity-log": "Activity Log",
+  "/settings/assignment-rules": "Assignment Rules",
+  "/settings/blueprints": "Blueprints",
+  "/settings/business-contact": "Business Contact",
+  "/settings/customer-content": "Customer Content",
+  "/settings/email-templates": "Email Templates",
+  "/settings/escalation-rules": "Escalation Rules",
+  "/settings/google-ads": "Google Ads",
+  "/settings/integrations": "Integrations",
+  "/settings/integrations/health": "Integration Health",
+  "/settings/notifications": "My Notifications",
+  "/settings/pipeline": "Pipeline settings",
+  "/settings/privacy": "Privacy & Consent",
+  "/settings/rep-availability": "My Availability",
+  "/settings/roles": "Roles & Permissions",
+  "/settings/routing": "Smart Routing",
+  "/settings/sales-teams": "Sales Teams",
+  "/settings/sop-templates": "SOP Templates",
+  "/settings/system-health": "System Health",
+  "/settings/users": "Users",
+  "/settings/venue-crm": "Venue CRMs & Targets",
+  "/settings/venue-owners": "Venue Owners",
+  "/settings/venues": "Venues",
+  "/settings/workflows": "Workflows",
+  "/site-visits": "Site Visits",
+  "/staff": "Staff",
+  "/support": "Tickets",
+  "/tasks": "Tasks",
+  "/tasks/templates": "Task Templates",
+  "/vendors": "Vendors",
+  "/whatsapp": "WhatsApp",
+  "/whatsapp/chats": "WhatsApp Chats",
+  "/whatsapp/console": "WhatsApp Console",
+};
+
+/**
+ * Pages the menu does not list on their own, checked through the page that
+ * holds them: the Sales sprint's tabs open for whoever can open the sprint.
+ */
+export const SAME_ACCESS_AS: Readonly<Record<string, string>> = {
+  "/sales/sprint/bests": "/sales/sprint",
+  "/sales/sprint/coach": "/sales/sprint",
+  "/sales/sprint/competitions": "/sales/sprint",
+  "/sales/sprint/earn": "/sales/sprint",
+  "/sales/sprint/rewards": "/sales/sprint",
+};
+
+export interface RelatedLink {
+  href: string;
+  title: string;
+}
+
+/**
+ * The links for one page. `canOpen` holds every address in the signed-in
+ * person's menu. Pure, so it is tested without a browser.
+ *
+ * `known` (optional) holds every address the menu has for anybody. With it, a
+ * page that the menu knows but this person's menu does not hold shows no line
+ * at all: the page itself has turned the person away ("Page not found", a
+ * switched-off feature), and a row of links under that is noise.
+ */
+export function relatedWorkFor(
+  pathname: string,
+  canOpen: ReadonlySet<string>,
+  known?: ReadonlySet<string>,
+): RelatedLink[] {
+  const page = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
+  const targets = RELATED_WORK[page];
+  if (!targets) return [];
+  const self = SAME_ACCESS_AS[page] ?? page;
+  if (known?.has(self) && !canOpen.has(self)) return [];
+  const links: RelatedLink[] = [];
+  for (const href of targets) {
+    const title = RELATED_TITLES[href];
+    if (!title || href === page) continue;
+    if (!canOpen.has(SAME_ACCESS_AS[href] ?? href)) continue;
+    links.push({ href, title });
+  }
+  return links;
+}

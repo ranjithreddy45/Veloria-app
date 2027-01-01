@@ -12,12 +12,15 @@ import { shortRupees } from "@/components/finance/collections-parts";
 import { PageHeader } from "@/components/layout/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { StatTile } from "@/components/ui/stat-tile";
+import { MetricStrip } from "@/components/ui/metric-strip";
+import { SectionCard } from "@/components/ui/list-card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, RowTitle } from "@/components/ui/table";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Percent } from "lucide-react";
+import { ChevronLeft, ChevronRight, Percent } from "lucide-react";
 import { LineCostForm, PackageCostForm } from "./_components/cost-forms";
-import { CARD_LOOK, HEAD_BUTTONS } from "@/app/(dashboard)/finance/_lib/look";
+import { HEAD_BUTTONS } from "@/app/(dashboard)/finance/_lib/look";
+import { LOOK_ROW_NAME } from "@/lib/ui/workspace-look";
 
 export const metadata: Metadata = { title: "Costs & margin · Veloria Grand" };
 export const dynamic = "force-dynamic";
@@ -61,99 +64,103 @@ export default async function FinanceCostsPage({ searchParams }: { searchParams:
   const href = (m: string) => (m === current ? "/finance/costs" : `/finance/costs?month=${m}`);
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
+    <div className="space-y-6">
       <PageHeader
         className={HEAD_BUTTONS}
+        eyebrow={monthLabel(month)}
         title="Costs & margin"
-        description={`What each booking sold this month earns after what it costs the company. A line with no cost makes the booking's margin unknown; ${canEdit ? "record it here" : "Finance records it here"} and the Sales dashboard's Margin tile picks it up. The whole team can see this; customers never do.`}
+        description="See what each booking sold this month earns after direct costs."
+        actions={
+          <>
+            <Button variant="outline" size="sm" asChild>
+              <Link href={href(shiftMonth(month, -1))}>
+                <ChevronLeft aria-hidden />
+                Month before
+              </Link>
+            </Button>
+            {month < current && (
+              <Button variant="outline" size="sm" asChild>
+                <Link href={href(shiftMonth(month, 1))}>
+                  Month after
+                  <ChevronRight aria-hidden />
+                </Link>
+              </Button>
+            )}
+          </>
+        }
       />
 
-      <Card className={CARD_LOOK}>
-        <CardContent className="space-y-3 p-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="text-[15.5px] font-bold leading-snug tracking-[-0.01em] text-foreground">{monthLabel(month)}</h2>
-              <p className="text-body text-muted-foreground">
-                {s.bookings === 0
-                  ? "Nothing closed in this month."
-                  : s.costed === 0
-                    ? `${plural(s.bookings, "booking")} closed; none has a full cost yet.`
-                    : `${shortRupees(s.margin)} margin, ${s.pct ?? 0}% of ${shortRupees(s.revenue)} before GST, on ${s.costed} of ${plural(s.bookings, "booking")}.${open > 0 ? ` ${plural(open, "booking")} still ${open === 1 ? "needs" : "need"} a cost.` : " Every booking is costed."}`}
-              </p>
-            </div>
-            <div className={`flex gap-2 ${HEAD_BUTTONS}`}>
-              <Button variant="outline" size="sm" asChild>
-                <Link href={href(shiftMonth(month, -1))}>Month before</Link>
-              </Button>
-              {month < current && (
-                <Button variant="outline" size="sm" asChild>
-                  <Link href={href(shiftMonth(month, 1))}>Month after</Link>
-                </Button>
-              )}
-            </div>
-          </div>
-        </CardContent>
-      </Card>
+      {/* The month in one line (the owner's design). Revenue, cost and margin
+          cover the costed bookings only, as the Sales dashboard counts them. */}
+      <MetricStrip>
+        <StatTile label="Bookings" value={s.bookings} sub={s.bookings === 0 ? "Nothing closed in this month" : open > 0 ? `${plural(open, "booking")} still ${open === 1 ? "needs" : "need"} a cost` : "Every booking is costed"} href="#bookings" />
+        <StatTile label="Revenue" value={s.costed === 0 ? "—" : shortRupees(s.revenue)} sub={s.costed === 0 ? "Before GST" : `Before GST, on ${s.costed} costed`} />
+        <StatTile label="Cost" value={s.costed === 0 ? "—" : shortRupees(s.cost)} sub="Direct costs recorded" />
+        <StatTile label="Margin" value={s.costed === 0 ? "—" : <span className={s.margin < 0 ? "text-destructive" : undefined}>{shortRupees(s.margin)}</span>} sub={s.costed === 0 ? "No booking has a full cost yet" : `${s.pct ?? 0}% of revenue`} />
+      </MetricStrip>
 
       {packages.length > 0 && (
-        <Card id="packages" className={CARD_LOOK}>
-          <CardContent className="space-y-3 p-5">
-            <div>
-              <h2 className="text-[15.5px] font-bold leading-snug tracking-[-0.01em] text-foreground">Packages with no cost</h2>
-              <p className="text-body text-muted-foreground">
-                Active catalogue packages whose vendor price is blank.{canEdit ? " A price typed here costs every line that carries the package, on past quotes too, and is what new quotes freeze at approval." : " Finance fills these in; each one costs every booking that carries the package."}
-              </p>
-            </div>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Package</TableHead>
-                  <TableHead>Vendor</TableHead>
-                  <TableHead className="text-right">Customer price</TableHead>
-                  <TableHead className="text-right">On quotes</TableHead>
-                  {canEdit && <TableHead>Cost per unit</TableHead>}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {packages.map((p) => (
-                  <TableRow key={p.id}>
+        <SectionCard
+          id="packages"
+          title="Packages with no cost"
+          description={`Active catalogue packages whose vendor price is blank.${canEdit ? " A price typed here costs every line that carries the package, on past quotes too, and is what new quotes freeze at approval." : " Finance fills these in; each one costs every booking that carries the package."}`}
+          flush
+        >
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Package</TableHead>
+                <TableHead className="text-right">Customer price</TableHead>
+                <TableHead className="text-right">On quotes</TableHead>
+                {canEdit && <TableHead>Cost per unit</TableHead>}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {packages.map((p) => (
+                <TableRow key={p.id}>
+                  <TableCell>
+                    <RowTitle href={`/vendors/packages/${p.id}`} sub={`${p.vendor} · ${p.category}`}>
+                      {p.name}
+                    </RowTitle>
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    <b>{rupees(p.customerPrice)}</b> <span className="text-meta text-muted-foreground">{p.priceUnit.replace("PER_", "per ").toLowerCase()}</span>
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">{p.quotes}</TableCell>
+                  {canEdit && (
                     <TableCell>
-                      <Link href={`/vendors/packages/${p.id}`} className="font-medium underline-offset-4 hover:underline">
-                        {p.name}
-                      </Link>
-                      <span className="ml-2 text-meta text-muted-foreground">{p.category}</span>
+                      <PackageCostForm id={p.id} name={p.name} />
                     </TableCell>
-                    <TableCell>{p.vendor}</TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {rupees(p.customerPrice)} <span className="text-meta text-muted-foreground">{p.priceUnit.replace("PER_", "per ").toLowerCase()}</span>
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">{p.quotes}</TableCell>
-                    {canEdit && (
-                      <TableCell>
-                        <PackageCostForm id={p.id} name={p.name} />
-                      </TableCell>
-                    )}
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </CardContent>
-        </Card>
+                  )}
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </SectionCard>
       )}
 
-      <Card id="bookings" className={CARD_LOOK}>
-        <CardContent className="space-y-5 p-5">
-          <div>
-            <h2 className="text-[15.5px] font-bold leading-snug tracking-[-0.01em] text-foreground">Bookings closed in {monthLabel(month)}</h2>
-            <p className="text-body text-muted-foreground">Each lead once, in the month of its first payment, as the Sales dashboard counts them. Revenue is the quotation before GST. The ones with a line to cost come first.</p>
-          </div>
-          {view.rows.length === 0 ? (
-            <p className="text-body text-muted-foreground">Nothing closed in this month.</p>
-          ) : (
-            view.rows.map((r) => <BookingBlock key={r.invoiceId} r={r} canEdit={canEdit} />)
-          )}
-        </CardContent>
-      </Card>
+      <SectionCard
+        id="bookings"
+        title={`Bookings closed in ${monthLabel(month)}`}
+        description="Each lead once, in the month of its first payment, as the Sales dashboard counts them. Revenue is the quotation before GST. The ones with a line to cost come first."
+        bodyClassName="space-y-4"
+        className="scroll-mt-24"
+      >
+        {view.rows.length === 0 ? (
+          <EmptyState
+            icon={<Percent className="size-5" />}
+            title="Nothing closed in this month"
+            description="A booking shows here in the month its first payment comes in. Try the month before."
+          />
+        ) : (
+          view.rows.map((r) => <BookingBlock key={r.invoiceId} r={r} canEdit={canEdit} />)
+        )}
+      </SectionCard>
+
+      {/* The rest of the old description, word for word: a quiet note under the lists. */}
+      <p className="text-[12.5px] leading-relaxed text-muted-foreground">
+        A line with no cost makes the booking&apos;s margin unknown; {canEdit ? "record it here" : "Finance records it here"} and the Sales dashboard&apos;s Margin tile picks it up. The whole team can see this; customers never do.
+      </p>
     </div>
   );
 }
@@ -163,20 +170,20 @@ function BookingBlock({ r, canEdit }: { r: MonthMarginRow; canEdit: boolean }) {
   const known = r.cost != null && r.margin != null;
   const missing = r.lines.filter((l) => l.cost == null).length;
   return (
-    <div className="rounded-xl border border-border p-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+    <div className="rounded-[12px] border border-border">
+      <div className="flex flex-wrap items-start justify-between gap-3 p-4">
         <div>
           <div className="flex flex-wrap items-center gap-2">
             {r.leadId ? (
-              <Link href={`/leads/${r.leadId}`} className="font-semibold underline-offset-4 hover:underline">
+              <Link href={`/leads/${r.leadId}`} className={`${LOOK_ROW_NAME} underline-offset-4 hover:text-primary hover:underline`}>
                 {r.name}
               </Link>
             ) : (
-              <span className="font-semibold">{r.name}</span>
+              <span className={LOOK_ROW_NAME}>{r.name}</span>
             )}
-            {known ? <Badge variant="secondary">Costed</Badge> : <Badge variant="destructive">{r.why === "NO_QUOTE" ? "No quotation" : r.why === "NO_LINES" ? "No priced lines" : `${plural(missing, "line")} without a cost`}</Badge>}
+            {known ? <Badge variant="teal" dot>Costed</Badge> : <Badge variant="red" dot>{r.why === "NO_QUOTE" ? "No quotation" : r.why === "NO_LINES" ? "No priced lines" : `${plural(missing, "line")} without a cost`}</Badge>}
           </div>
-          <p className="text-meta text-muted-foreground">
+          <p className="mt-[3px] text-[12px] text-muted-foreground">
             {r.owner ? `${r.owner} · ` : ""}closed {r.closedKey} · booking {shortRupees(r.value)} before GST
             {r.quoteNumber ? ` · ${r.quoteNumber}` : ""}
           </p>
@@ -199,7 +206,8 @@ function BookingBlock({ r, canEdit }: { r: MonthMarginRow; canEdit: boolean }) {
         </dl>
       </div>
       {r.lines.length > 0 && quoteId && (
-        <Table className="mt-3">
+        <div className="overflow-hidden rounded-b-[11px] border-t border-border">
+        <Table>
           <TableHeader>
             <TableRow>
               <TableHead>Line</TableHead>
@@ -211,7 +219,7 @@ function BookingBlock({ r, canEdit }: { r: MonthMarginRow; canEdit: boolean }) {
           <TableBody>
             {r.lines.map((l) => (
               <TableRow key={l.key} className={l.cost == null ? "bg-destructive/5" : undefined}>
-                <TableCell>{l.label}</TableCell>
+                <TableCell className="whitespace-normal"><b className="font-[600]">{l.label}</b></TableCell>
                 <TableCell className="text-right tabular-nums">{rupees(l.amount)}</TableCell>
                 <TableCell className="text-right tabular-nums">
                   {l.cost == null ? (
@@ -231,6 +239,7 @@ function BookingBlock({ r, canEdit }: { r: MonthMarginRow; canEdit: boolean }) {
             ))}
           </TableBody>
         </Table>
+        </div>
       )}
     </div>
   );

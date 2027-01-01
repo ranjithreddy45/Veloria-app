@@ -132,7 +132,7 @@ export function AutoWelcomeConfig({ initialConfigs }: Props) {
       <CardHeader>
         <div className="flex items-center justify-between">
           <div>
-            <CardTitle className="text-lg flex items-center gap-2">
+            <CardTitle className="flex items-center gap-2">
               <MessageCircle className="h-5 w-5" />
               Auto welcome messages
             </CardTitle>

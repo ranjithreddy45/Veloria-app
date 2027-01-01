@@ -5,6 +5,7 @@ import Link from "next/link";
 import { type ColumnDef } from "@tanstack/react-table";
 import { format } from "date-fns";
 import {
+  FileSignatureIcon,
   MoreHorizontalIcon,
   EyeIcon,
   PencilIcon,
@@ -25,7 +26,8 @@ import {
   DataTableColumnHeader,
 } from "@/components/shared/data-table";
 import { StatusBadge } from "@/components/shared/status-badge";
-import { ListTab, ListTabs } from "@/components/ui/list-card";
+import { IconTile, ListTab, ListTabs } from "@/components/ui/list-card";
+import { RowOpen, RowTitle } from "@/components/ui/table";
 import { CONTRACT_STATUS_COLORS } from "@/lib/constants";
 import { sendContract, deleteContract } from "@/actions/contract.actions";
 import { useRouter } from "next/navigation";
@@ -99,31 +101,24 @@ function useColumns(): ColumnDef<ContractRow, unknown>[] {
     {
       accessorKey: "title",
       header: ({ column }) => (
-        <DataTableColumnHeader column={column} title="Title" />
+        <DataTableColumnHeader column={column} title="Contract" />
       ),
-      cell: ({ row }) => (
-        <Link
-          href={`/contracts/${row.original.id}`}
-          className="font-medium text-blue-600 hover:underline dark:text-blue-400"
-        >
-          {row.original.title}
-        </Link>
-      ),
-    },
-    {
-      accessorKey: "contact",
-      header: "Contact",
+      // The contract's title over the customer it is for (and their company).
       cell: ({ row }) => {
         const c = row.original.contact;
+        const who = [`${c.firstName} ${c.lastName}`.trim(), c.company].filter(Boolean).join(" · ");
         return (
-          <div>
-            <div className="font-medium">
-              {c.firstName} {c.lastName}
-            </div>
-            {c.company && (
-              <div className="text-xs text-muted-foreground">{c.company}</div>
-            )}
-          </div>
+          <RowTitle
+            href={`/contracts/${row.original.id}`}
+            lead={
+              <IconTile tone="pink">
+                <FileSignatureIcon />
+              </IconTile>
+            }
+            sub={who || undefined}
+          >
+            {row.original.title}
+          </RowTitle>
         );
       },
     },
@@ -134,7 +129,7 @@ function useColumns(): ColumnDef<ContractRow, unknown>[] {
         const name = row.original.signerName;
         const email = row.original.signerEmail;
         if (!name && !email)
-          return <span className="text-muted-foreground">--</span>;
+          return <span className="text-muted-foreground">—</span>;
         return (
           <div>
             {name && <div className="text-sm">{name}</div>}
@@ -150,7 +145,7 @@ function useColumns(): ColumnDef<ContractRow, unknown>[] {
       header: "Booking",
       cell: ({ row }) => {
         const b = row.original.booking;
-        if (!b) return <span className="text-muted-foreground">--</span>;
+        if (!b) return <span className="text-muted-foreground">—</span>;
         return (
           <div>
             <div className="text-sm">{b.bookingNumber}</div>
@@ -172,7 +167,7 @@ function useColumns(): ColumnDef<ContractRow, unknown>[] {
       header: "Expires",
       cell: ({ row }) => {
         const d = row.original.expiresAt;
-        if (!d) return <span className="text-muted-foreground">--</span>;
+        if (!d) return <span className="text-muted-foreground">—</span>;
         const isExpired = new Date(d) < new Date();
         return (
           <span className={isExpired ? "text-red-600 font-medium" : ""}>
@@ -196,9 +191,11 @@ function useColumns(): ColumnDef<ContractRow, unknown>[] {
       cell: ({ row }) => {
         const contract = row.original;
         return (
+          // The row menu, then the chevron that opens the contract (the design's row end).
+          <div className="flex items-center justify-end gap-1">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon-xs">
+              <Button variant="ghost" size="icon-xs" className="max-md:size-10">
                 <MoreHorizontalIcon className="size-4" />
                 <span className="sr-only">Open menu</span>
               </Button>
@@ -236,6 +233,8 @@ function useColumns(): ColumnDef<ContractRow, unknown>[] {
               )}
             </DropdownMenuContent>
           </DropdownMenu>
+          <RowOpen href={`/contracts/${contract.id}`} label={`Open ${contract.title}`} />
+          </div>
         );
       },
     },
@@ -252,6 +251,7 @@ interface ContractsTableProps {
 
 // "PARTIALLY_SIGNED" reads as "Partially signed" on its tab.
 const tabWord = (status: string) => {
+  if (status === "SENT") return "Awaiting signature";
   const words = status.replace(/_+/g, " ").toLowerCase();
   return words.charAt(0).toUpperCase() + words.slice(1);
 };
@@ -274,7 +274,7 @@ export function ContractsTable({ data }: ContractsTableProps) {
       columns={columns}
       data={rows}
       searchKey="title"
-      searchPlaceholder="Search contracts"
+      searchPlaceholder="Search contract title"
       tabs={
         <ListTabs label="Contracts by status">
           <ListTab active={tab === "ALL"} count={data.length} onClick={() => setTab("ALL")}>

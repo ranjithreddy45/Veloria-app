@@ -19,7 +19,7 @@ import {
 } from "@/actions/approval.actions";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
-import { listToolClass } from "@/components/ui/list-card";
+import { Face, listToolClass } from "@/components/ui/list-card";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -33,16 +33,16 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { ApprovalStatusBadge } from "@/components/shared/approval-status-badge";
-import { cn } from "@/lib/utils";
 
 // ============================================================
 // Entity Type Colors
 // ============================================================
 
-const ENTITY_TYPE_COLORS: Record<string, string> = {
-  QUOTE: "bg-violet-100 text-violet-700 border-violet-200 dark:bg-violet-950/50 dark:text-violet-300 dark:border-violet-900",
-  DEAL: "bg-blue-100 text-blue-700 border-blue-200 dark:bg-blue-950/50 dark:text-blue-300 dark:border-blue-900",
-  BOOKING: "bg-emerald-100 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-900",
+// The design's pastel badge families, one per kind of record.
+const ENTITY_TYPE_TONE: Record<string, "purple" | "blue" | "teal"> = {
+  QUOTE: "purple",
+  DEAL: "blue",
+  BOOKING: "teal",
 };
 
 // ============================================================
@@ -124,14 +124,14 @@ export function ApprovalQueue({
       <EmptyState
         icon={<InboxIcon className="size-5" />}
         title="No approval requests"
-        description="Nothing in this view right now. Requests routed to you will appear here."
+        description="Nothing in this view right now. A request sent to you for a decision shows up here, and in your notifications."
       />
     );
   }
 
   // Rows of the page's one list card (the card itself is drawn by the page).
   return (
-    <ul className="divide-y divide-border">
+    <ul className="divide-y divide-[color:var(--look-rule,var(--border))]">
       {requests.map((request) => {
         const chain = request.rule.approverChain;
         const chainLength = chain.length;
@@ -143,23 +143,18 @@ export function ApprovalQueue({
         const isLoading = loadingId === request.id;
 
         return (
-          <li key={request.id} className="py-3.5 transition-colors hover:bg-muted/40 md:px-5">
+          <li key={request.id} className="px-[15px] py-3.5 transition-colors hover:bg-[color:var(--look-hover,transparent)] sm:px-[22px]">
               <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5">
-                <div className="min-w-0 flex-1 basis-64">
+                <div className="flex min-w-0 flex-1 basis-64 items-start gap-[11px]">
+                  <Face name={request.submittedBy?.name ?? request.submittedBy?.email ?? "?"} className="max-sm:hidden" />
+                  <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <Badge
-                      variant="outline"
-                      className={cn(
-                        "text-xs border font-medium",
-                        ENTITY_TYPE_COLORS[request.entityType] ??
-                          "bg-muted text-foreground/80 border-border"
-                      )}
-                    >
+                    <Badge variant={ENTITY_TYPE_TONE[request.entityType] ?? "grey"} className="text-[11.75px] font-[610] leading-[1.4]">
                       {request.entityType}
                     </Badge>
                     <Link
                       href={`/approvals/${request.id}`}
-                      className="truncate text-sm font-semibold text-foreground hover:underline"
+                      className="truncate text-[13.7px] font-[620] tracking-[-0.012em] text-foreground hover:text-primary hover:underline"
                     >
                       {getEntityLabel(request)}
                     </Link>
@@ -179,9 +174,10 @@ export function ApprovalQueue({
                     <span>
                       {format(new Date(request.submittedAt), "dd MMM yyyy, HH:mm")}
                     </span>
-                    <span className="rounded bg-muted px-1.5 py-0.5 font-medium tabular-nums">
+                    <span className="rounded-[5px] bg-muted px-1.5 py-0.5 font-medium tabular-nums">
                       Step {stepPosition ?? "—"} of {chainLength}
                     </span>
+                  </div>
                   </div>
                 </div>
 

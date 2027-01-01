@@ -9,11 +9,13 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { StatusPill } from "@/components/shared/status-pill";
+import { BarRows, BigFigure } from "@/components/ui/bar-rows";
+import { SectionCard } from "@/components/ui/list-card";
 import { decideScoreDispute, raiseScoreDispute, recalculateScorecard, takeScorecardSnapshot, type ScorecardView } from "@/actions/hr-ops-scorecard.actions";
 import { fmtIst } from "@/lib/hr-ops/labels";
 import { RATING_LABEL, type ExcludedItem, type IndicatorResult, type KpiResult, type PartResult, type Ref } from "@/lib/hr-ops/scorecard";
 import { REF_TYPE_LABEL, refLink, type CrmAccess } from "@/lib/hr-ops/scorecard-links";
-import { LOOK_CARD, LOOK_CARD_TITLE } from "@/lib/ui/workspace-look";
+import { LOOK_CARD, LOOK_CARD_TITLE, LOOK_LABEL } from "@/lib/ui/workspace-look";
 
 const BAND_HUE = { FULL: "emerald", HALF: "amber", ZERO: "rose" } as const;
 
@@ -115,7 +117,7 @@ function Indicators({ items }: { items: IndicatorResult[] }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-copy">Discipline measures</CardTitle>
+        <CardTitle>Discipline measures</CardTitle>
         <CardDescription>Shown beside the score; they carry no points.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-2">
@@ -157,21 +159,20 @@ export function ScorecardBody({ v, crm }: { v: ScorecardView; crm?: CrmAccess })
   const rating = r.rating ? RATING_LABEL[r.rating] : r.shadow ? "Trial month (not counted yet)" : r.status === "INSUFFICIENT_DATA" ? "Not enough data for a rating yet" : "—";
   const down = pulledDown(r.kpis);
   const notMeasured = r.kpis.filter((k) => k.status !== "MEASURED").length;
+  // The measures that have a score this month: one bar each, the share of its own points earned.
+  const measured = r.kpis.filter((k) => k.status === "MEASURED" && k.earned != null && k.points > 0);
   return (
     <CrmContext.Provider value={crm}>
     <div className="space-y-6">
       {v.limitedTo && <p className="text-detail text-muted-foreground">Shown for the companies you hold only ({v.limitedTo.length}); the person&apos;s other companies and their discipline measures are left out.</p>}
-      <Card>
-        <CardContent className="flex flex-col gap-5 py-5 sm:flex-row sm:flex-wrap sm:items-start sm:gap-8">
-          <div>
-            <p className="text-meta text-muted-foreground">{v.mode === "LIVE" ? "This month so far" : "Score"}</p>
-            <p className="text-display tabular-nums">{r.score ?? "—"}</p>
-            <p className="text-copy font-medium">{rating}</p>
-            {r.shadow && r.shadowRating && <p className="text-meta text-muted-foreground">Would be: {RATING_LABEL[r.shadowRating]} (management only)</p>}
-            {r.needsManagementReview && <div className="mt-1"><StatusPill label="Asks for a management review, nothing more" hue="amber" size="xs" /></div>}
-          </div>
-          <div className="min-w-0 flex-1 space-y-1.5">
-            <p className="text-meta text-muted-foreground">What pulled it down</p>
+      {/* The design's pair: the month's figure, and a bar per measure (points earned of the points it carries). */}
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)] lg:items-start lg:gap-5">
+        <SectionCard className="lg:order-2" title={v.mode === "LIVE" ? "This month so far" : "Score"}>
+          <BigFigure value={r.score ?? "—"} caption={rating} />
+          {r.shadow && r.shadowRating && <p className="mt-1 text-meta text-muted-foreground">Would be: {RATING_LABEL[r.shadowRating]} (management only)</p>}
+          {r.needsManagementReview && <div className="mt-2"><StatusPill label="Asks for a management review, nothing more" hue="amber" size="xs" /></div>}
+          <div className="mt-4 space-y-1.5 border-t border-[color:var(--look-rule,var(--border))] pt-4">
+            <p className={LOOK_LABEL}>What pulled it down</p>
             {down.length ? (
               <ul className="space-y-1 text-detail">
                 {down.map((d) => <li key={d.key}>{d.text}</li>)}
@@ -179,16 +180,27 @@ export function ScorecardBody({ v, crm }: { v: ScorecardView; crm?: CrmAccess })
             ) : (
               <p className="text-detail">{r.measuredPoints ? "Nothing: full points on every measure counted so far." : "No measure has data yet."}</p>
             )}
-            <p className="text-meta text-muted-foreground">
-              {r.earnedPoints} of {r.measuredPoints} points earned on the measures with data{notMeasured ? `; ${notMeasured} not measured yet` : ""}.
-            </p>
           </div>
-        </CardContent>
-      </Card>
+        </SectionCard>
+        <SectionCard className="lg:order-1" title="Points by measure" description="Points earned, out of the points each measure carries.">
+          {measured.length ? (
+            <BarRows
+              label="Points earned, by measure"
+              max={100}
+              rows={measured.map((k) => ({ key: k.key, label: k.title, title: k.title, value: ((k.earned ?? 0) / k.points) * 100, display: `${k.earned} / ${k.points}` }))}
+            />
+          ) : (
+            <p className="text-detail text-muted-foreground">No measure has data yet.</p>
+          )}
+          <p className="mt-4 text-meta text-muted-foreground">
+            {r.earnedPoints} of {r.measuredPoints} points earned on the measures with data{notMeasured ? `; ${notMeasured} not measured yet` : ""}.
+          </p>
+        </SectionCard>
+      </div>
 
       <details className={`group ${LOOK_CARD}`}>
-        <summary className={`flex min-h-[54px] cursor-pointer list-none items-center gap-2 rounded-[16px] px-5 py-3 hover:text-primary group-open:rounded-b-none ${LOOK_CARD_TITLE} [&::-webkit-details-marker]:hidden`}><ChevronDown className="size-4 shrink-0 -rotate-90 text-muted-foreground transition-transform group-open:rotate-0" aria-hidden /> All measures ({r.kpis.length})</summary>
-        <div className="space-y-2 border-t border-border px-5 py-4">
+        <summary className={`flex min-h-[54px] cursor-pointer list-none items-center gap-2 rounded-[14px] px-[15px] py-3 hover:text-primary group-open:rounded-b-none sm:px-[22px] ${LOOK_CARD_TITLE} [&::-webkit-details-marker]:hidden`}><ChevronDown className="size-4 shrink-0 -rotate-90 text-muted-foreground transition-transform group-open:rotate-0" aria-hidden /> All measures ({r.kpis.length})</summary>
+        <div className="space-y-2 border-t border-[color:var(--look-rule,var(--border))] px-[15px] py-4 sm:px-[22px]">
           <p className="text-meta text-muted-foreground">
             {v.mode === "LIVE" ? "Worked out now from the records; kept at month end." : `Kept ${fmtIst(v.snapshot!.createdAt)} · version ${v.snapshot!.revision} · scoring rules v${v.snapshot!.versionNumber}.`} As of {fmtIst(r.asOf)}. Tap a measure to see the records behind it.
           </p>
@@ -209,7 +221,7 @@ export function ScorecardBody({ v, crm }: { v: ScorecardView; crm?: CrmAccess })
 
       {v.byCompany.length > 1 && (
         <Card>
-          <CardHeader><CardTitle className="text-copy">By company</CardTitle></CardHeader>
+          <CardHeader><CardTitle>By company</CardTitle></CardHeader>
           <CardContent className="flex flex-wrap gap-4">
             {v.byCompany.map((c) => <div key={c.companyId ?? "all"} className="text-detail"><span className="text-muted-foreground">{c.companyId}</span> · {c.score ?? "—"} {c.rating ? `(${RATING_LABEL[c.rating]})` : ""}</div>)}
           </CardContent>
@@ -252,7 +264,7 @@ function DisputeForm({ snapshotId, kpis, target, onDone }: { snapshotId: string;
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-copy">{target ? "Dispute a record" : "Add an explanation"}</CardTitle>
+        <CardTitle>{target ? "Dispute a record" : "Add an explanation"}</CardTitle>
         <CardDescription>
           {target ? <>Asking management to take out <RefLink r={target.ref} />. If upheld, a new version is made; this one stays.</> : "An explanation is kept beside the score; it doesn't change it. To dispute a record, use “Dispute” next to it above."}
         </CardDescription>
@@ -280,7 +292,7 @@ function Disputes({ v }: { v: ScorecardView }) {
   if (!v.disputes.length) return null;
   return (
     <Card>
-      <CardHeader><CardTitle className="text-copy">Disputes and explanations</CardTitle></CardHeader>
+      <CardHeader><CardTitle>Disputes and explanations</CardTitle></CardHeader>
       <CardContent className="space-y-3">
         {v.disputes.map((d) => (
           <div key={d.id} className="space-y-2 rounded-lg border p-3">

@@ -8,7 +8,6 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/../auth";
 import { hasPermission } from "@/lib/permissions";
-import { GaugeIcon } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { getCommandCenter } from "@/actions/finance-cockpit.actions";
 import { CockpitHero } from "./_components/cockpit-hero";
@@ -28,31 +27,31 @@ export default async function CommandCenterPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        icon={GaugeIcon}
-        accent="gold"
-        aura
-        title="Owner cockpit"
-        description="A live, read-only read of the money — cash on hand, this month's profit, what's awaiting sign-off, and where the spend is going this year."
-      />
-
-      <CockpitHero
-        fy={data.fy}
-        cashPosition={data.cashPosition}
-        mtdRevenue={data.mtd.revenue}
-        mtdExpense={data.mtd.expense}
-        mtdNet={data.mtd.net}
+        title="Command Center"
+        description="Check cash, this month's profit and the decisions waiting for sign-off. A live, read-only view of the posted ledger."
       />
 
       <CockpitStats
-        cashPosition={data.cashPosition}
         mtdRevenue={data.mtd.revenue}
         mtdExpense={data.mtd.expense}
         mtdNet={data.mtd.net}
       />
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <ApprovalsInbox approvals={data.approvals} count={data.approvalsCount} />
-        <TopExpenses fy={data.fy} rows={data.topExpenses} />
+      {/* The wine card is first in the page's order (a phone shows it under
+          the strip) and sits in the right column on a laptop. */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(320px,400px)] lg:items-start">
+        <CockpitHero
+          className="lg:col-start-2 lg:row-start-1"
+          fy={data.fy}
+          cashPosition={data.cashPosition}
+          mtdRevenue={data.mtd.revenue}
+          mtdExpense={data.mtd.expense}
+          mtdNet={data.mtd.net}
+        />
+        <div className="min-w-0 space-y-6 lg:col-start-1 lg:row-start-1">
+          <ApprovalsInbox approvals={data.approvals} count={data.approvalsCount} />
+          <TopExpenses fy={data.fy} rows={data.topExpenses} />
+        </div>
       </div>
     </div>
   );

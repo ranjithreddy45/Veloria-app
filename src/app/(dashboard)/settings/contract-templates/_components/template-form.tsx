@@ -151,7 +151,7 @@ export function TemplateForm({ initialData, templateId }: TemplateFormProps) {
             {/* Template Info */}
             <Card>
               <CardHeader>
-                <CardTitle className="text-base">Template details</CardTitle>
+                <CardTitle>Template details</CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
                 <FormField
@@ -232,7 +232,7 @@ export function TemplateForm({ initialData, templateId }: TemplateFormProps) {
             {/* Template Content */}
             <Card>
               <CardHeader>
-                <CardTitle className="text-base">Template content</CardTitle>
+                <CardTitle>Template content</CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
                 {/* Quick Insert Variables */}
@@ -246,7 +246,7 @@ export function TemplateForm({ initialData, templateId }: TemplateFormProps) {
                         key={v}
                         type="button"
                         onClick={() => insertVariable(v)}
-                        className="rounded border border-border bg-muted px-2 py-0.5 text-xs font-mono hover:bg-indigo-50 hover:border-indigo-300 transition-colors dark:hover:bg-indigo-950 dark:hover:border-indigo-600"
+                        className="rounded border border-border bg-muted px-2 py-0.5 text-xs font-mono hover:bg-accent hover:border-primary/35 transition-colors"
                       >
                         {`{{${v}}}`}
                       </button>
@@ -278,7 +278,7 @@ export function TemplateForm({ initialData, templateId }: TemplateFormProps) {
             {/* Custom Variables */}
             <Card>
               <CardHeader>
-                <CardTitle className="text-base">Custom variables</CardTitle>
+                <CardTitle>Custom variables</CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
                 <div className="flex gap-2">
@@ -354,7 +354,7 @@ export function TemplateForm({ initialData, templateId }: TemplateFormProps) {
             <div className="sticky top-6">
               <Card>
                 <CardHeader>
-                  <CardTitle className="flex items-center gap-2 text-base">
+                  <CardTitle className="flex items-center gap-2">
                     <SparklesIcon className="size-4" />
                     Preview
                   </CardTitle>

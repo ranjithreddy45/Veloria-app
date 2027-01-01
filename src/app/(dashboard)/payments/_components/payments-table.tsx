@@ -20,6 +20,7 @@ import { StatusPill, type Hue } from "@/components/shared/status-pill";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ListTab, ListTabs } from "@/components/ui/list-card";
 import { ReceiptIcon } from "lucide-react";
+import { RowTitle } from "@/components/ui/table";
 import { formatINR } from "@/lib/utils";
 import { exportPayments } from "@/actions/export.actions";
 import { toCSV, downloadCSV } from "@/lib/csv-export";
@@ -100,15 +101,29 @@ function makeColumns(perms: {
 }): ColumnDef<PaymentRow, unknown>[] {
   return [
   {
+    // The receipt and who paid, in one cell: the customer in bold over the
+    // receipt number (and their company).
     accessorKey: "receiptNumber",
+    meta: { label: "Receipt" },
     header: ({ column }) => (
-      <DataTableColumnHeader column={column} title="Receipt #" />
+      <DataTableColumnHeader column={column} title="Receipt" />
     ),
-    cell: ({ row }) => (
-      <span className="numeric text-body font-medium">
-        {row.original.receiptNumber || row.original.id.slice(0, 8)}
-      </span>
-    ),
+    cell: ({ row }) => {
+      const c = row.original.invoice.contact;
+      const receipt = row.original.receiptNumber || row.original.id.slice(0, 8);
+      return (
+        <RowTitle
+          sub={
+            <>
+              <span className="numeric">{receipt}</span>
+              {c.company ? ` · ${c.company}` : ""}
+            </>
+          }
+        >
+          {`${c.firstName} ${c.lastName}`.trim() || receipt}
+        </RowTitle>
+      );
+    },
   },
   {
     accessorKey: "invoice",
@@ -116,49 +131,26 @@ function makeColumns(perms: {
     cell: ({ row }) => (
       <Link
         href={`/invoices/${row.original.invoice.id}`}
-        className="numeric text-body font-medium text-foreground underline-offset-4 hover:text-primary hover:underline"
+        className="numeric font-medium text-foreground underline-offset-4 hover:text-primary hover:underline"
       >
         {row.original.invoice.invoiceNumber}
       </Link>
     ),
   },
   {
-    id: "contact",
-    header: "Contact",
+    accessorKey: "paidAt",
+    meta: { label: "Received" },
+    header: ({ column }) => (
+      <DataTableColumnHeader column={column} title="Received" />
+    ),
     cell: ({ row }) => {
-      const c = row.original.invoice.contact;
+      const date = row.original.paidAt || row.original.createdAt;
       return (
-        <div className="min-w-0">
-          <div className="truncate text-body font-medium">
-            {c.firstName} {c.lastName}
-          </div>
-          {c.company && (
-            <div className="truncate text-detail text-muted-foreground">
-              {c.company}
-            </div>
-          )}
-        </div>
+        <span className="numeric whitespace-nowrap">
+          {format(new Date(date), "dd MMM yyyy")}
+        </span>
       );
     },
-  },
-  {
-    accessorKey: "amount",
-    header: ({ column }) => (
-      <div className="flex justify-end">
-        <DataTableColumnHeader column={column} title="Amount" />
-      </div>
-    ),
-    cell: ({ row }) => (
-      <div
-        className={
-          row.original.status === "COMPLETED"
-            ? "numeric text-right text-body font-semibold text-success"
-            : "numeric text-right text-body font-semibold text-foreground"
-        }
-      >
-        {formatINR(row.original.amount)}
-      </div>
-    ),
   },
   {
     accessorKey: "method",
@@ -174,6 +166,19 @@ function makeColumns(perms: {
         />
       );
     },
+  },
+  {
+    accessorKey: "amount",
+    header: ({ column }) => (
+      <div className="flex justify-end">
+        <DataTableColumnHeader column={column} title="Amount" />
+      </div>
+    ),
+    cell: ({ row }) => (
+      <div className="numeric text-right">
+        <b>{formatINR(row.original.amount)}</b>
+      </div>
+    ),
   },
   {
     accessorKey: "status",
@@ -195,24 +200,10 @@ function makeColumns(perms: {
     },
   },
   {
-    accessorKey: "paidAt",
-    header: ({ column }) => (
-      <DataTableColumnHeader column={column} title="Date" />
-    ),
-    cell: ({ row }) => {
-      const date = row.original.paidAt || row.original.createdAt;
-      return (
-        <span className="numeric text-detail text-muted-foreground">
-          {format(new Date(date), "dd MMM yyyy")}
-        </span>
-      );
-    },
-  },
-  {
     accessorKey: "transactionId",
     header: "Transaction ID",
     cell: ({ row }) => (
-      <span className="numeric text-detail text-muted-foreground">
+      <span className="numeric text-[12px] text-muted-foreground">
         {row.original.transactionId || "—"}
       </span>
     ),
@@ -328,7 +319,14 @@ export function PaymentsTable({ data, canCancel = false, isManager = false }: Pa
       columns={columns}
       data={faceted}
       searchKey="receiptNumber"
-      searchPlaceholder="Search payments"
+      searchFields={(p) => [
+        p.receiptNumber,
+        p.transactionId,
+        p.invoice.invoiceNumber,
+        `${p.invoice.contact.firstName} ${p.invoice.contact.lastName}`,
+        p.invoice.contact.company,
+      ]}
+      searchPlaceholder="Find receipt, reference or customer"
       tabs={
         <ListTabs label="Payments by status">
           {TABS.map((t) => (
@@ -351,8 +349,8 @@ export function PaymentsTable({ data, canCancel = false, isManager = false }: Pa
           title={data.length === 0 ? "No payments yet" : "No payments found"}
           description={
             data.length === 0
-              ? "Recorded and collected payments will appear here once invoices are paid."
-              : "No payments match the current tab and filters."
+              ? "A payment shows here as soon as it is recorded on an invoice or paid online."
+              : "No payments match the search, tab and filters. Clear the search or choose the All tab."
           }
         />
       }

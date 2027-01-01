@@ -39,7 +39,7 @@ export function ActButton({ itemId, customer, again }: { itemId: string; custome
 
   return (
     <>
-      <Button size="sm" variant={again ? "outline" : "default"} className="h-9 md:h-8" onClick={() => setOpen(true)} aria-label={`Record action for ${customer}`}>
+      <Button size="sm" variant={again ? "outline" : "default"} className="h-10 md:h-8" onClick={() => setOpen(true)} aria-label={`Record action for ${customer}`}>
         {again ? "Add more" : "Record action"}
       </Button>
       <Dialog open={open} onOpenChange={(o) => !saving && setOpen(o)}>

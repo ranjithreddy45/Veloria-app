@@ -1,10 +1,18 @@
 import {
   Target, Trophy, CalendarClock, Wallet, Coins,
   AlertTriangle, Clock, Timer, XCircle, TrendingDown, TrendingUp,
-  CalendarDays, CheckCircle2, Inbox, PieChart, ThumbsUp, Users,
+  ArrowRight, CalendarDays, CheckCircle2, Inbox, PieChart, ThumbsUp, Users,
 } from "lucide-react";
 
+import Link from "next/link";
+
 import { PageHeader } from "@/components/layout/page-header";
+import { BarRows, BigFigure, MicroBars } from "@/components/ui/bar-rows";
+import { SectionCard } from "@/components/ui/list-card";
+import { MetricStrip } from "@/components/ui/metric-strip";
+import { StatusPill, type Hue } from "@/components/shared/status-pill";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { LOOK_LINK } from "@/lib/ui/workspace-look";
 import { PAYMENT_TERMS } from "@/lib/sales/quotation-calc";
 import { PAYMENT_TERMS_LABEL } from "@/lib/sales/quotation-calc";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -30,7 +38,18 @@ import {
 /** Micro sub-heading inside a report section. */
 const SUB_HEAD = "mb-2 text-[13px] font-bold text-foreground";
 /** Shared body-row treatment for the hand-rolled report tables. */
-const ROW = "transition-colors hover:bg-muted/40 [&:not(:last-child)>td]:border-b [&:not(:last-child)>td]:border-border";
+const ROW = "transition-colors hover:bg-[color:var(--look-hover,transparent)] [&:not(:last-child)>td]:border-b [&:not(:last-child)>td]:border-[color:var(--look-rule,var(--border))]";
+/** A joined strip of numbers inside a section card: no second shadow, the inner box's corners. */
+const INNER_STRIP = "rounded-[12px] shadow-none sm:rounded-[12px]";
+/** Booking status as words and colour: the same as the Bookings list. Anything else shows as it is stored. */
+const BOOKING_STATUS: Record<string, { label: string; hue: Hue }> = {
+  HOLD: { label: "On hold", hue: "amber" },
+  TENTATIVE: { label: "Tentative", hue: "blue" },
+  CONFIRMED: { label: "Confirmed", hue: "emerald" },
+  IN_PROGRESS: { label: "In progress", hue: "violet" },
+  COMPLETED: { label: "Completed", hue: "teal" },
+  CANCELLED: { label: "Cancelled", hue: "rose" },
+};
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Sales reports" };
@@ -272,57 +291,74 @@ export default async function SalesReportsPage({
     { label: `Final (${PAYMENT_TERMS[2].pct}%)`, stat: revenue.milestones.final },
   ];
 
+  const funnelLead = a.funnel[0] ?? null;
+  // Each source's share of the enquiries listed (the same counts, as a percentage).
+  const sourceTotal = a.leadSources.reduce((n, x) => n + x.count, 0);
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
-        title="Sales reports"
-        description="Funnel, bookings, revenue, follow-ups, losses, and team performance for the selected period."
+        title="Reports"
+        description="Follow enquiries through to paid bookings and compare sources, for the dates and people you pick."
       >
         <BdFilterBar employees={execs} />
       </PageHeader>
 
-      {/* 1. Booking Funnel Overview */}
-      <ReportSection
-        title="Booking funnel overview"
-        description={`What happened in ${a.range.label}, whenever the lead came in. The % on the right is each row divided by the row above it.`}
-      >
-        {a.funnel.length === 0 ? (
-          <EmptyState
-            className="px-0 py-12"
-            icon={<PieChart />}
-            title="No funnel activity in this period"
-            description="Nothing entered the funnel between these dates. Widen the range or clear the employee filter to see stage-to-stage movement."
-          />
-        ) : (
-          <div className="space-y-2">
-            {a.funnel.map((row, i) => {
-              const width = funnelTop > 0 ? Math.min(100, Math.round((row.count / funnelTop) * 100)) : 0;
-              const prev = i > 0 ? a.funnel[i - 1].count : null;
-              const stepConv = prev && prev > 0 ? Math.round((row.count / prev) * 100) : null;
-              return (
-                <div key={row.key} className="flex items-center gap-3">
-                  <div className="w-28 shrink-0 truncate text-body text-muted-foreground sm:w-40">
-                    {row.label}
-                  </div>
-                  <div className="relative h-8 flex-1 overflow-hidden rounded-lg border border-border/70 bg-muted/25">
-                    <div
-                      className="h-full bg-primary/25"
-                      style={{ width: `${width}%` }}
-                    />
-                    <div className="numeric absolute inset-0 flex items-center px-3 text-body font-medium text-foreground">
+      {/* 1. Booking funnel: the bars, and the first stage as the big figure. */}
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1.55fr)_minmax(270px,1fr)] lg:items-start">
+        <SectionCard
+          title="Booking funnel"
+          description={`What happened in ${a.range.label}, whenever the lead came in. The % is each row divided by the row above it.`}
+        >
+          {a.funnel.length === 0 ? (
+            <EmptyState
+              className="px-0 py-12"
+              icon={<PieChart />}
+              title="No funnel activity in this period"
+              description="Nothing entered the funnel between these dates. Widen the range or clear the employee filter to see stage-to-stage movement."
+            />
+          ) : (
+            <BarRows
+              label="Booking funnel"
+              max={funnelTop}
+              rows={a.funnel.map((row, i) => {
+                const prev = i > 0 ? a.funnel[i - 1].count : null;
+                const stepConv = prev && prev > 0 ? Math.round((row.count / prev) * 100) : null;
+                return {
+                  key: row.key,
+                  label: row.label,
+                  value: row.count,
+                  display: (
+                    <>
                       {row.count.toLocaleString("en-IN")}
-                    </div>
-                  </div>
-                  <div className="numeric w-16 shrink-0 text-right text-detail text-muted-foreground">
-                    {stepConv === null ? "—" : `${stepConv}%`}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+                      <span className="ml-2 inline-block min-w-9 text-[12px] font-normal text-muted-foreground">
+                        {stepConv === null ? "—" : `${stepConv}%`}
+                      </span>
+                    </>
+                  ),
+                };
+              })}
+            />
+          )}
+        </SectionCard>
+        {funnelLead && (
+          <SectionCard title={funnelLead.label}>
+            <BigFigure value={funnelLead.count.toLocaleString("en-IN")} caption={`${a.range.label} · Booking funnel`} />
+            <MicroBars
+              className="mt-4 mb-5"
+              values={a.funnel.map((row) => ({ key: row.key, label: row.label, value: row.count }))}
+              active={0}
+            />
+            <Link href="/pipeline" className={`${LOOK_LINK} min-h-10 text-[13px]`}>
+              Pipeline
+              <ArrowRight className="size-3.5" aria-hidden />
+            </Link>
+          </SectionCard>
         )}
+      </div>
 
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <ReportSection title="Conversion" description={`How enquiries turned into bookings in ${a.range.label}.`}>
+        <MetricStrip className={INNER_STRIP}>
           <StatTile
             label="Enquiry → Booking"
             value={a.conversion.enquiryToBooking === null ? "—" : pct(a.conversion.enquiryToBooking)}
@@ -351,40 +387,45 @@ export default async function SalesReportsPage({
             icon={<TrendingUp className="size-4" />}
             sub="Add-ons ÷ bookings closed in these dates"
           />
-        </div>
+        </MetricStrip>
+      </ReportSection>
 
-        {/* Lead sources */}
-        <div>
-          <h3 className={SUB_HEAD}>Enquiry sources</h3>
-          {a.leadSources.length === 0 ? (
+      {/* Enquiry sources */}
+      <SectionCard title="Breakdown by source" description="Where the enquiries of these dates came from." flush>
+        {a.leadSources.length === 0 ? (
+          <div className="border-t border-[color:var(--look-rule,var(--border))]">
             <EmptyState
-              className="px-0 py-10"
+              className="py-10"
               icon={<Inbox />}
               title="No enquiry sources recorded"
               description="Tag incoming enquiries with a source to see which channels actually fill the funnel."
             />
-          ) : (
-            <TableScroll>
-              <table className="w-full border-separate border-spacing-0">
-                <thead>
-                  <tr>
-                    <Th>Source</Th>
-                    <Th className="text-right">Count</Th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {a.leadSources.map((s) => (
-                    <tr key={s.source} className={ROW}>
-                      <Td>{s.label}</Td>
-                      <Td className="numeric text-right">{s.count.toLocaleString("en-IN")}</Td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </TableScroll>
-          )}
-        </div>
-      </ReportSection>
+          </div>
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Source</TableHead>
+                <TableHead className="text-right">Enquiries</TableHead>
+                <TableHead className="text-right">Share</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {a.leadSources.map((s) => (
+                <TableRow key={s.source}>
+                  <TableCell>
+                    <b>{s.label}</b>
+                  </TableCell>
+                  <TableCell className="numeric text-right">{s.count.toLocaleString("en-IN")}</TableCell>
+                  <TableCell className="numeric text-right text-muted-foreground">
+                    {sourceTotal > 0 ? `${Math.round((s.count / sourceTotal) * 100)}%` : "—"}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </SectionCard>
 
       {/* 2. Event Calendar & Booking Tracker */}
       <ReportSection
@@ -418,15 +459,21 @@ export default async function SalesReportsPage({
               <tbody>
                 {tracker.rows.map((r) => (
                   <tr key={r.id} className={ROW}>
-                    <Td className="numeric font-medium">{r.ref || "—"}</Td>
-                    <Td className="font-medium">{r.client || "—"}</Td>
+                    <Td className="numeric font-[620] text-foreground">{r.ref || "—"}</Td>
+                    <Td className="font-[620] text-foreground">{r.client || "—"}</Td>
                     <Td className="numeric">{fmtDate(r.eventDate)}</Td>
                     <Td>{r.hall || "—"}</Td>
                     <Td className="numeric text-right">
                       {r.guests === null || r.guests === "" ? "—" : r.guests}
                     </Td>
                     <Td>{r.tier || "—"}</Td>
-                    <Td className="text-muted-foreground">{r.status || "—"}</Td>
+                    <Td>
+                      {r.status ? (
+                        <StatusPill label={BOOKING_STATUS[r.status]?.label ?? r.status} hue={BOOKING_STATUS[r.status]?.hue ?? "neutral"} size="xs" />
+                      ) : (
+                        "—"
+                      )}
+                    </Td>
                     <Td className="text-right">
                       {(() => {
                         const paidPct = Math.round(r.pctPaid || 0);
@@ -472,7 +519,7 @@ export default async function SalesReportsPage({
         title="Revenue and collections"
         description={`Booked revenue and collection status for ${revenue.range.label || a.range.label}.`}
       >
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <MetricStrip className={INNER_STRIP}>
           <StatTile
             label="Revenue booked"
             value={inr(revenue.revenueBooked)}
@@ -501,7 +548,7 @@ export default async function SalesReportsPage({
             icon={<TrendingUp className="size-4" />}
             sub="Add-ons on those bookings"
           />
-        </div>
+        </MetricStrip>
 
         <div>
           <h3 className={SUB_HEAD}>{PAYMENT_TERMS_LABEL} milestones</h3>
@@ -518,7 +565,7 @@ export default async function SalesReportsPage({
               <tbody>
                 {milestoneRows.map((m) => (
                   <tr key={m.label} className={ROW}>
-                    <Td className="font-medium">{m.label}</Td>
+                    <Td className="font-[620] text-foreground">{m.label}</Td>
                     <Td className="numeric text-right">{inr(m.stat.due)}</Td>
                     <Td className="numeric text-right">{inr(m.stat.paid)}</Td>
                     <Td className="numeric text-right">{(m.stat.count || 0).toLocaleString("en-IN")}</Td>
@@ -535,7 +582,7 @@ export default async function SalesReportsPage({
         title="Follow-up and payment alerts"
         description="Where payments and quote follow-ups stand right now."
       >
-        <div className="grid grid-cols-3 gap-3">
+        <MetricStrip className={`${INNER_STRIP} max-sm:[&>*:last-child]:col-span-2`}>
           <StatTile
             label="Overdue payments"
             value={alerts.counts.overdue}
@@ -557,7 +604,7 @@ export default async function SalesReportsPage({
             icon={<Timer className="size-4" />}
             sub="Stale bookings"
           />
-        </div>
+        </MetricStrip>
 
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
           {/* Overdue payments */}
@@ -619,7 +666,7 @@ export default async function SalesReportsPage({
         title="Lost booking analysis"
         description={`Lost leads last changed in ${lost.range.label || a.range.label}. The win-rate trend always shows the last 6 months and uses the day each deal was lost, so its lost count can differ.`}
       >
-        <div className="grid grid-cols-2 gap-3">
+        <MetricStrip className={INNER_STRIP}>
           <StatTile
             label="Leads lost"
             value={lost.totalCount}
@@ -634,7 +681,7 @@ export default async function SalesReportsPage({
             icon={<TrendingDown className="size-4" />}
             sub="Revenue not captured"
           />
-        </div>
+        </MetricStrip>
 
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           {/* Loss reasons */}
@@ -741,7 +788,7 @@ export default async function SalesReportsPage({
                 <tbody>
                   {lost.rows.map((r) => (
                     <tr key={r.id} className={ROW}>
-                      <Td className="font-medium">{r.client || "—"}</Td>
+                      <Td className="font-[620] text-foreground">{r.client || "—"}</Td>
                       <Td className="text-muted-foreground">{r.reason || "—"}</Td>
                       <Td>{r.eventType || "—"}</Td>
                       <Td className="numeric text-right">{inr(r.value)}</Td>
@@ -794,12 +841,12 @@ export default async function SalesReportsPage({
                         e.bookingsConfirmed > 0 ? e.upsellValue / e.bookingsConfirmed : 0;
                       return (
                         <tr key={e.userId} className={ROW}>
-                          <Td className="font-medium">{e.name}</Td>
+                          <Td className="font-[620] text-foreground">{e.name}</Td>
                           <Td className="numeric text-right">{e.bookingsConfirmed}</Td>
                           <Td className="numeric text-right">{conv === null ? "—" : `${conv}%`}</Td>
                           <Td className="numeric text-right">{inr(e.revenue)}</Td>
                           <Td className="numeric text-right">{inr(avgUpsell)}</Td>
-                          <Td className="numeric text-right font-semibold">{e.salesScore}</Td>
+                          <Td className="numeric text-right font-semibold text-foreground">{e.salesScore}</Td>
                         </tr>
                       );
                     })}
@@ -889,7 +936,10 @@ function AlertCard({
             title={empty}
           />
         ) : (
-          <ul className="space-y-2">{children}</ul>
+          // A long list scrolls inside its own box, so one busy column does not stretch the whole page.
+          <ul tabIndex={0} aria-label={title} className="max-h-[436px] space-y-2 overflow-y-auto overscroll-contain rounded-[10px] pr-1 outline-none focus-visible:ring-2 focus-visible:ring-ring/60">
+            {children}
+          </ul>
         )}
     </div>
   );

@@ -491,7 +491,7 @@ export function OtaConfig({ baseUrl, channels, venues, canManage }: Props) {
         const feedUrl = c.feedToken ? `${baseUrl}/api/ota/feed/${c.feedToken}` : null;
         const inboundUrl = c.inboundToken ? `${baseUrl}/api/ota/inbound/${c.inboundToken}` : null;
         return (
-          <section key={c.id} className="overflow-clip rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304]">
+          <section key={c.id} className="overflow-clip rounded-[13px] border border-border bg-card shadow-[0_3px_5px_-3px_#4e35430b,0_1px_2px_#30212d04] sm:rounded-[15px]">
             <div className="border-b px-5 py-4">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">

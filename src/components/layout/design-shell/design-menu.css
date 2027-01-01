@@ -1,0 +1,876 @@
+/* ============================================================
+   Design shell — the plum sidebar and "All apps" (owner's design, 1 Jan 2027)
+   ============================================================
+   Sizes and colours are read off the owner's design file with a script
+   (computed styles at 1440 x 900, 1440 x 1100, 1280 x 720, 1920 x 1080,
+   1024 x 768 and 390 x 844). The shared values are in shell-tokens.css.
+
+   Everything hangs off .design-menu (the sidebar) and .dsa-* (the dialog), and
+   only exists while the `design_shell` switch is on. These rules are
+   unlayered, so they win over Tailwind utilities on the same element.
+   ============================================================ */
+
+/* ---- The shared sidebar's own box --------------------------------------- */
+
+/* The shared <Sidebar> draws a right border and a pale fill: the plum menu has neither. */
+[data-slot="sidebar-container"]:has(.design-menu) {
+  border-right-width: 0;
+  z-index: 20;
+}
+[data-slot="sidebar-inner"]:has(.design-menu) {
+  background: var(--ds-rail-solid);
+}
+/* On a phone the menu is a drawer (the shared sheet): the design's width, square, plum to the edges. */
+[data-sidebar="sidebar"][data-mobile="true"]:has(.design-menu) {
+  width: var(--ds-drawer-w);
+  max-width: none;
+  border: 0;
+  border-radius: 0;
+  background: var(--ds-rail-solid);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* ---- The menu ------------------------------------------------------------ */
+
+.design-menu {
+  /* Keyboard focus is the app's own outline (globals.css); gold shows on plum. */
+  --ring: var(--ds-focus-on-plum);
+  --dsm-row-h: clamp(30px, 4.03dvh, 44px);
+  --dsm-row-font: 13.8px;
+  --dsm-icon: 18px;
+  --dsm-pad: 14px;
+  display: flex;
+  min-height: 0;
+  width: 100%;
+  flex: 1 1 0%;
+  flex-direction: column;
+  padding: 0 var(--dsm-pad) 9px;
+  background: var(--ds-rail-bg);
+  color: #f7ebee;
+  font-family: var(--ds-sans);
+  font-size: 14px;
+  line-height: 1.4;
+  letter-spacing: normal;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* The logo row: the lotus mark and "Veloria Grand". */
+.dsm-top {
+  display: flex;
+  height: var(--ds-head-h);
+  flex: none;
+  align-items: center;
+  margin: 1px 0 4px;
+}
+.dsm-brand {
+  display: flex;
+  min-width: 0;
+  height: 100%;
+  flex: 1 1 0%;
+  align-items: center;
+  gap: 9px;
+  padding-left: 7px;
+  border-radius: 10px;
+  color: var(--ds-brand-ink);
+  font-family: var(--ds-serif);
+  font-size: clamp(21px, 1.72vw, 27px);
+  font-weight: 560;
+  line-height: 1.19;
+  letter-spacing: -0.04em;
+  white-space: nowrap;
+}
+.dsm-brand svg {
+  width: clamp(31px, 2.55vw, 40px);
+  height: auto;
+  flex: none;
+  color: var(--ds-brand-mark);
+}
+.dsm-brand > span {
+  overflow: hidden;
+  padding-top: 0.18em;
+  text-overflow: ellipsis;
+}
+/* Phone drawer only: the close button at the end of the logo row. */
+.dsm-close {
+  display: inline-flex;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.08);
+  color: var(--ds-rail-ink);
+}
+.dsm-close:hover {
+  background: rgb(255 255 255 / 0.14);
+  color: var(--ds-rail-ink-strong);
+}
+
+/* The scrolling list. */
+.dsm-nav {
+  min-height: 0;
+  flex: 1 1 0%;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-bottom: 15px;
+  /* With pins or extra sections the list can be longer than the screen: the
+     last few pixels fade, so a cut row reads as "more below", not as a fault. */
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 14px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 14px), transparent);
+  scrollbar-width: thin;
+  scrollbar-color: rgb(255 255 255 / 0.25) transparent;
+}
+.dsm-nav::-webkit-scrollbar {
+  width: 3px;
+}
+.dsm-nav::-webkit-scrollbar-thumb {
+  background: rgb(255 255 255 / 0.17);
+}
+.dsm-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The list is a column of blocks that keep their own margins: the 1px under a
+   row and the space above the next section add up (as measured in the design)
+   instead of folding into one margin. */
+.dsm-nav {
+  display: flex;
+  flex-direction: column;
+}
+.dsm-nav > * {
+  flex: none;
+}
+
+/* A section's name: WORKSPACE, PINNED, SALES & BOOKINGS, MANAGE. */
+.dsm-label {
+  margin: clamp(11px, 1.7dvh, 23px) 0 6px 14px;
+  overflow: hidden;
+  color: var(--ds-rail-label);
+  font-size: 10.25px;
+  font-weight: 670;
+  line-height: 1.4;
+  letter-spacing: 0.13em;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* One row: a page, or the "All apps" button. */
+.dsm-row {
+  position: relative;
+  display: flex;
+  width: 100%;
+  height: var(--dsm-row-h);
+  min-height: 0;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+  margin-bottom: 1px;
+  padding: 0 13px;
+  border-radius: 9px;
+  color: var(--ds-rail-ink);
+  font-size: var(--dsm-row-font);
+  font-weight: 475;
+  line-height: 1.35;
+  letter-spacing: -0.004em;
+  text-align: left;
+  text-decoration: none;
+  transition: background-color var(--motion-fast, 120ms) ease, color var(--motion-fast, 120ms) ease;
+}
+.dsm-row > svg {
+  width: var(--dsm-icon);
+  height: var(--dsm-icon);
+  flex: none;
+  color: var(--ds-rail-icon);
+}
+.dsm-row-text {
+  min-width: 0;
+  flex: 1 1 0%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dsm-row:hover,
+.dsm-me:hover {
+  background: var(--ds-rail-hover);
+  color: var(--ds-rail-ink-strong);
+}
+.dsm-row[data-on="true"] {
+  background: var(--ds-rail-on);
+  box-shadow: inset 3px 0 var(--ds-gold);
+  color: var(--ds-rail-ink-strong);
+  font-weight: 640;
+}
+.dsm-row[data-on="true"] > svg {
+  color: var(--ds-gold-icon);
+}
+/* Keyboard focus sits inside the row, as in the design, so the list's edge does not cut it. */
+.design-menu a:focus-visible,
+.design-menu button:focus-visible {
+  outline-offset: -2px !important;
+}
+
+/* The count on a row (Approvals). */
+.dsm-badge {
+  min-width: 21px;
+  flex: none;
+  margin-left: auto;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--ds-badge-bg);
+  color: var(--ds-badge-ink);
+  font-size: 11px;
+  font-weight: 750;
+  line-height: 1.35;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* "All apps": a row with a hairline box and a chevron. */
+.dsm-apps {
+  border: 1px solid var(--ds-rail-btn-line);
+  background: var(--ds-rail-btn-bg);
+}
+/* It sits above the scrolling list (design-menu.tsx), at its own height. */
+.dsm-apps {
+  flex: none;
+}
+.dsm-apps > svg:last-child {
+  width: 16px;
+  height: 16px;
+  margin-left: auto;
+}
+
+/* The foot: Playbook, Settings, the person. */
+.dsm-base {
+  flex: none;
+  padding-top: 6px;
+  border-top: 1px solid var(--ds-rail-line);
+}
+.dsm-me {
+  display: flex;
+  width: 100%;
+  min-height: 0;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 11px;
+  margin-top: 4px;
+  padding: 6px;
+  border-radius: 10px;
+  color: #f7ebee;
+  text-align: left;
+  transition: background-color var(--motion-fast, 120ms) ease;
+}
+.dsm-face {
+  display: inline-grid;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--ds-face-bg);
+  color: var(--ds-face-ink);
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1;
+  letter-spacing: 0.005em;
+}
+.dsm-face img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.dsm-me-text {
+  min-width: 0;
+  flex: 1 1 0%;
+}
+.dsm-me-text b,
+.dsm-me-text small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dsm-me-text b {
+  font-size: 14px;
+  font-weight: 630;
+  line-height: 1.35;
+}
+.dsm-me-text small {
+  margin-top: 2px;
+  color: var(--ds-rail-sub);
+  font-size: 10.9px;
+  font-weight: 480;
+  line-height: 1.35;
+}
+.dsm-me > svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+
+/* The list the person's card opens. Menus in this app are frosted glass, and
+   over the plum sidebar (the phone drawer above all) glass turns a washed
+   pink that is hard to read: this one is a solid surface. It mounts on <body>. */
+.dsm-you-menu {
+  background: var(--ds-surface);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* ---- Shorter and narrower windows (the design's own steps) --------------- */
+
+@media (max-height: 880px) {
+  .design-menu {
+    --dsm-row-h: clamp(30px, 4.12dvh, 36px);
+    --dsm-row-font: 13px;
+    padding-bottom: 6px;
+  }
+  .dsm-top {
+    height: 52px;
+    margin: 0 0 6px;
+  }
+  .dsm-label {
+    margin: 13px 0 6px 12px;
+  }
+  .dsm-me {
+    margin-top: 2px;
+  }
+}
+@media (max-height: 845px) {
+  .design-menu {
+    --dsm-icon: 16px;
+  }
+  .dsm-label {
+    font-size: 9.75px;
+  }
+}
+/* A short laptop screen (720 high): the thirteen rows still fit without a scroll. */
+@media (max-height: 760px) {
+  .dsm-nav {
+    padding-bottom: 5px;
+  }
+}
+@media (max-width: 1320px) {
+  .dsm-brand {
+    font-size: 21px;
+  }
+}
+@media (max-width: 1055px) {
+  .design-menu {
+    --dsm-pad: 9px;
+    --dsm-row-font: 12.8px;
+  }
+  .dsm-row {
+    gap: 9px;
+    padding: 0 9px;
+  }
+  .dsm-brand {
+    gap: 7px;
+    font-size: 19px;
+  }
+  .dsm-brand svg {
+    width: 28px;
+  }
+  .dsm-me {
+    gap: 6px;
+  }
+  .dsm-face {
+    width: 31px;
+    height: 31px;
+  }
+}
+
+/* ---- Folded to icons (76px) ---------------------------------------------- */
+
+.design-menu[data-mini="true"] {
+  --dsm-pad: 10px;
+  --dsm-row-h: 42px;
+}
+.design-menu[data-mini="true"] :is(.dsm-row-text, .dsm-badge, .dsm-label, .dsm-brand > span, .dsm-me-text, .dsm-me > svg, .dsm-apps > svg:last-child) {
+  display: none;
+}
+.design-menu[data-mini="true"] :is(.dsm-row, .dsm-brand, .dsm-me) {
+  justify-content: center;
+  padding: 0;
+}
+.design-menu[data-mini="true"] .dsm-brand svg {
+  width: 37px;
+}
+.design-menu[data-mini="true"] .dsm-section {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--ds-rail-line);
+}
+/* Folded, the count has no room: a gold dot on the icon says something is waiting. */
+.design-menu[data-mini="true"] .dsm-row[data-badge="true"]::after {
+  position: absolute;
+  top: 9px;
+  left: calc(50% + 5px);
+  width: 8px;
+  height: 8px;
+  border: 2px solid #3d1227;
+  border-radius: 50%;
+  background: var(--ds-badge-bg);
+  box-sizing: content-box;
+  content: "";
+}
+
+/* ---- The phone drawer ----------------------------------------------------- */
+
+.design-menu[data-drawer="true"] {
+  /* A finger's height. The design draws 38px rows; 44px is the app's rule on touch screens. */
+  --dsm-row-h: 44px;
+  --dsm-row-font: 14.5px;
+  --dsm-icon: 18px;
+  --dsm-pad: 14px;
+  padding-top: max(var(--sat, 0px), 0px);
+  padding-bottom: 13px;
+}
+.design-menu[data-drawer="true"] .dsm-top {
+  height: 62px;
+  margin: 2px 0 6px;
+}
+.design-menu[data-drawer="true"] .dsm-brand {
+  gap: 9px;
+  font-size: 22px;
+}
+.design-menu[data-drawer="true"] .dsm-brand svg {
+  width: 32px;
+}
+.design-menu[data-drawer="true"] .dsm-row {
+  gap: 12px;
+  padding: 0 13px;
+}
+.design-menu[data-drawer="true"] .dsm-label {
+  margin: 18px 0 8px 14px;
+  font-size: 10.25px;
+}
+.design-menu[data-drawer="true"] .dsm-base {
+  padding-top: 10px;
+}
+.design-menu[data-drawer="true"] .dsm-me {
+  min-height: 52px;
+  gap: 11px;
+  margin-top: 7px;
+  padding: 8px 9px;
+}
+.design-menu[data-drawer="true"] .dsm-face {
+  width: 36px;
+  height: 36px;
+}
+
+/* ============================================================
+   "All apps"
+   ============================================================ */
+
+.dsa-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: var(--ds-backdrop);
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+}
+.dsa {
+  --ring: var(--ds-wine);
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  z-index: 50;
+  display: flex;
+  width: min(1010px, 94vw);
+  max-height: min(92dvh, 920px);
+  flex-direction: column;
+  overflow: hidden;
+  transform: translate(-50%, -50%);
+  border-radius: 18px;
+  background: var(--ds-surface);
+  box-shadow: var(--ds-dialog-shadow);
+  color: var(--ds-ink);
+  font-family: var(--ds-sans);
+  font-size: 14px;
+  line-height: 1.4;
+  letter-spacing: normal;
+  outline: none;
+}
+.dark .dsa {
+  border: 1px solid var(--ds-rule);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .dsa-overlay[data-state="open"] {
+    animation: dsa-fade 0.16s ease-out;
+  }
+  .dsa[data-state="open"] {
+    animation: dsa-open 0.16s ease-out;
+  }
+}
+@keyframes dsa-fade {
+  from {
+    opacity: 0;
+  }
+}
+/* `translate` (not `transform`) carries the move, so the centring transform is left alone. */
+@keyframes dsa-open {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
+}
+
+.dsa-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  padding: 20px 25px;
+  border-bottom: 1px solid var(--ds-rule);
+}
+.dsa-head > div {
+  min-width: 0;
+}
+.dsa-eyebrow {
+  margin: 0 0 6px;
+  color: var(--ds-wine);
+  font-size: 11px;
+  font-weight: 720;
+  line-height: 1.4;
+  letter-spacing: 0.095em;
+  text-transform: uppercase;
+}
+.dsa-title {
+  margin: 0;
+  color: var(--ds-title);
+  font-family: var(--ds-serif);
+  font-size: 29px;
+  font-weight: 580;
+  line-height: 1.12;
+  letter-spacing: -0.035em;
+}
+.dsa-x {
+  display: inline-flex;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  margin: 0 -7px 0 auto;
+  border-radius: 50%;
+  background: var(--ds-close-bg);
+  color: var(--ds-close-ink);
+}
+.dsa-x:hover {
+  background: var(--ds-rose);
+  color: var(--ds-wine);
+}
+
+.dsa-search {
+  flex: none;
+  padding: 16px 22px;
+  border-bottom: 1px solid var(--ds-rule);
+}
+.dsa-field {
+  display: flex;
+  width: 100%;
+  height: 42px;
+  align-items: center;
+  gap: 9px;
+  padding: 2px 13px;
+  border: 1px solid var(--ds-field-line);
+  border-radius: 9px;
+  background: var(--ds-surface);
+  color: var(--ds-muted);
+}
+.dsa-field:focus-within {
+  border-color: var(--ds-field-focus);
+  box-shadow: 0 0 0 3px var(--ds-field-glow);
+}
+.dsa-field svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.dsa-field input {
+  min-width: 0;
+  height: 36px;
+  flex: 1 1 0%;
+  border: 0;
+  background: transparent;
+  color: var(--ds-ink);
+  font-size: 13.3px;
+  font-weight: 470;
+}
+.dsa-field input::placeholder {
+  color: var(--ds-muted);
+}
+/* The field's own border and glow show focus; the app's outline would double it. */
+.dsa-field input:focus-visible {
+  outline: none !important;
+}
+
+.dsa-body {
+  display: flex;
+  height: min(62dvh, 650px);
+  min-height: 0;
+}
+.dsa-nav {
+  width: 235px;
+  flex: none;
+  overflow: auto;
+  padding: 12px;
+  border-right: 1px solid var(--ds-rule);
+  background: var(--ds-panel);
+  scrollbar-width: thin;
+}
+.dsa-cat {
+  display: flex;
+  width: 100%;
+  min-height: 0;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 9px;
+  padding: 11px 10px;
+  border-radius: 8px;
+  color: var(--ds-nav-ink);
+  font-size: 13px;
+  font-weight: 570;
+  line-height: 1.35;
+  text-align: left;
+}
+.dsa-cat svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.dsa-cat small {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 480;
+  font-variant-numeric: tabular-nums;
+}
+.dsa-cat[aria-pressed="true"],
+.dsa-cat:hover {
+  background: var(--ds-pressed);
+  color: var(--ds-pressed-ink);
+}
+.dsa-results {
+  min-width: 0;
+  flex: 1 1 0%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0 20px 20px;
+  scrollbar-width: thin;
+}
+.dsa-group-title {
+  margin: 0;
+  padding: 17px 0 7px;
+  color: var(--ds-wine);
+  font-size: 12px;
+  font-weight: 680;
+  line-height: 1.4;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.dsa-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(285px, 100%), 1fr));
+  gap: 3px 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dsa-entry {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  border-radius: 9px;
+}
+.dsa-entry:hover,
+.dsa-entry:has(.dsa-open[aria-current="page"]) {
+  background: var(--ds-row-hover);
+}
+.dsa-open {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 0%;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 9px 6px;
+  border-radius: 9px;
+  color: inherit;
+  text-align: left;
+  text-decoration: none;
+}
+.dsa-tile {
+  display: inline-grid;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--ds-tile-bg);
+  color: var(--ds-tile-ink);
+}
+.dsa-tile svg {
+  width: 17px;
+  height: 17px;
+}
+.dsa-name {
+  display: block;
+  min-width: 0;
+}
+.dsa-name strong,
+.dsa-name small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dsa-name strong {
+  color: var(--ds-strong);
+  font-size: 13.7px;
+  font-weight: 620;
+  line-height: 1.35;
+  letter-spacing: -0.012em;
+}
+.dsa-name small {
+  margin-top: 3px;
+  color: var(--ds-soft);
+  font-size: 11px;
+  font-weight: 460;
+  line-height: 1.35;
+}
+.dsa-pin {
+  display: inline-flex;
+  width: 36px;
+  height: 36px;
+  min-height: 0;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9px;
+  color: var(--ds-pin);
+}
+.dsa-pin svg {
+  width: 15px;
+  height: 15px;
+}
+.dsa-pin:hover {
+  background: var(--ds-hover);
+  color: var(--ds-wine);
+}
+.dsa-pin[aria-pressed="true"] {
+  background: var(--ds-rose);
+  color: var(--ds-wine);
+}
+.dsa-note {
+  margin: 0;
+  padding: 22px 4px;
+  color: var(--ds-muted);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+@media (min-width: 768px) and (max-height: 840px) {
+  .dsa {
+    max-height: 96dvh;
+  }
+  .dsa-head {
+    padding-block: 14px;
+  }
+}
+
+/* A phone: a sheet from the bottom, the areas as one row of chips, one column of pages. */
+@media (max-width: 767.98px) {
+  .dsa {
+    top: auto;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    max-height: 95dvh;
+    transform: none;
+    border-radius: 18px 18px 0 0;
+    padding-bottom: max(var(--sab, 0px), 0px);
+  }
+  .dsa-head {
+    gap: 9px;
+    padding: 16px 18px;
+  }
+  .dsa-title {
+    font-size: 25px;
+  }
+  .dsa-x {
+    width: 40px;
+    height: 40px;
+  }
+  .dsa-search {
+    padding: 13px;
+  }
+  .dsa-field {
+    height: 44px;
+  }
+  /* 16px: iOS zooms the page when a focused field's text is smaller. */
+  .dsa-field input {
+    height: 40px;
+    font-size: 16px;
+  }
+  .dsa-body {
+    display: block;
+    height: 70dvh;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  .dsa-nav {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    display: flex;
+    width: 100%;
+    gap: 5px;
+    padding: 8px 10px;
+    border: 0;
+    scrollbar-width: none;
+  }
+  .dsa-nav::-webkit-scrollbar {
+    display: none;
+  }
+  .dsa-cat {
+    width: auto;
+    min-height: 40px;
+    flex: none;
+    padding: 8px 10px;
+    font-size: 12.5px;
+    white-space: nowrap;
+  }
+  .dsa-cat svg,
+  .dsa-cat small {
+    display: none;
+  }
+  .dsa-results {
+    overflow: visible;
+    padding-inline: 13px;
+  }
+  .dsa-list {
+    grid-template-columns: 1fr;
+  }
+  .dsa-pin {
+    width: 40px;
+    height: 40px;
+  }
+}
+
+/* A touch screen wider than a phone (a tablet): the side menu's rows get a finger's height too. */
+@media (pointer: coarse) {
+  .design-menu:not([data-mini="true"]) {
+    --dsm-row-h: 44px;
+  }
+}

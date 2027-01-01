@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { PlusIcon, CalendarCheckIcon, ClockIcon, CalendarRangeIcon, IndianRupeeIcon } from "lucide-react";
+import { PlusIcon, CalendarCheckIcon, CalendarDaysIcon } from "lucide-react";
 
 import { auth } from "@/../auth";
 import { getBookings, getBookingStats } from "@/actions/booking.actions";
@@ -11,7 +11,8 @@ import { visibleActions } from "@/lib/permission-claims";
 import { hasPermission } from "@/lib/permissions";
 import { StatTile } from "@/components/ui/stat-tile";
 import { EmptyState } from "@/components/ui/empty-state";
-import { LOOK_BUTTON_MAIN, LOOK_CARD } from "@/lib/ui/workspace-look";
+import { Button } from "@/components/ui/button";
+import { LOOK_BUTTON_MAIN, LOOK_CARD, LOOK_LINK } from "@/lib/ui/workspace-look";
 import { BookingsViews } from "./_components/bookings-views";
 
 export const metadata: Metadata = { title: "Bookings" };
@@ -109,11 +110,27 @@ export default async function BookingsPage({
   // button the pill would hide from it.
   const canCreateBookings = actions.length > 0;
 
+  // The design's two quiet buttons beside the title. Each is shown only to a
+  // person whose own menu can open that page (the same route check the menu
+  // and middleware use), so nobody is sent to a "not allowed" page.
+  const shortcuts = visibleActions(session, [
+    { href: "/bookings/calendar", label: "Calendar" },
+    { href: "/availability", label: "Check slots" },
+  ]);
+
+  const STATUS_WORDS: Record<string, string> = {
+    HOLD: "on hold",
+    TENTATIVE: "tentative",
+    CONFIRMED: "confirmed",
+    COMPLETED: "completed",
+    CANCELLED: "cancelled",
+  };
+
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Bookings"
-        description="Manage event bookings, venues and scheduling."
+        title="All Bookings"
+        description="Find an event, check its date, slot and value, and open it to follow up."
         help={
           <HelpHint title="What is a Booking?">
             <p>
@@ -132,52 +149,64 @@ export default async function BookingsPage({
             </p>
           </HelpHint>
         }
-        actions={<QuickActions actions={actions} />}
+        actions={
+          <QuickActions
+            leading={shortcuts.map((s) => (
+              <Button key={s.href} variant="outline" asChild>
+                <Link href={s.href}>
+                  {s.href === "/bookings/calendar" && <CalendarDaysIcon className="size-4" />}
+                  {s.label}
+                </Link>
+              </Button>
+            ))}
+            actions={actions}
+          />
+        }
       />
 
       {hasData && (
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 animate-rise-in animate-stagger-1">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
           <StatTile
             label="Confirmed"
             value={confirmedCount}
-            accent="emerald"
-            icon={<CalendarCheckIcon className="size-4" />}
             sub={`of ${totalCount} bookings`}
+            href="/bookings?status=CONFIRMED"
           />
-          <StatTile
-            label="This month"
-            value={thisMonthCount}
-            accent="indigo"
-            icon={<CalendarRangeIcon className="size-4" />}
-            sub="events scheduled"
-          />
+          <StatTile label="This month" value={thisMonthCount} sub="events scheduled" />
           <StatTile
             label="Confirmed revenue"
             value={fmtCurrency(confirmedRevenue)}
-            accent="gold"
-            icon={<IndianRupeeIcon className="size-4" />}
-            sub="Contracted — confirmed bookings"
+            sub="Contracted, confirmed bookings"
           />
           <StatTile
             label="Pipeline / holds"
             value={fmtCurrency(holdsValue)}
-            accent="amber"
-            icon={<ClockIcon className="size-4" />}
             sub={`${pendingCount} on hold or tentative`}
           />
         </div>
       )}
 
-      <div className="animate-rise-in animate-stagger-2">
+      {status && (
+        <p className="text-[13px] text-muted-foreground">
+          Showing only {STATUS_WORDS[raw ?? ""] ?? "matching"} bookings.{" "}
+          <Link href="/bookings" className={LOOK_LINK}>
+            Show all bookings
+          </Link>
+        </p>
+      )}
+
+      <div>
         {bookings.length === 0 ? (
           <div className={LOOK_CARD}>
             <EmptyState
               icon={<CalendarCheckIcon className="size-6" />}
-              title="No bookings yet"
+              title={status ? `No ${STATUS_WORDS[raw ?? ""] ?? ""} bookings` : "No bookings yet"}
               description={
-                canCreateBookings
-                  ? "A booking is a confirmed event — a venue, date, and slot reserved for a client. Create your first booking, or convert a won deal, to start filling the calendar."
-                  : "A booking is a confirmed event — a venue, date, and slot reserved for a client. Bookings appear here once they are made."
+                status
+                  ? "Nothing has this status right now. Show all bookings to see the rest."
+                  : canCreateBookings
+                    ? "A booking is a venue, date and slot reserved for a client. Add your first booking, or mark a lead as won, to start filling the calendar."
+                    : "A booking is a venue, date and slot reserved for a client. Bookings appear here once they are made."
               }
               action={
                 canCreateBookings ? (

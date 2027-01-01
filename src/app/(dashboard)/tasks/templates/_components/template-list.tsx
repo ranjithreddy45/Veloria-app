@@ -8,6 +8,7 @@ import {
   PlayIcon,
   Loader2Icon,
   ClipboardListIcon,
+  FileTextIcon,
   XIcon,
 } from "lucide-react";
 
@@ -22,6 +23,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { PageHeader } from "@/components/layout/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
+import { IconTile, ListRow, ListSearch, SectionCard } from "@/components/ui/list-card";
 import { LOOK_BUTTON_MAIN, LOOK_CARD, LOOK_CARD_TITLE } from "@/lib/ui/workspace-look";
 import {
   Dialog,
@@ -89,6 +91,24 @@ export function TemplateList({ templates, help }: TemplateListProps) {
   const [selectedBookingId, setSelectedBookingId] = useState<string>("");
   const [isApplying, setIsApplying] = useState(false);
   const [isLoadingBookings, setIsLoadingBookings] = useState(false);
+
+  // The list on the left, the chosen template on the right.
+  const [query, setQuery] = useState("");
+  const [chosenId, setChosenId] = useState<string | null>(null);
+  const detailRef = React.useRef<HTMLElement>(null);
+  const q = query.trim().toLowerCase();
+  const shownTemplates = q
+    ? templates.filter((t) => `${t.name} ${t.description ?? ""}`.toLowerCase().includes(q))
+    : templates;
+  const chosen = shownTemplates.find((t) => t.id === chosenId) ?? shownTemplates[0] ?? null;
+  const chosenItems = chosen ? (chosen.items as TemplateItem[]) || [] : [];
+  const choose = (id: string) => {
+    setChosenId(id);
+    // On a phone the template opens under the list: bring it into view.
+    if (typeof window !== "undefined" && window.innerWidth < 1024) {
+      requestAnimationFrame(() => detailRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+    }
+  };
 
   const handleAddItem = () => {
     setTemplateItems([...templateItems, { title: "", priority: "MEDIUM" }]);
@@ -193,9 +213,9 @@ export function TemplateList({ templates, help }: TemplateListProps) {
       {/* The heading is drawn here, not in the page, so the "Create template"
           button (it opens this component's dialog) sits level with the title. */}
       <PageHeader
-        title="Task templates"
+        title="Task Templates"
         help={help}
-        description="Ready-made sets of tasks for work you do again and again."
+        description="Build repeatable checklists and add them to a booking."
       >
         <Dialog open={createOpen} onOpenChange={setCreateOpen}>
           <DialogTrigger asChild>
@@ -306,66 +326,91 @@ export function TemplateList({ templates, help }: TemplateListProps) {
         </Dialog>
       </PageHeader>
 
-      {/* Templates Grid */}
+      {/* Templates: the list on the left, the chosen template on the right */}
       {templates.length === 0 ? (
         <div className={LOOK_CARD}>
           <EmptyState
             icon={<ClipboardListIcon />}
             title="No templates yet"
-            description="Create a template to quickly generate a set of tasks for common workflows like event setup, vendor coordination, etc."
+            description="A template is a set of tasks you use again and again, such as event setup. Use Create template to make the first one."
           />
         </div>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {templates.map((template) => {
-            const items = (template.items as TemplateItem[]) || [];
+        <div className="grid gap-5 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)] lg:items-start">
+          <SectionCard
+            title="Task Templates"
+            action={
+              <ListSearch
+                placeholder="Search task templates"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                className="md:w-[250px] md:flex-none"
+              />
+            }
+            flush
+          >
+            {shownTemplates.length === 0 ? (
+              <EmptyState
+                icon={<ClipboardListIcon />}
+                title="No template matches"
+                description="Check the spelling, or clear the search to see every template."
+                className="py-10"
+              />
+            ) : (
+              shownTemplates.map((template) => {
+                const items = (template.items as TemplateItem[]) || [];
+                const on = template.id === chosen?.id;
+                return (
+                  <ListRow
+                    key={template.id}
+                    onClick={() => choose(template.id)}
+                    aria-label={`Show ${template.name}`}
+                    lead={
+                      <IconTile tone="pink">
+                        <FileTextIcon />
+                      </IconTile>
+                    }
+                    title={template.name}
+                    sub={template.description || "No description"}
+                    end={<Badge variant="grey">{items.length} {items.length === 1 ? "task" : "tasks"}</Badge>}
+                    mark="chevron"
+                    className={on ? "bg-accent hover:bg-accent" : undefined}
+                  />
+                );
+              })
+            )}
+          </SectionCard>
 
-            return (
-              <div key={template.id} className={`${LOOK_CARD} flex min-w-0 flex-col p-5`}>
-                <div className="pb-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <h2 className={`min-w-0 break-words ${LOOK_CARD_TITLE}`}>{template.name}</h2>
-                    <Badge variant="secondary" className="shrink-0">
-                      {items.length} tasks
-                    </Badge>
-                  </div>
-                  {template.description && (
-                    <p className="mt-1 line-clamp-2 text-[12.5px] text-muted-foreground">
-                      {template.description}
-                    </p>
-                  )}
-                </div>
-                <div className="flex flex-1 flex-col">
-                  {/* Preview items */}
-                  <div className="mb-4 flex-1 space-y-1">
-                    {items.slice(0, 4).map((item, i) => (
-                      <div
-                        key={i}
-                        className="flex items-center gap-2 text-xs text-muted-foreground"
-                      >
-                        <div className="size-1.5 shrink-0 rounded-full bg-primary/40" />
-                        <span className="truncate">{item.title}</span>
-                      </div>
-                    ))}
-                    {items.length > 4 && (
-                      <p className="text-meta text-muted-foreground pl-3.5">
-                        +{items.length - 4} more tasks
-                      </p>
-                    )}
-                  </div>
-
-                  <Button
-                    size="sm"
-                    className="w-full"
-                    onClick={() => handleOpenApply(template.id)}
-                  >
-                    <PlayIcon className="mr-2 size-3.5" />
-                    Apply template
-                  </Button>
-                </div>
+          {chosen && (
+            <section ref={detailRef} aria-label={`Template: ${chosen.name}`} className={`${LOOK_CARD} min-w-0 scroll-mt-24 p-[15px] sm:p-[22px]`}>
+              <h2 className={`break-words ${LOOK_CARD_TITLE}`}>{chosen.name}</h2>
+              {chosen.description && (
+                <p className="mt-1 text-[13px] leading-snug text-muted-foreground">{chosen.description}</p>
+              )}
+              <div className="mt-4 rounded-[11px] bg-[#faf5f1] p-4 dark:bg-muted/50">
+                <p className="text-[13px] font-[620] text-foreground">
+                  {chosenItems.length} {chosenItems.length === 1 ? "task" : "tasks"}
+                </p>
+                <ul className="mt-2.5 space-y-2">
+                  {chosenItems.map((item, i) => (
+                    <li key={i} className="flex items-start justify-between gap-3 text-[13px] leading-snug text-muted-foreground">
+                      <span className="min-w-0 break-words">{item.title}</span>
+                      {item.priority && item.priority !== "MEDIUM" && (
+                        <span className="shrink-0 text-[11.5px] font-medium text-foreground/70">
+                          {item.priority.charAt(0) + item.priority.slice(1).toLowerCase()}
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                  {chosenItems.length === 0 && <li className="text-[13px] text-muted-foreground">This template has no tasks.</li>}
+                </ul>
               </div>
-            );
-          })}
+              <button type="button" className={`${LOOK_BUTTON_MAIN} mt-4`} onClick={() => handleOpenApply(chosen.id)}>
+                <PlayIcon className="size-3.5" aria-hidden />
+                Apply template
+              </button>
+            </section>
+          )}
         </div>
       )}
 

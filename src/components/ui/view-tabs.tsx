@@ -6,6 +6,9 @@ import {
   LOOK_COUNT,
   LOOK_COUNT_OFF,
   LOOK_COUNT_ON,
+  LOOK_SWITCH,
+  LOOK_SWITCH_ITEM,
+  LOOK_SWITCH_ON,
   LOOK_TAB,
   LOOK_TAB_OFF,
   LOOK_TAB_ON,
@@ -19,13 +22,14 @@ import {
 //   variant="pill"       the default, unchanged: a pill group with a tinted
 //                        active pill. The Leads page's team switcher uses it,
 //                        so its pixels must not move.
-//   variant="segment"    the "List | Board" switch at the right end of the
-//                        Leads tab row: a white active segment in a quiet
-//                        tray. Use it for view switches on every other page
-//                        (put it in <ListTabs end={…}>).
-//   variant="underline"  the list card's own tab row (plain words, plum
-//                        underline, optional count). It is meant to be the
-//                        first thing inside a <ListCard>.
+//   variant="segment"    the design's switch ("List | Board", "All | Paid |
+//                        Due"): a white piece on a grey track. Use it for
+//                        view switches on every other page (put it in
+//                        <ListTabs end={…}> or at the end of a toolbar).
+//   variant="underline"  the list card's own tab row: pills, the open one on
+//                        a pale rose ground, an optional count. (The name is
+//                        from the earlier look, when it was an underline.) It
+//                        is meant to be the first thing inside a <ListCard>.
 // ============================================================
 
 export interface ViewTabOption<V extends string = string> {
@@ -88,11 +92,7 @@ export function ViewTabs<V extends string>({
       <div
         role="tablist"
         aria-label={label}
-        className={cn(
-          "flex max-w-full shrink-0 items-center gap-px overflow-x-auto overscroll-x-contain rounded-[10px] bg-border/70 p-0.5 [scrollbar-width:none] md:border md:border-border md:bg-muted/45 md:p-[3px] [&::-webkit-scrollbar]:hidden",
-          "sm:inline-flex",
-          className
-        )}
+        className={cn(LOOK_SWITCH, "shrink-0 overscroll-x-contain", className)}
       >
         {options.map((opt) => {
           const active = opt.value === value;
@@ -106,11 +106,11 @@ export function ViewTabs<V extends string>({
               onClick={() => onValueChange(opt.value)}
               className={cn(
                 // 36px tall on a phone with a taller tap area drawn around
-                // it; 28px on a laptop, as on Leads.
-                "tap-exempt relative inline-flex h-9 min-w-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-[12px] outline-none transition-colors before:absolute before:-inset-y-1 before:inset-x-0 focus-visible:ring-[3px] focus-visible:ring-ring/50 md:h-7",
-                active
-                  ? "bg-card font-bold text-primary shadow-[0_1px_3px_#31202b1c] dark:bg-primary/15"
-                  : "font-medium text-muted-foreground hover:text-primary"
+                // it; 31px on a laptop, as in the design (all of that is in
+                // LOOK_SWITCH_ITEM).
+                "min-w-10",
+                LOOK_SWITCH_ITEM,
+                active && LOOK_SWITCH_ON
               )}
             >
               {Icon && <Icon className="size-4" aria-hidden />}

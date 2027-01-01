@@ -13,9 +13,9 @@ export default function ReportsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Reports & analytics"
+        title="Reports"
         help={<PageHelp id="reports" />}
-        description="Comprehensive analytics and performance reports for your venue operations."
+        description="Compare revenue, bookings and pipeline results over time."
       />
       <ReportsDashboard />
     </div>

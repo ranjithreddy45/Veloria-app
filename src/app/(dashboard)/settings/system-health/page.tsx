@@ -2,25 +2,24 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import {
   Activity,
-  AlertTriangle,
   BellRing,
   Bug,
-  CheckCircle2,
   Clock,
   Database,
   Mail,
   MessageCircle,
   Tag,
-  XCircle,
 } from "lucide-react";
 
 import { auth } from "@/../auth";
 import { version as appVersion } from "@/../package.json";
 import { prisma } from "@/lib/prisma";
-import { cn } from "@/lib/utils";
 import { PageHeader } from "@/components/layout/page-header";
-import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
+import { Badge } from "@/components/ui/badge";
+import { IconTile, SectionCard } from "@/components/ui/list-card";
+import { MetricStrip } from "@/components/ui/metric-strip";
+import { StatTile } from "@/components/ui/stat-tile";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 export const metadata: Metadata = { title: "System Health | Settings" };
 // Live probes (DB round-trip, cron heartbeats, env presence) — never cache.
@@ -50,29 +49,13 @@ interface Check {
   detail?: string;
 }
 
-const TONE: Record<
-  Tone,
-  { cls: string; icon: typeof CheckCircle2; iconCls: string; label: string }
-> = {
-  ok: {
-    cls: "border-primary/30 bg-primary/5",
-    icon: CheckCircle2,
-    iconCls: "text-primary",
-    label: "OK",
-  },
-  warn: {
-    cls: "border-warning/40 bg-warning/10",
-    icon: AlertTriangle,
-    iconCls: "text-warning",
-    label: "Attention",
-  },
-  off: {
-    cls: "border-destructive/30 bg-destructive/10",
-    icon: XCircle,
-    iconCls: "text-destructive",
-    label: "Not configured",
-  },
+const TONE: Record<Tone, { label: string }> = {
+  ok: { label: "OK" },
+  warn: { label: "Attention" },
+  off: { label: "Not configured" },
 };
+/** The design's badge colour for each state. */
+const BADGE_TONE: Record<Tone, "teal" | "gold" | "red"> = { ok: "teal", warn: "gold", off: "red" };
 
 const present = (name: string): boolean => Boolean(process.env[name]?.trim());
 
@@ -266,99 +249,92 @@ export default async function SystemHealthPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="System health"
-        description="Is production wired up and alive? Cron heartbeats, alerting and messaging channels, database latency, and the build that is running. Refreshes on every visit."
+        title="System Health"
+        description="Inspect job heartbeats, delivery issues and recent failures, with database speed and the running build. Refreshes on every visit."
       />
 
-      {/* Summary chips */}
-      <div className="flex flex-wrap items-center gap-3 text-body">
-        <span className="rounded-lg border border-primary/30 bg-primary/5 px-3 py-1.5">
-          <span className="numeric font-semibold">{counts.ok}</span> OK
-        </span>
-        {counts.warn > 0 && (
-          <span className="rounded-lg border border-warning/40 bg-warning/10 px-3 py-1.5">
-            <span className="numeric font-semibold">{counts.warn}</span> need attention
-          </span>
-        )}
-        {counts.off > 0 && (
-          <span className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-1.5">
-            <span className="numeric font-semibold text-destructive">{counts.off}</span> not
-            configured
-          </span>
-        )}
-        <span className="text-detail text-muted-foreground">Checked {ist(now)} IST</span>
-      </div>
+      {/* Summary: one joined strip */}
+      <MetricStrip>
+        <StatTile label="Checks" value={checks.length} sub={`Checked ${ist(now)} IST`} />
+        <StatTile label="Healthy" value={counts.ok} sub="Working as expected" />
+        <StatTile label="Needs attention" value={counts.warn} sub="Working, with a warning" />
+        <StatTile label="Not configured" value={counts.off} sub="Switched off until set up" />
+      </MetricStrip>
 
       {/* Checks */}
-      <ul className="grid gap-3 md:grid-cols-2">
-        {checks.map((c) => {
-          const tone = TONE[c.tone];
-          const StatusIcon = tone.icon;
-          const Icon = c.icon;
-          return (
-            <li key={c.key} className={cn("rounded-lg border px-4 py-3", tone.cls)}>
-              <div className="flex flex-wrap items-center gap-2">
-                <Icon className="size-4 shrink-0 text-muted-foreground" />
-                <span className="font-semibold text-foreground">{c.label}</span>
-                <span className="ml-auto inline-flex items-center gap-1 text-[12px] font-semibold text-muted-foreground">
-                  <StatusIcon className={cn("size-3.5", tone.iconCls)} />
-                  {tone.label}
-                </span>
-              </div>
-              <p className="mt-1 text-detail text-foreground/80">{c.summary}</p>
-              {c.detail && (
-                <p className="mt-1.5 text-detail text-muted-foreground">{c.detail}</p>
-              )}
-            </li>
-          );
-        })}
-      </ul>
+      <SectionCard title="Checks" flush>
+        <ul className="grid border-t border-[color:var(--look-rule,var(--border))] md:grid-cols-2">
+          {checks.map((c) => {
+            const tone = TONE[c.tone];
+            const Icon = c.icon;
+            return (
+              <li
+                key={c.key}
+                className="flex items-start gap-[11px] border-t border-[color:var(--look-rule,var(--border))] px-[15px] py-4 first:border-t-0 sm:px-[22px] md:odd:border-r md:[&:nth-child(2)]:border-t-0"
+              >
+                <IconTile tone={BADGE_TONE[c.tone]}>
+                  <Icon />
+                </IconTile>
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                    <span className="text-[13.7px] font-[620] tracking-[-0.012em] text-foreground">{c.label}</span>
+                    <Badge variant={BADGE_TONE[c.tone]} dot>
+                      {tone.label}
+                    </Badge>
+                  </div>
+                  <p className="mt-[3px] text-[12.5px] leading-relaxed text-muted-foreground">{c.summary}</p>
+                  {c.detail && (
+                    <p className="mt-1.5 text-[12.5px] leading-relaxed text-muted-foreground">{c.detail}</p>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </SectionCard>
 
       {/* Cron heartbeats */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
-            <Clock className="size-4 text-muted-foreground" />
-            Cron heartbeats
-          </CardTitle>
-          <p className="text-detail text-muted-foreground">
+      <SectionCard
+        title="Job heartbeats"
+        icon={<Clock className="text-muted-foreground" />}
+        description={
+          <>
             Last run of each scheduler lane, from CronRunLog. A lane goes amber when its
             last run is older than expected ({" "}
             <span className="numeric">2 h</span> for <code>frequent</code>,{" "}
             <span className="numeric">26 h</span> for the rest) or finished partially, and
             red when it failed or has never run.
-          </p>
-        </CardHeader>
-        <CardContent>
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="text-muted-foreground border-b text-left text-xs font-semibold">
-                  <th className="py-2 pr-4 font-medium">Lane</th>
-                  <th className="py-2 pr-4 font-medium">State</th>
-                  <th className="py-2 pr-4 font-medium">Last run</th>
-                  <th className="py-2 pr-4 font-medium">Jobs</th>
-                  <th className="py-2 font-medium">Duration</th>
-                </tr>
-              </thead>
-              <tbody>
+          </>
+        }
+        flush
+      >
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Lane</TableHead>
+                  <TableHead>State</TableHead>
+                  <TableHead>Last run</TableHead>
+                  <TableHead>Jobs</TableHead>
+                  <TableHead>Duration</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {lanes.map(({ lane, row, stale, tone }) => {
-                  const t = TONE[tone];
-                  const StatusIcon = t.icon;
                   return (
-                    <tr key={lane} className="border-b last:border-0">
-                      <td className="py-2 pr-4 font-medium">
-                        <code>{lane}</code>
-                      </td>
-                      <td className="py-2 pr-4">
-                        <span className="inline-flex items-center gap-1.5">
-                          <StatusIcon className={cn("size-3.5", t.iconCls)} />
+                    <TableRow key={lane}>
+                      <TableCell>
+                        <b>
+                          <code>{lane}</code>
+                        </b>
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant={BADGE_TONE[tone]} dot>
                           {!row
                             ? "Never run"
                             : `${row.status}${stale && row.status !== "FAILURE" ? " · stale" : ""}`}
-                        </span>
-                      </td>
-                      <td className="py-2 pr-4">
+                        </Badge>
+                      </TableCell>
+                      <TableCell>
                         {row ? (
                           <>
                             <span className="numeric">{ago(row.createdAt, now)}</span>
@@ -369,8 +345,8 @@ export default async function SystemHealthPage() {
                         ) : (
                           <span className="text-muted-foreground">—</span>
                         )}
-                      </td>
-                      <td className="py-2 pr-4 numeric">
+                      </TableCell>
+                      <TableCell className="numeric">
                         {row ? (
                           <>
                             {row.total - row.failed}/{row.total} ok
@@ -381,28 +357,19 @@ export default async function SystemHealthPage() {
                         ) : (
                           "—"
                         )}
-                      </td>
-                      <td className="py-2 numeric">
+                      </TableCell>
+                      <TableCell className="numeric">
                         {row ? `${(row.durationMs / 1000).toFixed(1)} s` : "—"}
-                      </td>
-                    </tr>
+                      </TableCell>
+                    </TableRow>
                   );
                 })}
-              </tbody>
-            </table>
-          </div>
-        </CardContent>
-      </Card>
+              </TableBody>
+            </Table>
+      </SectionCard>
 
       {/* Build / runtime */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
-            <Tag className="size-4 text-muted-foreground" />
-            Build &amp; runtime
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
+      <SectionCard title="Build & runtime" icon={<Tag className="text-muted-foreground" />}>
           <dl className="grid gap-x-8 gap-y-2 text-sm sm:grid-cols-2">
             <div className="flex justify-between gap-4 border-b py-1.5 sm:border-0">
               <dt className="text-muted-foreground">App version</dt>
@@ -439,8 +406,7 @@ export default async function SystemHealthPage() {
             <code>/var/log/veloria-backup.log</code> on the VPS (scripts/vps-uptime.sh,
             scripts/vps-backup.sh).
           </p>
-        </CardContent>
-      </Card>
+      </SectionCard>
     </div>
   );
 }

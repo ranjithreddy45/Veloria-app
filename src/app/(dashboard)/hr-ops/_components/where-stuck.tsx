@@ -1,6 +1,7 @@
 import Link from "next/link";
-import { CheckCircle2, ChevronRight } from "lucide-react";
-import { SectionCard } from "@/components/ui/list-card";
+import { ArrowRight, CheckCircle2, ChevronRight, Clock } from "lucide-react";
+import { Face, IconTile, SectionCard } from "@/components/ui/list-card";
+import { LOOK_LINE, LOOK_LINK, LOOK_ROW_NAME, LOOK_ROW_SUB } from "@/lib/ui/workspace-look";
 import { StatusPill } from "@/components/shared/status-pill";
 import { prisma } from "@/lib/prisma";
 import type { AttentionItem, DashboardModel } from "@/lib/hr-ops/dashboards";
@@ -128,32 +129,33 @@ export async function WhereStuck({ model, canSeeAttention, crm }: { model: Dashb
     <SectionCard
       title="Where it's stuck"
       description="The longest waiting first."
-      action={canSeeAttention ? <Link href="/hr-ops/attention" className="inline-flex min-h-10 items-center gap-1 text-[13px] font-semibold text-primary hover:underline">See everything that needs your attention <ChevronRight className="size-4" aria-hidden /></Link> : undefined}
+      action={canSeeAttention ? <Link href="/hr-ops/attention" className={`min-h-10 ${LOOK_LINK}`}>Management attention <ArrowRight className="size-4" aria-hidden /></Link> : undefined}
       flush
     >
         {rows.length === 0 ? (
-          <p className="flex items-center gap-2 border-t border-border px-5 py-4 text-[13px]"><CheckCircle2 className="size-4 shrink-0 text-emerald-600" aria-hidden /> Nothing is stuck right now. No overdue tasks, missing daily reports or late hiring requests.</p>
+          <p className="flex items-center gap-2 border-t border-[color:var(--look-rule,var(--border))] px-[15px] py-4 text-[13px] sm:px-[22px]"><CheckCircle2 className="size-4 shrink-0 text-emerald-600" aria-hidden /> Nothing is stuck right now. No overdue tasks, missing daily reports or late hiring requests.</p>
         ) : (
-          <ul className="divide-y divide-border border-t border-border">
+          <ul className="border-t border-[color:var(--look-rule,var(--border))]">
             {rows.map((r) => {
               const body = (
                 <>
+                  {r.who ? <Face name={r.who} /> : <IconTile tone="gold"><Clock /></IconTile>}
                   <div className="min-w-0 flex-1">
-                    <p className="text-body font-medium">
+                    <p className={LOOK_ROW_NAME}>
                       {r.text} <span className="font-normal text-red-700 dark:text-red-400">— {r.late}</span>
                     </p>
-                    {r.who && <p className="text-meta text-muted-foreground">{r.who}</p>}
+                    {r.who && <p className={LOOK_ROW_SUB}>{r.who}</p>}
                   </div>
                   <StatusPill label={r.tag} hue={r.tag === "Serious" ? "red" : "amber"} size="xs" />
-                  {r.href && <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />}
+                  {r.href && <ChevronRight className="size-4 shrink-0 text-[#a09499]" aria-hidden />}
                 </>
               );
               return (
                 <li key={r.key}>
                   {r.href ? (
-                    <Link href={r.href} className="flex min-h-[52px] items-center gap-3 px-5 py-2.5 hover:bg-muted/40">{body}</Link>
+                    <Link href={r.href} className={LOOK_LINE}>{body}</Link>
                   ) : (
-                    <div className="flex min-h-[52px] items-center gap-3 px-5 py-2.5">{body}</div>
+                    <div className={`${LOOK_LINE} hover:bg-transparent`}>{body}</div>
                   )}
                 </li>
               );

@@ -27,7 +27,7 @@ export default async function TrashPage() {
       />
 
       {items.length === 0 ? (
-        <div className="flex flex-col items-center justify-center gap-2 rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304] py-16 text-center">
+        <div className="flex flex-col items-center justify-center gap-2 rounded-[13px] border border-border bg-card shadow-[0_3px_5px_-3px_#4e35430b,0_1px_2px_#30212d04] sm:rounded-[15px] py-16 text-center">
           <Trash2 className="size-6 text-muted-foreground/60" strokeWidth={1.5} />
           <p className="text-body font-medium text-foreground">
             Trash is empty

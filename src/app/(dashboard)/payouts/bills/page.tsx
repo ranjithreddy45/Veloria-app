@@ -1,12 +1,11 @@
 import { redirect } from "next/navigation";
-import { ReceiptTextIcon, IndianRupeeIcon, ClockIcon, FileCheck2Icon } from "lucide-react";
-
 import { auth } from "@/../auth";
 import { hasPermission } from "@/lib/permissions";
 import { listVendorBills, getBillableBookingVendors } from "@/actions/vendor-bill.actions";
 import { getVendors } from "@/actions/vendor.actions";
 import { PageHeader } from "@/components/layout/page-header";
 import { StatTile } from "@/components/ui/stat-tile";
+import { MetricStrip } from "@/components/ui/metric-strip";
 import { formatINR } from "@/lib/utils";
 import { BillsTable } from "./_components/bills-table";
 import { NewBillButton } from "./_components/new-bill-button";
@@ -52,39 +51,25 @@ export default async function VendorBillsPage() {
     <div className="space-y-6">
       <PageHeader
         className={HEAD_BUTTONS}
-        aura
-        icon={ReceiptTextIcon}
-        accent="emerald"
-        title="Vendor bills"
-        description="Accrue what vendors are owed and reconcile against payouts."
-      >
-        <NewBillButton billable={billable} vendors={vendors} showDueDate={financeOps} />
-      </PageHeader>
+        title="Vendor Bills"
+        description="Approve vendor bills and review outstanding amounts against payouts."
+        actions={<NewBillButton billable={billable} vendors={vendors} showDueDate={financeOps} />}
+      />
 
-      {/* Stat strip */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+      {/* What is owed in one line (the owner's design). */}
+      <MetricStrip>
         <StatTile
           label="Total outstanding"
           value={moneyHidden ? "Hidden" : formatINR(totalOutstanding)}
-          accent="rose"
-          icon={<IndianRupeeIcon className="size-4" />}
           sub={moneyHidden ? "MD and Finance only" : `${bills.length} bill${bills.length === 1 ? "" : "s"}`}
         />
-        <StatTile
-          label="Awaiting approval"
-          value={awaitingApproval}
-          accent="amber"
-          icon={<ClockIcon className="size-4" />}
-          sub="Draft bills to review"
-        />
+        <StatTile label="Awaiting approval" value={awaitingApproval} sub="Draft bills to review" />
         <StatTile
           label="Approved · owing"
           value={moneyHidden ? "Hidden" : approvedOutstanding}
-          accent="emerald"
-          icon={<FileCheck2Icon className="size-4" />}
           sub={moneyHidden ? "MD and Finance only" : "Accrued, not yet fully paid"}
         />
-      </div>
+      </MetricStrip>
 
       <BillsTable data={bills} showDueDate={financeOps} />
     </div>

@@ -7,7 +7,10 @@ function Card({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="card"
       className={cn(
-        "surface-glass text-card-foreground flex flex-col gap-6 rounded-[22px] py-6",
+        // --look-r-card: 15px inside the staff content area (globals.css,
+        // "Interactive design"), unset everywhere else, where the card keeps
+        // its 22px corners.
+        "surface-glass text-card-foreground flex flex-col gap-6 rounded-[var(--look-r-card,22px)] py-6",
         className
       )}
       {...props}

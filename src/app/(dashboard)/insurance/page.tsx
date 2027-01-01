@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { PlusIcon, AlertTriangleIcon, ShieldIcon, IndianRupeeIcon, ClockIcon } from "lucide-react";
+import { PlusIcon, AlertTriangleIcon } from "lucide-react";
 
 import { getInsurancePolicies, getInsuranceStats, getExpiringPolicies } from "@/actions/insurance.actions";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageHelp } from "@/lib/page-help";
 import { Button } from "@/components/ui/button";
 import { StatTile } from "@/components/ui/stat-tile";
+import { MetricStrip } from "@/components/ui/metric-strip";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { InsuranceTable } from "./_components/insurance-table";
 import { formatINR } from "@/lib/utils";
@@ -35,17 +36,18 @@ export default async function InsurancePage() {
     <div className="space-y-6">
       <PageHeader
         className={HEAD_BUTTONS}
-        title="Insurance policies"
+        title="Insurance"
         help={<PageHelp id="insurance" />}
-        description="Track and manage insurance policies for events, venues, and bookings."
-      >
-        <Button asChild>
-          <Link href="/insurance/new">
-            <PlusIcon className="mr-2 size-4" />
-            Add policy
-          </Link>
-        </Button>
-      </PageHeader>
+        description="Track policy premiums, expiry dates and the venue, event or booking covered."
+        actions={
+          <Button asChild>
+            <Link href="/insurance/new">
+              <PlusIcon className="size-4" />
+              Add policy
+            </Link>
+          </Button>
+        }
+      />
 
       {/* Expiring Soon Alert */}
       {expiringPolicies.length > 0 && (
@@ -60,33 +62,18 @@ export default async function InsurancePage() {
         </Alert>
       )}
 
-      {/* The four figures */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatTile
-          label="Active policies"
-          value={stats.totalActive}
-          accent="emerald"
-          icon={<ShieldIcon className="size-4" />}
-        />
+      {/* The four figures, in one line (the owner's design). */}
+      <MetricStrip>
+        {/* Every cell has its quiet line (the cells are top-aligned). All four count active policies only. */}
+        <StatTile label="Active policies" value={stats.totalActive} sub="In force now" />
         <StatTile
           label="Expiring soon"
           value={stats.expiringSoon}
-          accent="amber"
-          icon={<ClockIcon className="size-4" />}
+          sub="Within 30 days"
         />
-        <StatTile
-          label="Total coverage"
-          value={<span className="numeric">{formatINR(stats.totalCoverage)}</span>}
-          accent="indigo"
-          icon={<IndianRupeeIcon className="size-4" />}
-        />
-        <StatTile
-          label="Total premiums"
-          value={<span className="numeric">{formatINR(stats.totalPremiums)}</span>}
-          accent="blue"
-          icon={<IndianRupeeIcon className="size-4" />}
-        />
-      </div>
+        <StatTile label="Total coverage" value={<span className="numeric">{formatINR(stats.totalCoverage)}</span>} sub="Across active policies" />
+        <StatTile label="Total premiums" value={<span className="numeric">{formatINR(stats.totalPremiums)}</span>} sub="On active policies" />
+      </MetricStrip>
 
       {/* Policies Table */}
       <InsuranceTable data={policies} />

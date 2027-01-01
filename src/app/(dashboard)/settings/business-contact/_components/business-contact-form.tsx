@@ -229,7 +229,7 @@ export function BusinessContactForm({ profile, live }: BusinessContactSettings) 
       <form onSubmit={onSubmit} className="space-y-6" noValidate>
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">How customers reach you</CardTitle>
+            <CardTitle>How customers reach you</CardTitle>
             <CardDescription>Leave a field empty to hide that option from customers. Nothing is filled in for you.</CardDescription>
           </CardHeader>
           <CardContent className="grid gap-5 sm:grid-cols-2">{CHANNEL_FIELDS.map(renderField)}</CardContent>
@@ -237,7 +237,7 @@ export function BusinessContactForm({ profile, live }: BusinessContactSettings) 
 
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Name and location</CardTitle>
+            <CardTitle>Name and location</CardTitle>
             <CardDescription>Shown on the customer Help screen.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-5">{PLACE_FIELDS.map(renderField)}</CardContent>
@@ -258,7 +258,7 @@ export function BusinessContactForm({ profile, live }: BusinessContactSettings) 
 
       <Card className="h-fit lg:sticky lg:top-4">
         <CardHeader>
-          <CardTitle className="text-base">What customers see now</CardTitle>
+          <CardTitle>What customers see now</CardTitle>
           <CardDescription>The saved details, as the customer app shows them.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">

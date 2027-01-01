@@ -159,7 +159,7 @@ export function TasksBoardView({ tasks }: TasksBoardViewProps) {
                 <div className="flex items-center gap-1.5 min-w-0">
                   <Avatar className="size-5 shrink-0">
                     <AvatarImage src={task.assignee.image ?? undefined} />
-                    <AvatarFallback className="bg-indigo-100 text-[10px] font-semibold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+                    <AvatarFallback className="bg-accent text-[10px] font-semibold text-primary">
                       {getInitials(task.assignee.name, task.assignee.email)}
                     </AvatarFallback>
                   </Avatar>

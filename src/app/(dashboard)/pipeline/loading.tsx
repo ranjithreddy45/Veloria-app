@@ -6,8 +6,8 @@ import { BoardSkeleton } from "@/components/shared/list-skeleton";
 // the action slot never moves the title, so an admin's second pill arriving
 // is the lesser mismatch.
 //
-// Its eyebrow of counts wraps to two lines on a phone whenever there is a
-// weighted forecast, which an open pipeline almost always has.
+// The counts moved from a line above the title into the strip under it
+// (1 Jan 2027), so the heading has no eyebrow any more.
 export default function Loading() {
-  return <BoardSkeleton headerActions={1} headerEyebrowLines={2} />;
+  return <BoardSkeleton headerActions={1} />;
 }

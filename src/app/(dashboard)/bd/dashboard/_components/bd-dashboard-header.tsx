@@ -26,8 +26,8 @@ export function BdDashboardHeader({
   return (
     <PageHeader
       eyebrow={eyebrow}
-      title="BD dashboard"
-      description="Employee-wise acquisition funnel, activity and leaderboard."
+      title="BD CRM dashboard"
+      description="Compare acquisition activity, conversion and wins by executive."
     >
       {children}
       <Link href="/bd/reports" className={LOOK_BUTTON}>

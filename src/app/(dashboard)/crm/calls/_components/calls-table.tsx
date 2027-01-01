@@ -30,15 +30,25 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import { PhoneIncoming, PhoneOutgoing, Trash2 } from "lucide-react";
-import { ListBody, ListCard, ListPager, ListToolbar, listRange } from "@/components/ui/list-card";
+import { Phone, PhoneIncoming, PhoneOutgoing, SearchX, Trash2 } from "lucide-react";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Face, ListBody, ListCard, ListPager, ListTab, ListTabs, ListToolbar, listRange } from "@/components/ui/list-card";
+import { RowTitle } from "@/components/ui/table";
 import { deleteCallLog } from "@/actions/call.actions";
 import { toast } from "sonner";
-import {
-  CALL_DISPOSITION_LABELS,
-  CALL_DISPOSITION_COLORS,
-} from "@/lib/constants";
+import { CALL_DISPOSITION_LABELS } from "@/lib/constants";
 import { CallInsightsDialog } from "@/components/crm/call-insights-dialog";
+
+// The six outcomes of a call: the tab, the badge words and the badge colour.
+const OUTCOMES: { value: string; label: string; tone: "teal" | "grey" | "gold" | "blue" | "red" | "purple" }[] = [
+  { value: "COMPLETED", label: "Completed", tone: "teal" },
+  { value: "NO_ANSWER", label: "No answer", tone: "grey" },
+  { value: "BUSY", label: "Busy", tone: "gold" },
+  { value: "VOICEMAIL", label: "Voicemail", tone: "blue" },
+  { value: "WRONG_NUMBER", label: "Wrong number", tone: "red" },
+  { value: "CALLBACK_REQUESTED", label: "Callback requested", tone: "purple" },
+];
+const OUTCOME_BY_VALUE = new Map(OUTCOMES.map((o) => [o.value, o]));
 
 interface CallLogItem {
   id: string;
@@ -76,9 +86,16 @@ interface CallsTableProps {
   total: number;
   page: number;
   limit: number;
+  /**
+   * How many calls there are of each outcome, and in all: the numbers beside
+   * the tabs. They count every call, so they are shown only while no other
+   * filter (direction, agent) narrows the list.
+   */
+  outcomeCounts?: { disposition: string; count: number }[];
+  allCount?: number;
 }
 
-export function CallsTable({ data, total, page, limit }: CallsTableProps) {
+export function CallsTable({ data, total, page, limit, outcomeCounts, allCount }: CallsTableProps) {
   const router = useRouter();
   const totalPages = Math.ceil(total / limit);
 
@@ -116,6 +133,11 @@ export function CallsTable({ data, total, page, limit }: CallsTableProps) {
     router.push(`/crm/calls?${params.toString()}`);
   };
 
+  const filtered = direction !== "all" || disposition !== "all" || !!urlParams?.get("agentId");
+  const showCounts = !!outcomeCounts && direction === "all" && !urlParams?.get("agentId");
+  const countOf = (value: string) =>
+    showCounts ? (outcomeCounts!.find((c) => c.disposition === value)?.count ?? 0) : null;
+
   const pageHref = (to: number) => {
     const params = new URLSearchParams(urlParams?.toString() ?? "");
     params.set("page", String(to));
@@ -123,11 +145,40 @@ export function CallsTable({ data, total, page, limit }: CallsTableProps) {
   };
 
   return (
-    // One list card: the two filters, then the rows, then the pages.
+    // One list card: the outcomes as tabs, the direction filter, the rows, the pages.
     <ListCard>
-      <ListToolbar className="[&_[data-slot=select-trigger]]:h-10 [&_[data-slot=select-trigger]]:rounded-[10px] [&_[data-slot=select-trigger]]:text-[12.7px] [&_[data-slot=select-trigger]]:font-semibold md:[&_[data-slot=select-trigger]]:h-[38px]">
+      <ListTabs label="Calls by outcome">
+        <ListTab
+          active={disposition === "all"}
+          count={showCounts && typeof allCount === "number" ? allCount : null}
+          onClick={() => handleFilterChange("disposition", "all")}
+        >
+          All
+        </ListTab>
+        {OUTCOMES.map((o) => (
+          <ListTab
+            key={o.value}
+            active={disposition === o.value}
+            count={countOf(o.value)}
+            onClick={() => handleFilterChange("disposition", o.value)}
+          >
+            {o.label}
+          </ListTab>
+        ))}
+      </ListTabs>
+
+      <ListToolbar
+        className="[&_[data-slot=select-trigger]]:h-10 [&_[data-slot=select-trigger]]:rounded-[9px] [&_[data-slot=select-trigger]]:text-[13px] [&_[data-slot=select-trigger]]:font-[535] md:[&_[data-slot=select-trigger]]:h-[38px]"
+        end={
+          total > 0 ? (
+            <span className="text-[12.5px] tabular-nums text-muted-foreground">
+              {total.toLocaleString("en-IN")} {total === 1 ? "call" : "calls"}
+            </span>
+          ) : undefined
+        }
+      >
         <Select value={direction} onValueChange={(v) => handleFilterChange("direction", v)}>
-          <SelectTrigger className="w-[calc(50%-4px)] sm:w-[160px]" aria-label="Direction">
+          <SelectTrigger className="w-full sm:w-[170px]" aria-label="Direction">
             <SelectValue placeholder="Direction" />
           </SelectTrigger>
           <SelectContent>
@@ -136,151 +187,139 @@ export function CallsTable({ data, total, page, limit }: CallsTableProps) {
             <SelectItem value="OUTBOUND">Outbound</SelectItem>
           </SelectContent>
         </Select>
-
-        <Select value={disposition} onValueChange={(v) => handleFilterChange("disposition", v)}>
-          <SelectTrigger className="w-[calc(50%-4px)] sm:w-[190px]" aria-label="Disposition">
-            <SelectValue placeholder="Disposition" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All dispositions</SelectItem>
-            <SelectItem value="COMPLETED">Completed</SelectItem>
-            <SelectItem value="NO_ANSWER">No answer</SelectItem>
-            <SelectItem value="BUSY">Busy</SelectItem>
-            <SelectItem value="VOICEMAIL">Voicemail</SelectItem>
-            <SelectItem value="WRONG_NUMBER">Wrong number</SelectItem>
-            <SelectItem value="CALLBACK_REQUESTED">Callback requested</SelectItem>
-          </SelectContent>
-        </Select>
       </ListToolbar>
 
       <ListBody>
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead className="md:pl-[19px]">Contact</TableHead>
-              <TableHead className="w-[100px]">Direction</TableHead>
-              <TableHead>Disposition</TableHead>
-              <TableHead className="w-[100px]">Duration</TableHead>
-              <TableHead>Recording</TableHead>
-              <TableHead>Agent</TableHead>
-              <TableHead>AI insights</TableHead>
-              <TableHead>Date</TableHead>
-              <TableHead className="w-[60px]">
-                <span className="sr-only">Actions</span>
-              </TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {data.length === 0 ? (
+        {data.length === 0 ? (
+          filtered ? (
+            <EmptyState
+              icon={<SearchX />}
+              title="No calls match these filters"
+              description="Try another outcome or direction, or clear the filters to see every call."
+              action={
+                <Button variant="outline" onClick={() => router.push("/crm/calls")}>
+                  Clear filters
+                </Button>
+              }
+            />
+          ) : (
+            <EmptyState
+              icon={<Phone />}
+              title="No calls logged yet"
+              description="Use Log call after a call. It is listed here with its outcome, duration and recording."
+            />
+          )
+        ) : (
+          <Table>
+            <TableHeader>
               <TableRow>
-                <TableCell
-                  colSpan={9}
-                  className="h-24 text-center text-muted-foreground"
-                >
-                  No call logs found. Log your first call.
-                </TableCell>
+                <TableHead>Contact</TableHead>
+                <TableHead className="w-[110px]">Direction</TableHead>
+                <TableHead>Outcome</TableHead>
+                <TableHead className="w-[100px]">Duration</TableHead>
+                <TableHead>Recording</TableHead>
+                <TableHead>Agent</TableHead>
+                <TableHead>AI insights</TableHead>
+                <TableHead>Date</TableHead>
+                <TableHead className="w-[60px]">
+                  <span className="sr-only">Actions</span>
+                </TableHead>
               </TableRow>
-            ) : (
-              data.map((log) => (
-                <TableRow key={log.id}>
-                  <TableCell className="md:pl-[19px]">
-                    <div>
-                      <p className="font-medium">
-                        {log.contact.firstName} {log.contact.lastName}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        {log.contact.phone || log.contact.email}
-                      </p>
-                    </div>
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex items-center gap-1.5">
-                      {log.communication.direction === "INBOUND" ? (
-                        <PhoneIncoming className="h-4 w-4 text-emerald-500" />
-                      ) : (
-                        <PhoneOutgoing className="h-4 w-4 text-blue-500" />
-                      )}
-                      <span className="text-xs">
-                        {log.communication.direction === "INBOUND" ? "Inbound" : "Outbound"}
+            </TableHeader>
+            <TableBody>
+              {data.map((log) => {
+                const name = `${log.contact.firstName} ${log.contact.lastName}`.trim();
+                const outcome = OUTCOME_BY_VALUE.get(log.disposition);
+                const inbound = log.communication.direction === "INBOUND";
+                return (
+                  <TableRow key={log.id}>
+                    <TableCell>
+                      <RowTitle
+                        lead={<Face name={name} seed={log.contact.id} />}
+                        sub={log.contact.phone || log.contact.email || undefined}
+                      >
+                        {name}
+                      </RowTitle>
+                    </TableCell>
+                    <TableCell>
+                      <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                        {inbound ? (
+                          <PhoneIncoming className="size-4 text-emerald-600 dark:text-emerald-400" aria-hidden />
+                        ) : (
+                          <PhoneOutgoing className="size-4 text-blue-600 dark:text-blue-400" aria-hidden />
+                        )}
+                        {inbound ? "Inbound" : "Outbound"}
                       </span>
-                    </div>
-                  </TableCell>
-                  <TableCell>
-                    <Badge
-                      variant="outline"
-                      className={
-                        CALL_DISPOSITION_COLORS[log.disposition] || ""
-                      }
-                    >
-                      {CALL_DISPOSITION_LABELS[log.disposition] ||
-                        log.disposition}
-                    </Badge>
-                  </TableCell>
-                  <TableCell className="font-mono text-sm">
-                    {formatDuration(log.durationSeconds)}
-                  </TableCell>
-                  <TableCell>
-                    {log.recordingUrl ? (
-                      <audio controls preload="none" className="h-8 w-36">
-                        <source src={log.recordingUrl} type="audio/mpeg" />
-                      </audio>
-                    ) : (
-                      <span className="text-xs text-muted-foreground">—</span>
-                    )}
-                  </TableCell>
-                  <TableCell className="text-sm">
-                    {log.agent.name || log.agent.email}
-                  </TableCell>
-                  <TableCell>
-                    {log.communication.metadata?.isAiTranscription ? (
-                      <CallInsightsDialog 
-                        content={log.communication.content} 
-                        metadata={log.communication.metadata} 
-                      />
-                    ) : (
-                      <span className="text-xs text-muted-foreground">—</span>
-                    )}
-                  </TableCell>
-                  <TableCell className="text-sm text-muted-foreground">
-                    {format(new Date(log.createdAt), "MMM d, h:mm a")}
-                  </TableCell>
-                  <TableCell>
-                    <AlertDialog>
-                      <AlertDialogTrigger asChild>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="size-10 rounded-[10px] md:size-9"
-                          aria-label="Delete call log"
-                        >
-                          <Trash2 className="h-4 w-4 text-muted-foreground hover:text-destructive" />
-                        </Button>
-                      </AlertDialogTrigger>
-                      <AlertDialogContent>
-                        <AlertDialogHeader>
-                          <AlertDialogTitle>Delete call log</AlertDialogTitle>
-                          <AlertDialogDescription>
-                            This will permanently delete this call log. This
-                            action cannot be undone.
-                          </AlertDialogDescription>
-                        </AlertDialogHeader>
-                        <AlertDialogFooter>
-                          <AlertDialogCancel>Cancel</AlertDialogCancel>
-                          <AlertDialogAction
-                            onClick={() => handleDelete(log.id)}
-                            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant={outcome?.tone ?? "grey"} dot>
+                        {outcome?.label ?? CALL_DISPOSITION_LABELS[log.disposition] ?? log.disposition}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap tabular-nums">
+                      {formatDuration(log.durationSeconds)}
+                    </TableCell>
+                    <TableCell>
+                      {log.recordingUrl ? (
+                        <audio controls preload="none" className="h-8 w-36">
+                          <source src={log.recordingUrl} type="audio/mpeg" />
+                        </audio>
+                      ) : (
+                        <span className="text-muted-foreground">—</span>
+                      )}
+                    </TableCell>
+                    <TableCell>{log.agent.name || log.agent.email}</TableCell>
+                    <TableCell>
+                      {log.communication.metadata?.isAiTranscription ? (
+                        <CallInsightsDialog
+                          content={log.communication.content}
+                          metadata={log.communication.metadata}
+                        />
+                      ) : (
+                        <span className="text-muted-foreground">—</span>
+                      )}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap text-muted-foreground">
+                      {format(new Date(log.createdAt), "MMM d, h:mm a")}
+                    </TableCell>
+                    <TableCell>
+                      <AlertDialog>
+                        <AlertDialogTrigger asChild>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="size-10 rounded-[10px] md:size-9"
+                            aria-label={`Delete the call with ${name}`}
                           >
-                            Delete
-                          </AlertDialogAction>
-                        </AlertDialogFooter>
-                      </AlertDialogContent>
-                    </AlertDialog>
-                  </TableCell>
-                </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
+                            <Trash2 className="h-4 w-4 text-muted-foreground hover:text-destructive" />
+                          </Button>
+                        </AlertDialogTrigger>
+                        <AlertDialogContent>
+                          <AlertDialogHeader>
+                            <AlertDialogTitle>Delete call log</AlertDialogTitle>
+                            <AlertDialogDescription>
+                              This will permanently delete this call log. This
+                              action cannot be undone.
+                            </AlertDialogDescription>
+                          </AlertDialogHeader>
+                          <AlertDialogFooter>
+                            <AlertDialogCancel>Cancel</AlertDialogCancel>
+                            <AlertDialogAction
+                              onClick={() => handleDelete(log.id)}
+                              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                            >
+                              Delete
+                            </AlertDialogAction>
+                          </AlertDialogFooter>
+                        </AlertDialogContent>
+                      </AlertDialog>
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        )}
       </ListBody>
 
       {totalPages > 1 && (

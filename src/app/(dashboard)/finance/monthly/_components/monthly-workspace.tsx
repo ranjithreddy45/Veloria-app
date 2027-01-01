@@ -2,7 +2,7 @@
 
 // ============================================================
 // Monthly Transactions — the client half of /finance/monthly.
-// Month picker, summary tiles, bank statements (upload / view / remove),
+// Month picker (exported: the page puts it beside the title), summary strip, bank statements (upload / view / remove),
 // vendor payments made in the month, open vendor balances at month end and
 // the customer money that came in. Data: getMonthlyTransactions (server).
 // ============================================================
@@ -12,8 +12,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
-  ArrowDownLeft, ArrowUpRight, ChevronLeft, ChevronRight, Eye, FileText, Landmark, Loader2,
-  Scale, Trash2, Upload, Wallet, Download, AlertTriangle,
+  ArrowDownLeft, ChevronLeft, ChevronRight, Eye, FileText, Loader2,
+  Trash2, Upload, Wallet, Download, AlertTriangle,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -23,6 +23,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
 import { StatTile } from "@/components/ui/stat-tile";
+import { MetricStrip } from "@/components/ui/metric-strip";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FileUpload } from "@/components/ui/file-upload";
 import { StatusPill } from "@/components/shared/status-pill";
@@ -54,45 +55,36 @@ export function MonthlyWorkspace({ data }: { data: MonthlyData }) {
   const { totals, bankLines } = data;
   return (
     <div className="space-y-6">
-      <MonthPicker monthKey={data.monthKey} currentKey={data.currentKey} prevKey={data.prevKey} nextKey={data.nextKey} />
-
       {data.truncated && (
-        <div className="flex items-start gap-2 rounded-[17px] border border-amber-300/60 bg-amber-50 px-5 py-3 text-[13px] text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+        <div className="flex items-start gap-2 rounded-[13px] border border-amber-300/60 sm:rounded-[15px] bg-amber-50 px-5 py-3 text-[13px] text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
           <AlertTriangle className="mt-0.5 size-4 shrink-0" />
           This month has more rows than the page can show at once, so some lists are cut short. The totals cover only the rows shown.
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+      {/* One line for the month (the owner's design): in, out, bank, net. */}
+      <MetricStrip>
         <StatTile
           label="Money in"
           value={formatRupees(totals.moneyIn)}
-          accent="emerald"
-          icon={<ArrowDownLeft className="size-4" />}
           sub={`${data.receipts.length} customer payment${data.receipts.length === 1 ? "" : "s"}${totals.refundsOut > 0 ? ` · ${formatRupees(totals.refundsOut)} refunded` : ""}`}
         />
         <StatTile
           label="Paid to vendors"
           value={formatRupees(totals.vendorOut)}
-          accent="amber"
-          icon={<ArrowUpRight className="size-4" />}
           sub={`${data.vendorPayments.length} payment${data.vendorPayments.length === 1 ? "" : "s"}`}
         />
         <StatTile
           label="Bank lines"
           value={bankLines.count > 0 ? `${formatRupees(bankLines.credits)} in` : "None"}
-          accent="blue"
-          icon={<Landmark className="size-4" />}
           sub={bankLines.count > 0 ? `${formatRupees(bankLines.debits)} out · ${bankLines.count} imported lines` : "No statement lines imported for this month"}
         />
         <StatTile
           label="Net"
           value={formatRupees(totals.net)}
-          accent={totals.net >= 0 ? "teal" : "rose"}
-          icon={<Scale className="size-4" />}
           sub="Money in − refunds − vendor payments"
         />
-      </div>
+      </MetricStrip>
 
       <StatementsSection data={data} />
       <VendorPaymentsSection data={data} />
@@ -106,14 +98,14 @@ export function MonthlyWorkspace({ data }: { data: MonthlyData }) {
 // Month picker
 // ------------------------------------------------------------
 
-function MonthPicker({ monthKey, currentKey, prevKey, nextKey }: { monthKey: string; currentKey: string; prevKey: string; nextKey: string | null }) {
+export function MonthPicker({ monthKey, currentKey, prevKey, nextKey }: { monthKey: string; currentKey: string; prevKey: string; nextKey: string | null }) {
   const router = useRouter();
   return (
     <div className={`flex flex-wrap items-center gap-2 ${HEAD_BUTTONS}`}>
       <Button asChild variant="outline" size="icon-sm" aria-label={`Previous month, ${monthLabel(prevKey)}`}>
         <Link href={hrefFor(prevKey)}><ChevronLeft className="size-4" /></Link>
       </Button>
-      <div className="min-w-36 text-center text-[15.5px] font-bold tracking-[-0.01em] text-foreground">{monthLabel(monthKey)}</div>
+      <div aria-live="polite" className="min-w-32 text-center text-[14px] font-[650] tracking-[-0.01em] text-foreground">{monthLabel(monthKey)}</div>
       {nextKey ? (
         <Button asChild variant="outline" size="icon-sm" aria-label={`Next month, ${monthLabel(nextKey)}`}>
           <Link href={hrefFor(nextKey)}><ChevronRight className="size-4" /></Link>

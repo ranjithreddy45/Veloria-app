@@ -31,8 +31,8 @@ export default async function RoutingSettingsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Smart routing"
-        description="Workload- and skill-aware lead routing. Reps set their own availability and skills; SMART assignment rules send each lead to the available, lightest-loaded, best-matched rep."
+        title="Smart Routing"
+        description="Check team skills, workload and availability, and see why each lead went to its owner. SMART assignment rules pick the available, lightest-loaded, best-matched person."
       />
 
       <RoutingBoard

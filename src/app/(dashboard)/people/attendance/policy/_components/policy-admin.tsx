@@ -3,7 +3,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Plus, Pencil, Loader2, Star, Power, Trash2, CalendarClock } from "lucide-react";
+import { Plus, Pencil, Loader2, Star, Power, Trash2, CalendarClock, SearchX } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -19,13 +19,14 @@ import {
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import { StatusPill } from "@/components/shared/status-pill";
-import { cn } from "@/lib/utils";
 import {
   upsertPolicy, setDefaultPolicy, togglePolicy, deletePolicy,
   type AttendancePolicyDto,
 } from "@/actions/hr-attendance-policy.actions";
-import { LOOK_CARD, LOOK_CARD_TITLE } from "@/lib/ui/workspace-look";
+import { cn } from "@/lib/utils";
+import { Badge } from "@/components/ui/badge";
+import { EmptyState } from "@/components/ui/empty-state";
+import { ListBody, ListCard, ListFooter, ListSearch, ListTab, ListTabs, ListToolbar } from "@/components/ui/list-card";
 
 const DAYS = [
   { value: 0, label: "Sun" },
@@ -57,6 +58,8 @@ function WeeklyOffChips({ offs }: { offs: number[] }) {
 export function PolicyAdmin({ policies }: { policies: AttendancePolicyDto[] }) {
   const router = useRouter();
   const [pending, setPending] = React.useState<string | null>(null);
+  const [tab, setTab] = React.useState<"ALL" | "ACTIVE" | "INACTIVE">("ALL");
+  const [q, setQ] = React.useState("");
 
   async function onSetDefault(id: string) {
     setPending(id);
@@ -85,24 +88,38 @@ export function PolicyAdmin({ policies }: { policies: AttendancePolicyDto[] }) {
     router.refresh();
   }
 
-  return (
-    <div className={`${LOOK_CARD} overflow-clip`}>
-      <div className="flex items-center justify-between border-b px-5 py-4">
-        <div>
-          <h3 className={LOOK_CARD_TITLE}>Policies</h3>
-          <p className="text-detail text-muted-foreground">
-            Rules that govern how check-in times translate to attendance status.
-          </p>
-        </div>
-        <PolicyDialog />
-      </div>
+  // The tabs and the search box only narrow what is drawn.
+  const activeCount = policies.filter((p) => p.active).length;
+  const needle = q.trim().toLowerCase();
+  const shown = policies.filter(
+    (p) =>
+      (tab === "ALL" || (tab === "ACTIVE" ? p.active : !p.active)) &&
+      (!needle || p.name.toLowerCase().includes(needle)),
+  );
 
-      {policies.length === 0 ? (
-        <div className="rounded-lg border border-dashed m-5 p-8 text-center text-sm text-muted-foreground">
-          No policies yet. Add your first attendance policy and mark it as the default.
-        </div>
+  return (
+    <ListCard>
+      <ListTabs label="Attendance policies by status">
+        <ListTab active={tab === "ALL"} onClick={() => setTab("ALL")} count={policies.length}>All</ListTab>
+        <ListTab active={tab === "ACTIVE"} onClick={() => setTab("ACTIVE")} count={activeCount}>Active</ListTab>
+        <ListTab active={tab === "INACTIVE"} onClick={() => setTab("INACTIVE")} count={policies.length - activeCount}>Inactive</ListTab>
+      </ListTabs>
+      <ListToolbar>
+        <ListSearch value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search attendance policy" aria-label="Search attendance policies by name" />
+      </ListToolbar>
+
+      {shown.length === 0 ? (
+        <ListBody>
+          <EmptyState
+            icon={policies.length === 0 ? <CalendarClock /> : <SearchX />}
+            title={policies.length === 0 ? "No policies yet" : "No policy matches"}
+            description={policies.length === 0
+              ? "Add the first one with Add policy and mark it as the default."
+              : "Try another tab, or clear the search box."}
+          />
+        </ListBody>
       ) : (
-        <div className="overflow-x-auto">
+        <ListBody>
           <Table>
             <TableHeader>
               <TableRow>
@@ -113,19 +130,19 @@ export function PolicyAdmin({ policies }: { policies: AttendancePolicyDto[] }) {
                 <TableHead className="text-right">Late→LOP</TableHead>
                 <TableHead>Weekly offs</TableHead>
                 <TableHead>Overtime</TableHead>
+                <TableHead>Status</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {policies.map((p) => {
+              {shown.map((p) => {
                 const busy = pending === p.id;
                 return (
-                  <TableRow key={p.id} className={cn(!p.active && "opacity-60")}>
+                  <TableRow key={p.id}>
                     <TableCell>
                       <div className="flex items-center gap-2">
-                        <span className="font-medium">{p.name}</span>
-                        {p.isDefault && <StatusPill label="Default" hue="amber" size="xs" />}
-                        {!p.active && <StatusPill label="Inactive" hue="slate" size="xs" />}
+                        <b className="font-[620]">{p.name}</b>
+                        {p.isDefault && <Badge variant="purple">Default</Badge>}
                       </div>
                     </TableCell>
                     <TableCell className="text-right tabular-nums">{p.graceMinutes}m</TableCell>
@@ -139,19 +156,22 @@ export function PolicyAdmin({ policies }: { policies: AttendancePolicyDto[] }) {
                         : <span className="text-detail text-muted-foreground">Off</span>}
                     </TableCell>
                     <TableCell>
+                      <Badge variant={p.active ? "teal" : "gold"} dot>{p.active ? "Active" : "Inactive"}</Badge>
+                    </TableCell>
+                    <TableCell>
                       <div className="flex items-center justify-end gap-1">
                         {!p.isDefault && (
                           <Button
-                            variant="ghost" size="icon" className="size-8 text-muted-foreground"
-                            title="Set as default" disabled={busy}
+                            variant="ghost" size="icon" className="size-10 text-muted-foreground sm:size-8"
+                            title="Set as default" aria-label={`Make ${p.name} the default`} disabled={busy}
                             onClick={() => onSetDefault(p.id)}
                           >
                             <Star className="size-4" />
                           </Button>
                         )}
                         <Button
-                          variant="ghost" size="icon" className="size-8 text-muted-foreground"
-                          title={p.active ? "Deactivate" : "Activate"} disabled={busy}
+                          variant="ghost" size="icon" className="size-10 text-muted-foreground sm:size-8"
+                          title={p.active ? "Deactivate" : "Activate"} aria-label={`${p.active ? "Deactivate" : "Activate"} ${p.name}`} disabled={busy}
                           onClick={() => onToggle(p.id)}
                         >
                           {busy ? <Loader2 className="size-4 animate-spin" /> : <Power className="size-4" />}
@@ -161,8 +181,8 @@ export function PolicyAdmin({ policies }: { policies: AttendancePolicyDto[] }) {
                           <AlertDialogTrigger asChild>
                             <Button
                               variant="ghost" size="icon"
-                              className="size-8 text-muted-foreground hover:text-destructive"
-                              title="Delete" disabled={busy || p.isDefault}
+                              className="size-10 text-muted-foreground hover:text-destructive sm:size-8"
+                              title="Delete" aria-label={`Delete ${p.name}`} disabled={busy || p.isDefault}
                             >
                               <Trash2 className="size-4" />
                             </Button>
@@ -192,10 +212,21 @@ export function PolicyAdmin({ policies }: { policies: AttendancePolicyDto[] }) {
               })}
             </TableBody>
           </Table>
-        </div>
+        </ListBody>
       )}
-    </div>
+      <ListFooter>
+        <span>
+          Each policy sets how check-in times become an attendance status. Using a policy in the attendance and
+          loss-of-pay calculation is set up separately.
+        </span>
+      </ListFooter>
+    </ListCard>
   );
+}
+
+/** The page's main button, for the title row. */
+export function AddPolicyButton() {
+  return <PolicyDialog />;
 }
 
 function PolicyDialog({ existing }: { existing?: AttendancePolicyDto }) {
@@ -259,8 +290,8 @@ function PolicyDialog({ existing }: { existing?: AttendancePolicyDto }) {
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         {existing
-          ? <Button variant="ghost" size="icon" className="size-8 text-muted-foreground" title="Edit"><Pencil className="size-4" /></Button>
-          : <Button size="sm" className="gap-1.5"><Plus className="size-4" /> Add policy</Button>}
+          ? <Button variant="ghost" size="icon" className="size-10 text-muted-foreground sm:size-8" title="Edit" aria-label={`Edit ${existing.name}`}><Pencil className="size-4" /></Button>
+          : <Button className="gap-1.5"><Plus className="size-4" /> Add policy</Button>}
       </DialogTrigger>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>

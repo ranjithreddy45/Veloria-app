@@ -29,11 +29,11 @@ export default async function MyDocumentsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Company policies"
+        title="Company Policies"
         description={
           pending > 0
-            ? `${pending} polic${pending === 1 ? "y needs" : "ies need"} your acknowledgement. Open each one, read it, then click Acknowledge.`
-            : "Policies HR has asked everyone to read. Open each one, read it, then click Acknowledge."
+            ? `${pending} polic${pending === 1 ? "y needs" : "ies need"} your acknowledgement. Read each policy and acknowledge the version issued by HR.`
+            : "Read each policy and acknowledge the version issued by HR."
         }
       />
 

@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
   ListIcon,
+  PackageIcon,
   MoreVerticalIcon,
   PencilIcon,
   CopyIcon,
@@ -18,11 +19,7 @@ import { PACKAGE_TIER_COLORS } from "@/lib/constants";
 import { formatINR } from "@/lib/utils";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Switch } from "@/components/ui/switch";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-} from "@/components/ui/card";
+import { LOOK_CARD } from "@/lib/ui/workspace-look";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -121,26 +118,40 @@ export function PackageCard({ pkg }: PackageCardProps) {
 
   return (
     <>
-      <Card className="group relative flex flex-col transition-shadow hover:shadow-card-hover">
-        <CardHeader className="flex flex-row items-start justify-between space-y-0 pb-3">
-          <div className="flex flex-wrap items-center gap-2 min-w-0">
-            <StatusBadge
-              status={pkg.tier}
-              colorMap={PACKAGE_TIER_COLORS}
+      {/* The design's card: picture, name and occasion, then the price row. */}
+      <article className={`${LOOK_CARD} group relative flex min-w-0 flex-col overflow-hidden ${pkg.isActive ? "" : "opacity-75"}`}>
+        <Link href={`/packages/${pkg.id}`} tabIndex={-1} aria-hidden className="block">
+          {pkg.imageUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={pkg.imageUrl}
+              alt=""
+              loading="lazy"
+              className="aspect-[16/8] w-full bg-muted object-cover"
             />
-            {pkg.eventType && (
-              <span className="inline-flex items-center rounded-md bg-muted px-2 py-0.5 text-meta font-medium text-muted-foreground">
-                {pkg.eventType}
-              </span>
-            )}
+          ) : (
+            <div className="flex aspect-[16/5] w-full items-center justify-center bg-[#f6efe9] text-[#b79a86] dark:bg-muted dark:text-muted-foreground">
+              <PackageIcon className="size-7" aria-hidden />
+            </div>
+          )}
+        </Link>
+
+        <div className="flex items-start justify-between gap-2 px-[17px] pt-4">
+          {/* The name's tap area is the whole name-and-occasion block. */}
+          <div className="relative min-w-0">
+            <Link
+              href={`/packages/${pkg.id}`}
+              className="tap-exempt block truncate text-[15.5px] font-[650] leading-snug tracking-[-0.02em] text-foreground outline-none before:absolute before:inset-x-0 before:-inset-y-[4px] hover:text-primary focus-visible:underline"
+            >
+              {pkg.name}
+            </Link>
+            <p className="mt-0.5 truncate text-[12.5px] text-muted-foreground">
+              {pkg.eventType || "Any occasion"}
+            </p>
           </div>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="size-8 shrink-0"
-              >
+              <Button variant="ghost" size="icon" className="-mr-1.5 -mt-1 size-8 shrink-0">
                 <MoreVerticalIcon className="size-4" />
                 <span className="sr-only">Actions</span>
               </Button>
@@ -172,53 +183,43 @@ export function PackageCard({ pkg }: PackageCardProps) {
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
-        </CardHeader>
+        </div>
 
-        <CardContent className="flex flex-1 flex-col gap-3 pt-0">
-          {/* Package Name */}
-          <Link
-            href={`/packages/${pkg.id}`}
-            className="hover:underline"
-          >
-            <h3 className="font-semibold text-zinc-900 dark:text-zinc-100 line-clamp-1">
-              {pkg.name}
-            </h3>
-          </Link>
-
-          {/* Description */}
+        <div className="flex flex-1 flex-col gap-2.5 px-[17px] pb-3.5 pt-2.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusBadge status={pkg.tier} colorMap={PACKAGE_TIER_COLORS} className="text-[11.75px] leading-[1.4]" />
+            <span className="flex items-center gap-1.5 text-[12.5px] text-muted-foreground">
+              <ListIcon className="size-3.5 shrink-0" />
+              <span className="tabular-nums">
+                {pkg._count.items} {pkg._count.items === 1 ? "item" : "items"}
+              </span>
+            </span>
+          </div>
           {pkg.description && (
-            <p className="text-sm text-zinc-500 dark:text-zinc-400 line-clamp-2">
+            <p className="line-clamp-2 text-[13px] leading-snug text-muted-foreground">
               {pkg.description}
             </p>
           )}
+        </div>
 
-          {/* Item Count */}
-          <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
-            <ListIcon className="size-3.5 shrink-0" />
-            <span className="tabular-nums">
-              {pkg._count.items} {pkg._count.items === 1 ? "item" : "items"}
-            </span>
-          </div>
-
-          {/* Price & Active Toggle */}
-          <div className="mt-auto flex items-center justify-between border-t pt-3 dark:border-zinc-800">
-            <p className="text-lg font-bold tabular-nums text-zinc-900 dark:text-zinc-100">
-              {formatINR(pkg.basePrice)}
-            </p>
-            <div className="flex items-center gap-2">
-              <span className="text-xs text-zinc-500 dark:text-zinc-400">
-                {pkg.isActive ? "Active" : "Inactive"}
-              </span>
-              <Switch
-                checked={pkg.isActive}
-                onCheckedChange={handleToggleActive}
-                disabled={isToggling}
-                size="sm"
-              />
-            </div>
-          </div>
-        </CardContent>
-      </Card>
+        {/* Price and the active switch */}
+        <div className="mt-auto flex items-center justify-between gap-3 border-t border-[color:var(--look-rule,var(--border))] px-[17px] py-3">
+          <p className="text-[14.5px] font-[680] tabular-nums text-primary">
+            {formatINR(pkg.basePrice)}
+            <span className="ml-1 text-[12px] font-normal text-muted-foreground">base price</span>
+          </p>
+          <label className="-my-2.5 flex min-h-10 cursor-pointer items-center gap-2 text-[12px] text-muted-foreground">
+            {pkg.isActive ? "Active" : "Inactive"}
+            <Switch
+              checked={pkg.isActive}
+              onCheckedChange={handleToggleActive}
+              disabled={isToggling}
+              size="sm"
+              aria-label={`${pkg.name}: active`}
+            />
+          </label>
+        </div>
+      </article>
 
       {/* Delete Confirmation Dialog */}
       <AlertDialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>

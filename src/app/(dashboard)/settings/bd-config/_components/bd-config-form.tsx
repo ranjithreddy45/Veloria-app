@@ -207,7 +207,7 @@ export function BdConfigForm({ initialValues }: { initialValues: Values }) {
       {GROUPS.map((group) => (
         <Card key={group.title}>
           <CardHeader>
-            <CardTitle className="text-base">{group.title}</CardTitle>
+            <CardTitle>{group.title}</CardTitle>
             <CardDescription>{group.description}</CardDescription>
           </CardHeader>
           <CardContent className="grid gap-5 sm:grid-cols-2">

@@ -50,7 +50,7 @@ export function DeleteTemplateButton({ id, name }: DeleteTemplateButtonProps) {
   return (
     <AlertDialog open={open} onOpenChange={setOpen}>
       <AlertDialogTrigger asChild>
-        <Button variant="ghost" size="icon-xs" aria-label="Delete template">
+        <Button variant="ghost" size="icon" className="size-10 shrink-0 sm:size-8" aria-label={`Delete ${name}`} title="Delete template">
           <Trash2Icon className="size-3.5 text-destructive" />
         </Button>
       </AlertDialogTrigger>

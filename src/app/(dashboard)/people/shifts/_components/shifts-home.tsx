@@ -17,14 +17,16 @@ import {
 } from "@/components/ui/select";
 import { TabsContent } from "@/components/ui/tabs";
 import { RememberedTabs } from "@/components/view-memory/remembered-tabs";
-import { StatusPill } from "@/components/shared/status-pill";
 import { formatDate } from "@/lib/utils";
 import { cn } from "@/lib/utils";
 import {
   upsertShift, assignShift, removeAssignment, requestShiftSwap, decideShiftSwap,
 } from "@/actions/hr-shifts.actions";
-import { LOOK_CARD } from "@/lib/ui/workspace-look";
-import { ListTabsList, ListTabsTrigger } from "@/components/ui/list-card";
+import { LOOK_ROW_NAME, LOOK_ROW_SUB, LOOK_THEAD_ROW } from "@/lib/ui/workspace-look";
+import { Face, ListBody, ListCard, ListTabsList, ListTabsTrigger, ListToolbar } from "@/components/ui/list-card";
+import { Badge } from "@/components/ui/badge";
+import { EmptyState } from "@/components/ui/empty-state";
+import { RowTitle } from "@/components/ui/table";
 
 interface Shift { id: string; name: string; startTime: string; endTime: string; color: string; isActive: boolean }
 interface Emp { id: string; firstName: string; lastName: string; empCode: string; department?: { name: string } | null }
@@ -42,74 +44,87 @@ export function ShiftsHome({
   myShifts: MyShift[]; colleagues: { id: string; firstName: string; lastName: string; empCode: string }[];
   swaps: SwapRow[]; canWrite: boolean; canAdmin: boolean;
 }) {
+  const ROWS = "divide-y divide-[color:var(--look-rule,var(--border))]";
+  const ROW = "flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-[15px] py-[13px] sm:px-[22px]";
   return (
-    <RememberedTabs name="shifts-home:tab" defaultValue="mine" values={canAdmin ? ["mine", "roster", "swaps", "types"] : ["mine", "roster", "swaps"]}>
-      <ListTabsList className="md:px-0">
-        <ListTabsTrigger value="mine" className="gap-1.5"><Clock className="size-3.5" /> My shifts</ListTabsTrigger>
-        <ListTabsTrigger value="roster" className="gap-1.5"><CalendarRange className="size-3.5" /> Roster</ListTabsTrigger>
-        <ListTabsTrigger value="swaps" className="gap-1.5"><ArrowLeftRight className="size-3.5" /> Swaps{swaps.length ? ` (${swaps.length})` : ""}</ListTabsTrigger>
-        {canAdmin && <ListTabsTrigger value="types" className="gap-1.5"><Settings2 className="size-3.5" /> Shift types</ListTabsTrigger>}
-      </ListTabsList>
+    <ListCard>
+      <RememberedTabs name="shifts-home:tab" defaultValue="mine" values={canAdmin ? ["mine", "roster", "swaps", "types"] : ["mine", "roster", "swaps"]}>
+        <ListTabsList>
+          <ListTabsTrigger value="mine" icon={<Clock />} count={myShifts.length}>My shifts</ListTabsTrigger>
+          <ListTabsTrigger value="roster" icon={<CalendarRange />}>Roster</ListTabsTrigger>
+          <ListTabsTrigger value="swaps" icon={<ArrowLeftRight />} count={swaps.length}>Swaps</ListTabsTrigger>
+          {canAdmin && <ListTabsTrigger value="types" icon={<Settings2 />} count={shifts.length}>Shift types</ListTabsTrigger>}
+        </ListTabsList>
 
-      {/* MY SHIFTS */}
-      <TabsContent value="mine" className="space-y-3">
-        {myShifts.length === 0 ? (
-          <div className="rounded-[17px] border border-dashed border-border bg-card/40 p-10 text-center text-body text-muted-foreground">No upcoming shifts assigned.</div>
-        ) : (
-          <div className="space-y-2.5">
-            {myShifts.map((s) => (
-              <div key={s.id} className={`${LOOK_CARD} flex items-center justify-between p-4`}>
-                <div className="flex items-center gap-3">
-                  <span className={cn("size-2.5 rounded-full", HUE_DOT[s.shift.color] ?? "bg-zinc-500")} />
-                  <div>
-                    <div className="font-medium">{s.shift.name} <span className="text-detail font-normal text-muted-foreground">{s.shift.startTime}–{s.shift.endTime}</span></div>
-                    <div className="text-detail text-muted-foreground">{formatDate(s.date)}</div>
+        {/* MY SHIFTS */}
+        <TabsContent value="mine" className="mt-0">
+          <ListBody>
+            {myShifts.length === 0 ? (
+              <EmptyState icon={<Clock />} title="No upcoming shifts" description="When a shift is assigned to you on the roster, it shows here. You can ask a colleague to swap it." />
+            ) : (
+              <div className={ROWS}>
+                {myShifts.map((s) => (
+                  <div key={s.id} className={ROW}>
+                    <div className="flex min-w-0 items-center gap-[11px]">
+                      <span className={cn("size-2.5 shrink-0 rounded-full", HUE_DOT[s.shift.color] ?? "bg-zinc-500")} aria-hidden />
+                      <div className="min-w-0">
+                        <span className={LOOK_ROW_NAME}>{s.shift.name} <span className="font-normal text-muted-foreground">{s.shift.startTime}–{s.shift.endTime}</span></span>
+                        <span className={LOOK_ROW_SUB}>{formatDate(s.date)}</span>
+                      </div>
+                    </div>
+                    <SwapDialog assignmentId={s.id} colleagues={colleagues} />
                   </div>
-                </div>
-                <SwapDialog assignmentId={s.id} colleagues={colleagues} />
+                ))}
               </div>
-            ))}
-          </div>
-        )}
-      </TabsContent>
-
-      {/* ROSTER */}
-      <TabsContent value="roster" className="space-y-3">
-        <RosterGrid weekStart={weekStart} weekDays={weekDays} employees={employees} assignments={assignments} shifts={shifts} canWrite={canWrite} />
-      </TabsContent>
-
-      {/* SWAPS */}
-      <TabsContent value="swaps" className="space-y-3">
-        {swaps.length === 0 ? (
-          <div className="rounded-[17px] border border-dashed border-border bg-card/40 p-10 text-center text-body text-muted-foreground">No pending swap requests.</div>
-        ) : (
-          swaps.map((s) => <SwapRowCard key={s.id} row={s} />)
-        )}
-      </TabsContent>
-
-      {/* SHIFT TYPES */}
-      {canAdmin && (
-        <TabsContent value="types" className="space-y-3">
-          <div className="flex justify-end"><ShiftTypeDialog /></div>
-          {shifts.length === 0 ? (
-            <div className="rounded-[17px] border border-dashed border-border bg-card/40 p-10 text-center text-body text-muted-foreground">No shift types yet. Add Morning, General, Night…</div>
-          ) : (
-            <div className="space-y-2.5">
-              {shifts.map((sh) => (
-                <div key={sh.id} className={`${LOOK_CARD} flex items-center justify-between p-4`}>
-                  <div className="flex items-center gap-3">
-                    <span className={cn("size-2.5 rounded-full", HUE_DOT[sh.color] ?? "bg-zinc-500")} />
-                    <span className="font-medium">{sh.name}</span>
-                    <span className="text-detail text-muted-foreground">{sh.startTime}–{sh.endTime}</span>
-                  </div>
-                  <ShiftTypeDialog existing={sh} />
-                </div>
-              ))}
-            </div>
-          )}
+            )}
+          </ListBody>
         </TabsContent>
-      )}
-    </RememberedTabs>
+
+        {/* ROSTER */}
+        <TabsContent value="roster" className="mt-0">
+          <RosterGrid weekStart={weekStart} weekDays={weekDays} employees={employees} assignments={assignments} shifts={shifts} canWrite={canWrite} />
+        </TabsContent>
+
+        {/* SWAPS */}
+        <TabsContent value="swaps" className="mt-0">
+          <ListBody>
+            {swaps.length === 0 ? (
+              <EmptyState icon={<ArrowLeftRight />} title="No swap requests waiting" description="When a colleague asks to swap a shift, it shows here to accept or decline." />
+            ) : (
+              <div className={ROWS}>{swaps.map((s) => <SwapRowCard key={s.id} row={s} />)}</div>
+            )}
+          </ListBody>
+        </TabsContent>
+
+        {/* SHIFT TYPES */}
+        {canAdmin && (
+          <TabsContent value="types" className="mt-0">
+            <ListToolbar end={<ShiftTypeDialog />}>
+              <p className="min-w-0 flex-[1_1_220px] text-[13px] leading-snug text-muted-foreground">The shifts that can be put on the roster, with their hours.</p>
+            </ListToolbar>
+            <ListBody>
+              {shifts.length === 0 ? (
+                <EmptyState icon={<Settings2 />} title="No shift types yet" description="Add Morning, General, Night and so on with Add shift. They can then be put on the roster." />
+              ) : (
+                <div className={ROWS}>
+                  {shifts.map((sh) => (
+                    <div key={sh.id} className={ROW}>
+                      <div className="flex min-w-0 items-center gap-[11px]">
+                        <span className={cn("size-2.5 shrink-0 rounded-full", HUE_DOT[sh.color] ?? "bg-zinc-500")} aria-hidden />
+                        <span className={LOOK_ROW_NAME}>{sh.name}</span>
+                        <span className="text-[12.5px] text-muted-foreground">{sh.startTime}–{sh.endTime}</span>
+                        {!sh.isActive && <Badge variant="gold" dot>Inactive</Badge>}
+                      </div>
+                      <ShiftTypeDialog existing={sh} />
+                    </div>
+                  ))}
+                </div>
+              )}
+            </ListBody>
+          </TabsContent>
+        )}
+      </RememberedTabs>
+    </ListCard>
   );
 }
 
@@ -129,47 +144,60 @@ function RosterGrid({
   }
 
   return (
-    <div className={`${LOOK_CARD} overflow-clip`}>
-      <div className="flex items-center justify-between border-b px-4 py-2.5">
-        <span className="text-body font-semibold">Week of {formatDate(weekStart)}</span>
-        <div className="flex gap-1.5">
-          <Button variant="outline" size="icon" className="size-8" onClick={() => shiftWeek(-1)}><ChevronLeft className="size-4" /></Button>
-          <Button variant="outline" size="icon" className="size-8" onClick={() => shiftWeek(1)}><ChevronRight className="size-4" /></Button>
-        </div>
-      </div>
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[720px] text-detail">
-          <thead>
-            <tr className="border-b bg-muted/40">
-              <th className="sticky left-0 bg-muted/40 px-3 py-2 text-left font-medium">Employee</th>
-              {weekDays.map((d, i) => (
-                <th key={d} className="px-2 py-2 text-center font-medium">
-                  {DOW[i]}<div className="text-meta font-normal text-muted-foreground">{d.slice(8)}</div>
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {employees.map((e) => (
-              <tr key={e.id} className="border-b last:border-0">
-                <td className="sticky left-0 bg-card px-3 py-1.5">
-                  <div className="font-medium">{e.firstName} {e.lastName}</div>
-                  <div className="text-meta text-muted-foreground">{e.empCode}</div>
-                </td>
-                {weekDays.map((d) => {
-                  const a = byCell.get(`${e.id}|${d}`);
-                  return (
-                    <td key={d} className="px-1.5 py-1.5 text-center">
-                      <RosterCell employeeId={e.id} date={d} assignment={a} shifts={shifts} canWrite={canWrite} onChange={() => router.refresh()} />
+    <>
+      <ListToolbar
+        end={
+          <div className="flex gap-1.5">
+            <Button variant="outline" size="icon" className="size-10 sm:size-[38px]" onClick={() => shiftWeek(-1)} aria-label="Previous week"><ChevronLeft className="size-4" /></Button>
+            <Button variant="outline" size="icon" className="size-10 sm:size-[38px]" onClick={() => shiftWeek(1)} aria-label="Next week"><ChevronRight className="size-4" /></Button>
+          </div>
+        }
+      >
+        <span className="text-[13.7px] font-[620] text-foreground">Week of {formatDate(weekStart)}</span>
+      </ListToolbar>
+      <ListBody>
+        {employees.length === 0 ? (
+          <EmptyState icon={<CalendarRange />} title="No one to roster yet" description="Add people in the Directory. They then show here, one row each, to be given shifts." />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[760px] text-[13px]">
+              <thead>
+                <tr className={LOOK_THEAD_ROW}>
+                  <th className="sticky left-0 z-[1] bg-[color:var(--look-band,var(--muted))] px-[15px] py-2.5 text-left font-[650] sm:px-[22px]">Staff</th>
+                  {weekDays.map((d, i) => (
+                    <th key={d} className="px-2 py-2.5 text-center font-[650]">
+                      {DOW[i]} {d.slice(8)}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {employees.map((e) => (
+                  <tr key={e.id} className="border-b border-[color:var(--look-rule,var(--border))] last:border-0">
+                    <td className="sticky left-0 z-[1] bg-card px-[15px] py-2 sm:px-[22px]">
+                      <RowTitle
+                        lead={<Face name={`${e.firstName} ${e.lastName}`} seed={e.empCode} className="hidden sm:inline-grid" />}
+                        sub={e.department?.name ? `${e.empCode} · ${e.department.name}` : e.empCode}
+                      >
+                        {e.firstName} {e.lastName}
+                      </RowTitle>
                     </td>
-                  );
-                })}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
+                    {weekDays.map((d) => {
+                      const a = byCell.get(`${e.id}|${d}`);
+                      return (
+                        <td key={d} className="px-1.5 py-2 text-center">
+                          <RosterCell employeeId={e.id} date={d} assignment={a} shifts={shifts} canWrite={canWrite} onChange={() => router.refresh()} />
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </ListBody>
+    </>
   );
 }
 
@@ -203,7 +231,7 @@ function RosterCell({
 
   return (
     <Select value={assignment?.shiftId ?? ""} onValueChange={set} disabled={busy}>
-      <SelectTrigger aria-label={`Shift on ${formatDate(date)}`} className={cn("h-7 w-full justify-center gap-1 border-dashed px-1.5 text-meta", assignment && "border-solid")}>
+      <SelectTrigger aria-label={`Shift on ${formatDate(date)}`} className={cn("h-10 w-full justify-center gap-1 border-dashed px-1.5 text-[12px] sm:h-8", assignment && "border-solid")}>
         {busy ? <Loader2 className="size-3 animate-spin" /> : assignment
           ? <span className="flex items-center gap-1 truncate"><span className={cn("size-1.5 rounded-full", HUE_DOT[assignment.shift.color] ?? "bg-zinc-500")} />{assignment.shift.name}</span>
           : <span className="text-muted-foreground">+</span>}
@@ -240,7 +268,7 @@ function SwapDialog({ assignmentId, colleagues }: { assignmentId: string; collea
   }
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild><Button variant="outline" size="sm" className="gap-1.5"><ArrowLeftRight className="size-3.5" /> Swap</Button></DialogTrigger>
+      <DialogTrigger asChild><Button variant="outline" size="sm" className="h-10 gap-1.5 sm:h-8"><ArrowLeftRight className="size-3.5" /> Swap</Button></DialogTrigger>
       <DialogContent className="sm:max-w-md">
         <DialogHeader><DialogTitle>Request shift swap</DialogTitle><DialogDescription>Your colleague approves the swap.</DialogDescription></DialogHeader>
         <div className="space-y-3 py-2">
@@ -274,15 +302,18 @@ function SwapRowCard({ row }: { row: SwapRow }) {
     router.refresh();
   }
   return (
-    <div className={`${LOOK_CARD} p-4`}>
+    <div className="px-[15px] py-[13px] sm:px-[22px]">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <div className="font-medium">{row.requester.firstName} {row.requester.lastName} <span className="text-detail font-normal text-muted-foreground">wants to swap</span></div>
-          <div className="text-detail text-muted-foreground">{row.shiftName} · {formatDate(row.dateKey)}{row.reason ? ` · “${row.reason}”` : ""}</div>
+        <div className="flex min-w-0 items-center gap-[11px]">
+          <Face name={`${row.requester.firstName} ${row.requester.lastName}`} seed={row.requester.empCode} />
+          <div className="min-w-0">
+            <span className={LOOK_ROW_NAME}>{row.requester.firstName} {row.requester.lastName} <span className="font-normal text-muted-foreground">wants to swap</span></span>
+            <span className={LOOK_ROW_SUB}>{row.shiftName} · {formatDate(row.dateKey)}{row.reason ? ` · “${row.reason}”` : ""}</span>
+          </div>
         </div>
         <div className="flex gap-2">
-          <Button variant="outline" size="sm" className="gap-1.5" disabled={!!busy} onClick={() => decide("REJECTED")}>{busy === "REJECTED" ? <Loader2 className="size-3.5 animate-spin" /> : <X className="size-3.5" />} Decline</Button>
-          <Button size="sm" className="gap-1.5" disabled={!!busy} onClick={() => decide("APPROVED")}>{busy === "APPROVED" ? <Loader2 className="size-3.5 animate-spin" /> : <Check className="size-3.5" />} Accept</Button>
+          <Button variant="outline" size="sm" className="h-10 gap-1.5 sm:h-8" disabled={!!busy} onClick={() => decide("REJECTED")}>{busy === "REJECTED" ? <Loader2 className="size-3.5 animate-spin" /> : <X className="size-3.5" />} Decline</Button>
+          <Button size="sm" className="h-10 gap-1.5 sm:h-8" disabled={!!busy} onClick={() => decide("APPROVED")}>{busy === "APPROVED" ? <Loader2 className="size-3.5 animate-spin" /> : <Check className="size-3.5" />} Accept</Button>
         </div>
       </div>
       {error && <p className="mt-2 text-sm text-destructive">{error}</p>}
@@ -309,7 +340,7 @@ function ShiftTypeDialog({ existing }: { existing?: Shift }) {
   }
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>{existing ? <Button variant="outline" size="sm">Edit</Button> : <Button size="sm" className="gap-1.5"><Plus className="size-4" /> Add shift</Button>}</DialogTrigger>
+      <DialogTrigger asChild>{existing ? <Button variant="outline" size="sm" className="h-10 sm:h-8">Edit</Button> : <Button className="h-10 gap-1.5 sm:h-[38px]"><Plus className="size-4" /> Add shift</Button>}</DialogTrigger>
       <DialogContent className="sm:max-w-md">
         <DialogHeader><DialogTitle>{existing ? "Edit shift" : "New shift"}</DialogTitle></DialogHeader>
         <div className="space-y-3 py-2">

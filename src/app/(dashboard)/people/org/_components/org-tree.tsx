@@ -59,7 +59,7 @@ export function OrgTree({
       </div>
 
       {forest.length === 0 ? (
-        <div className="rounded-[17px] border border-dashed border-border bg-card/40 p-12 text-center text-sm text-muted-foreground">
+        <div className="rounded-[13px] border border-border bg-card sm:rounded-[15px] p-12 text-center text-sm text-muted-foreground">
           No employees in this view.
         </div>
       ) : (

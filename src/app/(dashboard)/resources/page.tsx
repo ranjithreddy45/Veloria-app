@@ -24,11 +24,11 @@ export default async function ResourcesPage() {
       <PageHeader
         title="Resources"
         help={<PageHelp id="resources" />}
-        description="Manage staff, equipment, vehicles, and venue add-ons."
+        description="Check rental rates and availability before allocating equipment or staff."
       >
         <Link href="/resources/new" className={LOOK_BUTTON_MAIN}>
           <PlusIcon className="size-4" />
-          New resource
+          Add resource
         </Link>
       </PageHeader>
       <ResourcesTable data={resources} />

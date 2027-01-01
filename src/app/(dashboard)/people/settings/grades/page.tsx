@@ -1,13 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { ArrowLeft, Layers } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { auth } from "@/../auth";
 import { hasPermission } from "@/lib/permissions";
 import { FEATURES } from "@/config/features";
 import { PageHeader } from "@/components/layout/page-header";
 import { listGrades } from "@/actions/hr-grade.actions";
-import { GradesAdmin } from "./_components/grades-admin";
+import { AddGradeButton, GradesAdmin } from "./_components/grades-admin";
+import { LOOK_BUTTON } from "@/lib/ui/workspace-look";
 
 export const metadata: Metadata = { title: "Pay Grades" };
 
@@ -20,18 +21,15 @@ export default async function PayGradesPage() {
 
   return (
     <div className="space-y-6">
-      <Link
-        href="/people/settings"
-        className="inline-flex items-center gap-1.5 text-body text-muted-foreground hover:text-foreground"
-      >
-        <ArrowLeft className="size-3.5" /> People settings
-      </Link>
       <PageHeader
-        icon={Layers}
-        accent="gold"
-        title="Pay grades"
-        description="Define the pay grades and salary bands used across the workforce. Each grade carries a level and an optional CTC range."
-      />
+        title="Pay Grades"
+        description="Define pay bands, limits and progression for each grade."
+      >
+        <Link href="/people/settings" className={LOOK_BUTTON}>
+          <ArrowLeft className="size-4" aria-hidden /> People settings
+        </Link>
+        <AddGradeButton />
+      </PageHeader>
       <GradesAdmin grades={grades} />
     </div>
   );

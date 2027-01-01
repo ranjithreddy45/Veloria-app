@@ -97,7 +97,7 @@ export default async function WebformDetailPage({
 
       {/* Submission summary */}
       {stats && (
-        <div className="rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304]">
+        <div className="rounded-[13px] border border-border bg-card shadow-[0_3px_5px_-3px_#4e35430b,0_1px_2px_#30212d04] sm:rounded-[15px]">
           <div className="grid grid-cols-2 divide-x divide-y sm:grid-cols-4 sm:divide-y-0">
             {[
               { label: "Total submissions", value: stats.total, accent: false },

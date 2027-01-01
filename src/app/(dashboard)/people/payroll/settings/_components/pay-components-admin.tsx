@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Pencil, Loader2, Sparkles } from "lucide-react";
+import { Plus, Pencil, Loader2, Sparkles, Layers, SearchX } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -13,12 +13,14 @@ import {
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
-import { StatusPill } from "@/components/shared/status-pill";
 import {
   upsertPayComponent, togglePayComponent, seedDefaultPayComponents,
   type PayComponentRow,
 } from "@/actions/hr-payroll-config.actions";
-import { LOOK_CARD, LOOK_CARD_TITLE } from "@/lib/ui/workspace-look";
+import { Badge } from "@/components/ui/badge";
+import { EmptyState } from "@/components/ui/empty-state";
+import { RowTitle, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { ListBody, ListCard, ListFooter, ListSearch, ListTab, ListTabs, ListToolbar } from "@/components/ui/list-card";
 
 const CALC_LABELS: Record<string, string> = {
   FLAT: "Flat amount",
@@ -34,60 +36,98 @@ function rateLabel(c: PayComponentRow): string {
   return `${c.rate}%`;
 }
 
+/** The page's main button, for the title row. "Seed defaults" sits in the empty list, once. */
+export function PayComponentActions() {
+  return <ComponentDialog />;
+}
+
+type Tab = "ALL" | "ACTIVE" | "INACTIVE";
+
 export function PayComponentsAdmin({ components }: { components: PayComponentRow[] }) {
+  // The tabs and the search box only narrow what is drawn.
+  const [tab, setTab] = React.useState<Tab>("ALL");
+  const [q, setQ] = React.useState("");
+  const needle = q.trim().toLowerCase();
+  const activeCount = components.filter((c) => c.active).length;
+  const shown = components.filter(
+    (c) =>
+      (tab === "ALL" || (tab === "ACTIVE" ? c.active : !c.active)) &&
+      (!needle || c.name.toLowerCase().includes(needle) || c.code.toLowerCase().includes(needle)),
+  );
+
   return (
-    <div className={`${LOOK_CARD} p-5`}>
-      <div className="mb-4 flex items-center justify-between gap-3">
-        <div>
-          <h3 className={LOOK_CARD_TITLE}>Pay components</h3>
-          <p className="text-detail text-muted-foreground">
-            The earning and deduction heads used to build salary structures.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          {components.length === 0 && <SeedButton />}
-          <ComponentDialog />
-        </div>
-      </div>
+    <ListCard>
+      <ListTabs label="Pay components by status">
+        <ListTab active={tab === "ALL"} onClick={() => setTab("ALL")} count={components.length}>All</ListTab>
+        <ListTab active={tab === "ACTIVE"} onClick={() => setTab("ACTIVE")} count={activeCount}>Active</ListTab>
+        <ListTab active={tab === "INACTIVE"} onClick={() => setTab("INACTIVE")} count={components.length - activeCount}>Inactive</ListTab>
+      </ListTabs>
+      <ListToolbar>
+        <ListSearch value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search pay components" aria-label="Search pay components by name or code" />
+      </ListToolbar>
 
-      {components.length === 0 ? (
-        <div className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">
-          No pay components yet. Use <span className="font-medium">Seed defaults</span> to add HRA, Conveyance,
-          Medical and Special Allowance, or add your own.
-        </div>
-      ) : (
-        <div className="divide-y">
-          {components.map((c) => (
-            <div key={c.id} className="flex items-center gap-3 py-2.5 first:pt-0">
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="truncate font-medium">{c.name}</span>
-                  <StatusPill
-                    label={KIND_LABELS[c.kind] ?? c.kind}
-                    hue={c.kind === "EARNING" ? "emerald" : "rose"}
-                    size="xs"
-                  />
-                  {c.statutory !== "NONE" && <StatusPill label={c.statutory} hue="violet" size="xs" />}
-                  {!c.taxable && <StatusPill label="Tax-free" hue="slate" size="xs" />}
-                  {!c.active && <StatusPill label="Inactive" hue="slate" size="xs" />}
-                </div>
-                <span className="text-detail text-muted-foreground">
-                  {c.code} · {CALC_LABELS[c.calcType] ?? c.calcType} · {rateLabel(c)}
-                  {c.partOfCtc ? " · part of CTC" : " · over & above CTC"}
-                </span>
-              </div>
-              <ComponentDialog existing={c} />
-              <ToggleActive id={c.id} active={c.active} />
-            </div>
-          ))}
-        </div>
-      )}
-
-      <p className="mt-4 text-detail text-muted-foreground">
-        Statutory deductions — PF, ESI, Professional Tax and TDS — are calculated by the payroll engine from
-        current law, not configured as components.
-      </p>
-    </div>
+      <ListBody>
+        {shown.length === 0 ? (
+          <EmptyState
+            icon={components.length === 0 ? <Layers /> : <SearchX />}
+            title={components.length === 0 ? "No pay components yet" : "No component matches"}
+            description={components.length === 0
+              ? "Use Seed defaults to add HRA, Conveyance, Medical and Special Allowance, or add your own."
+              : "Try another tab, or clear the search box."}
+            action={components.length === 0 ? <SeedButton /> : undefined}
+          />
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Component</TableHead>
+                <TableHead>Type</TableHead>
+                <TableHead>Formula</TableHead>
+                <TableHead>In CTC</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead className="w-12"><span className="sr-only">Edit</span></TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {shown.map((c) => (
+                <TableRow key={c.id}>
+                  <TableCell>
+                    <RowTitle sub={<span className="numeric">{c.code}</span>}>{c.name}</RowTitle>
+                  </TableCell>
+                  <TableCell>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Badge variant={c.kind === "EARNING" ? "teal" : "pink"}>{KIND_LABELS[c.kind] ?? c.kind}</Badge>
+                      {c.statutory !== "NONE" && <Badge variant="purple">{c.statutory}</Badge>}
+                      {!c.taxable && <Badge variant="grey">Tax-free</Badge>}
+                    </div>
+                  </TableCell>
+                  <TableCell>
+                    {CALC_LABELS[c.calcType] ?? c.calcType}
+                    {c.calcType !== "BALANCE" && <span className="text-muted-foreground"> · {rateLabel(c)}</span>}
+                  </TableCell>
+                  <TableCell>{c.partOfCtc ? "Part of CTC" : "Over and above CTC"}</TableCell>
+                  <TableCell>
+                    <div className="flex items-center gap-2.5">
+                      <ToggleActive id={c.id} active={c.active} />
+                      <Badge variant={c.active ? "teal" : "gold"} dot>{c.active ? "Active" : "Inactive"}</Badge>
+                    </div>
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <ComponentDialog existing={c} />
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </ListBody>
+      <ListFooter>
+        <span>
+          PF, ESI, Professional Tax and TDS are worked out by payroll from current law. They are not added here as
+          components.
+        </span>
+      </ListFooter>
+    </ListCard>
   );
 }
 
@@ -96,7 +136,7 @@ function SeedButton() {
   const [busy, setBusy] = React.useState(false);
   return (
     <Button
-      variant="outline" size="sm" className="gap-1.5" disabled={busy}
+      variant="outline" className="gap-1.5" disabled={busy}
       onClick={async () => { setBusy(true); await seedDefaultPayComponents(); setBusy(false); router.refresh(); }}
     >
       {busy ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />} Seed defaults
@@ -166,9 +206,9 @@ function ComponentDialog({ existing }: { existing?: PayComponentRow }) {
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         {existing ? (
-          <Button variant="ghost" size="icon" className="size-8 text-muted-foreground"><Pencil className="size-4" /></Button>
+          <Button variant="ghost" size="icon" className="size-10 text-muted-foreground sm:size-8" aria-label={`Edit ${existing.name}`}><Pencil className="size-4" /></Button>
         ) : (
-          <Button size="sm" className="gap-1.5"><Plus className="size-4" /> Add component</Button>
+          <Button className="gap-1.5"><Plus className="size-4" /> Add component</Button>
         )}
       </DialogTrigger>
       <DialogContent className="sm:max-w-md">

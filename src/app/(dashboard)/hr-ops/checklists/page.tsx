@@ -10,7 +10,7 @@ import { getHrOpsContext, isHrOpsFlagOn } from "@/lib/hr-ops/server/context";
 import { ChecklistBoard } from "./_components/checklist-board";
 import { LOOK_BUTTON, LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
 
-export const metadata: Metadata = { title: "Daily checks" };
+export const metadata: Metadata = { title: "HR checklists" };
 
 // ============================================================
 // Daily checks (spec 5): today's list first, then what waits for the viewer
@@ -23,13 +23,13 @@ export default async function HrChecklistsPage({ searchParams }: { searchParams:
   const isAdmin = !!ctx && canAdministerHrOps(ctx.viewer);
   const canManage = isAdmin || (!!ctx && holdsAnywhere(ctx.viewer, ["CEO", "MANAGEMENT", "HR_HEAD"]));
   const eodButton = (
-    <Link href="/hr-ops/eod" className={LOOK_BUTTON}><NotebookPen className="size-4" /> Daily report</Link>
+    <Link href="/hr-ops/eod" className={LOOK_BUTTON}><NotebookPen className="size-4" /> End-of-day report</Link>
   );
 
   if (!(await isHrOpsFlagOn("checklists"))) {
     return (
       <div className="space-y-6">
-        <PageHeader title="Daily checks" description="Daily, weekly and monthly HR checks, made for each person." />
+        <PageHeader title="HR checklists" description="Daily, weekly and monthly HR checks, made for each person." />
         <EmptyState
           icon={<ListChecks className="size-6" />}
           title="Daily checks are switched off"
@@ -51,7 +51,7 @@ export default async function HrChecklistsPage({ searchParams }: { searchParams:
   if (!my.success) {
     return (
       <div className="space-y-6">
-        <PageHeader title="Daily checks" />
+        <PageHeader title="HR checklists" />
         <EmptyState tone="warning" title="Couldn't load your checks" description={my.error} />
       </div>
     );
@@ -60,8 +60,8 @@ export default async function HrChecklistsPage({ searchParams }: { searchParams:
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Daily checks"
-        description="Tick each check off as you do it. Anything missed stays here until it's done."
+        title="HR checklists"
+        description="Tick each daily check off as you do it. Anything late or missed stays here until it's done."
         actions={eodButton}
       />
       <ChecklistBoard my={my.data} team={team && team.success ? team.data : null} teamError={team && !team.success ? team.error : null} today={istDayKey(new Date())} canManage={canManage} />

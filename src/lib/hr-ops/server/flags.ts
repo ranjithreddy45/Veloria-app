@@ -25,6 +25,8 @@ export const HR_OPS_FLAGS = {
   split_menu: "split_menu",
   leads_views: "leads_views",
   lead_desk: "lead_desk",
+  design_shell: "design_shell",
+  design_top_bar: "design_top_bar",
 } as const;
 export type HrOpsFlagKey = (typeof HR_OPS_FLAGS)[keyof typeof HR_OPS_FLAGS];
 
@@ -47,6 +49,8 @@ export const HR_OPS_FLAG_LABEL: Record<HrOpsFlagKey, string> = {
   split_menu: "New menu for the whole team app: a plum strip of areas (Sales & leads, Bookings, Finance and so on) with a panel of that area's pages, and an \"All apps\" window with search. Off = the old side menu. It only changes the menu: every person still sees exactly the pages they could open before",
   leads_views: "Leads page: two more ways to look at the same leads, beside List and Board. Focus = the list with the chosen lead beside it, to call, note and move to the next one without opening each lead. Agenda = leads by the day and time of their next step. Off = List and Board only. It changes nothing about who sees or may change a lead",
   lead_desk: "Lead page as a sales desk: one lead in tabs. Overview shows what is due, a place to log the call and set the next follow-up, the payment still to collect, and Next lead. The 8 steps move to the Booking tab; calls, notes, timeline and scores keep their own tabs. Off = the long lead page. It changes nothing about who sees or may change a lead",
+  design_shell: "New side menu for the whole team app (the owner's design of 1 Jan 2027): one plum side menu (Workspace, Sales & bookings, Manage, your pinned pages) and an \"All apps\" window that lists every page by area. On, it takes the place of the current menu; the top bar stays as it is today unless the white top bar switch below is also on. Off = the menu as it is today. It only changes the menu: every person still sees exactly the pages they could open before",
+  design_top_bar: "White top bar from the 1 Jan 2027 design (page's place, search, bell), in place of today's dark wine top bar. Works only while the new side menu switch is on. Off = today's top bar",
 };
 
 export async function isHrOpsFlagOn(key: HrOpsFlagKey): Promise<boolean> {

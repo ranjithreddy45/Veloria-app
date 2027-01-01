@@ -46,7 +46,7 @@ export default async function ShiftsPage({ searchParams }: PageProps) {
     <div className="space-y-6">
       <PageHeader
         title="Shifts"
-        description="Roster your team across the week, let staff swap shifts with approval, and keep everyone clear on when they’re working — essential for hotels and event crews."
+        description="Plan weekly coverage, review swaps and edit shift types."
       />
       <ShiftsHome
         weekStart={weekStart}

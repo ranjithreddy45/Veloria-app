@@ -2,7 +2,7 @@ import type { Hue } from "@/components/shared/status-pill";
 
 export const STATUS_LABEL: Record<string, string> = {
   PLANNED: "Planned",
-  IN_PROGRESS: "In Progress",
+  IN_PROGRESS: "In progress",
   COMPLETED: "Completed",
 };
 

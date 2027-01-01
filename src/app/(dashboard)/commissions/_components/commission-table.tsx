@@ -22,6 +22,7 @@ import {
   DataTable,
   DataTableColumnHeader,
 } from "@/components/shared/data-table";
+import { RowTitle } from "@/components/ui/table";
 import {
   FacetFilterRail,
   type FacetDef,
@@ -125,12 +126,7 @@ const columns: ColumnDef<CommissionEntryRow, unknown>[] = [
       <DataTableColumnHeader column={column} title="Rule" />
     ),
     cell: ({ row }) => (
-      <div>
-        <div className="font-medium">{row.original.rule.name}</div>
-        <div className="text-xs text-muted-foreground">
-          {row.original.rule.percentage}%
-        </div>
-      </div>
+      <RowTitle sub={`${row.original.rule.percentage}% of the invoice`}>{row.original.rule.name}</RowTitle>
     ),
   },
   {
@@ -157,7 +153,7 @@ const columns: ColumnDef<CommissionEntryRow, unknown>[] = [
       <DataTableColumnHeader column={column} title="Invoice amount" />
     ),
     cell: ({ row }) => (
-      <span className="font-medium tabular-nums">
+      <span className="tabular-nums">
         {formatINR(row.original.invoiceAmount)}
       </span>
     ),
@@ -168,9 +164,9 @@ const columns: ColumnDef<CommissionEntryRow, unknown>[] = [
       <DataTableColumnHeader column={column} title="Commission" />
     ),
     cell: ({ row }) => (
-      <span className="font-medium tabular-nums text-emerald-700 dark:text-emerald-400">
+      <b className="font-[650] tabular-nums text-foreground">
         {formatINR(row.original.commissionAmount)}
-      </span>
+      </b>
     ),
   },
   {
@@ -192,7 +188,7 @@ const columns: ColumnDef<CommissionEntryRow, unknown>[] = [
     cell: ({ row }) =>
       row.original.paidAt
         ? format(new Date(row.original.paidAt), "dd MMM yyyy")
-        : "--",
+        : "—",
   },
   {
     id: "actions",

@@ -11,7 +11,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
+import { SectionCard } from "@/components/ui/list-card";
 import { Input } from "@/components/ui/input";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -36,32 +36,37 @@ export function VenueCrmManager({ data }: { data: VenueCrmOverview }) {
   const { year, month, venues, crmUsers } = data;
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <Button asChild variant="outline" size="icon" aria-label="Previous month">
-            <Link href={`?month=${shiftMonth(year, month, -1)}`}><ChevronLeft className="size-4" /></Link>
-          </Button>
-          <div className="min-w-40 text-center text-body font-semibold">{MONTHS[month - 1]} {year}</div>
-          <Button asChild variant="outline" size="icon" aria-label="Next month">
-            <Link href={`?month=${shiftMonth(year, month, 1)}`}><ChevronRight className="size-4" /></Link>
-          </Button>
-        </div>
-        <p className="text-meta text-muted-foreground">
-          {crmUsers.length === 0
+      {/* One card: the month on the right of its head, one row per venue. */}
+      <SectionCard
+        title={`Targets for ${MONTHS[month - 1]} ${year}`}
+        description={
+          crmUsers.length === 0
             ? "No one has the Customer Relationship Manager role yet — give it to a user in Settings → Users first."
-            : `${crmUsers.length} Customer Relationship Manager${crmUsers.length === 1 ? "" : "s"} available.`}
-        </p>
-      </div>
-
-      {venues.length === 0 ? (
-        <EmptyState title="No active venues" description="Add or activate a venue first." />
-      ) : (
-        <div className="space-y-3">
-          {venues.map((v) => (
+            : `${venues.length} ${venues.length === 1 ? "venue" : "venues"} · ${crmUsers.length} Customer Relationship Manager${crmUsers.length === 1 ? "" : "s"} available.`
+        }
+        flush
+        action={
+          <div className="flex items-center gap-2">
+            <Button asChild variant="outline" size="icon" className="size-10" aria-label="Previous month">
+              <Link href={`?month=${shiftMonth(year, month, -1)}`}><ChevronLeft className="size-4" /></Link>
+            </Button>
+            <div className="min-w-32 text-center text-[13.5px] font-semibold">{MONTHS[month - 1]} {year}</div>
+            <Button asChild variant="outline" size="icon" className="size-10" aria-label="Next month">
+              <Link href={`?month=${shiftMonth(year, month, 1)}`}><ChevronRight className="size-4" /></Link>
+            </Button>
+          </div>
+        }
+      >
+        {venues.length === 0 ? (
+          <div className="border-t border-[color:var(--look-rule,var(--border))]">
+            <EmptyState title="No active venues" description="Add or activate a venue first." />
+          </div>
+        ) : (
+          venues.map((v) => (
             <VenueRow key={`${v.venueId}-${year}-${month}`} row={v} year={year} month={month} crmUsers={crmUsers} />
-          ))}
-        </div>
-      )}
+          ))
+        )}
+      </SectionCard>
 
       <p className="text-meta text-muted-foreground">
         Booked value and events count bookings confirmed in the month (advance received). Collected counts payments
@@ -123,10 +128,10 @@ function VenueRow({
   }
 
   return (
-    <Card className="p-4">
+    <div className="border-t border-[color:var(--look-rule,var(--border))] px-[15px] py-4 sm:px-[22px]">
       <div className="grid gap-4 lg:grid-cols-[minmax(0,14rem)_minmax(0,16rem)_minmax(0,1fr)] lg:items-start">
         <div className="min-w-0">
-          <div className="truncate text-body font-semibold">{row.venueName}</div>
+          <div className="text-[13.7px] font-[620] leading-[1.4] text-foreground lg:line-clamp-2" title={row.venueName}>{row.venueName}</div>
           <div className="text-meta text-muted-foreground">
             {formatINR(row.actual.bookedValue)} booked · {row.actual.events} event{row.actual.events === 1 ? "" : "s"} ·{" "}
             {formatINR(row.actual.collected)} collected
@@ -168,13 +173,13 @@ function VenueRow({
             onChange={setCollected}
             hint={`Actual ${formatINR(row.actual.collected)}${pct(row.actual.collected, row.target?.collected)}`}
           />
-          <Button type="submit" disabled={saving} className="sm:mb-5">
+          <Button type="submit" variant="outline" disabled={saving} aria-label={`Save targets for ${row.venueName}`} className="sm:mb-5">
             {saving ? <Loader2 className="size-4 animate-spin" /> : null}
             Save
           </Button>
         </form>
       </div>
-    </Card>
+    </div>
   );
 }
 

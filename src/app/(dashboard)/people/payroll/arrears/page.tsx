@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
-import { Layers, Clock, BadgeIndianRupee, CheckCircle2 } from "lucide-react";
+import { Clock, BadgeIndianRupee, CheckCircle2 } from "lucide-react";
 import { auth } from "@/../auth";
 import { hasPermission } from "@/lib/permissions";
 import { FEATURES } from "@/config/features";
 import { PageHeader } from "@/components/layout/page-header";
 import { StatTile } from "@/components/ui/stat-tile";
+import { MetricStrip } from "@/components/ui/metric-strip";
+import { LookBanner } from "../../_components/look-banner";
 import { listArrears, listArrearEmployees } from "@/actions/hr-arrear.actions";
 import { NewArrearButton } from "./_components/new-arrear-button";
 import { ArrearsTable } from "./_components/arrears-table";
@@ -47,15 +49,13 @@ export default async function ArrearsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Salary arrears"
-        description="One-off amounts owed to employees — back-dated hikes, missed components, corrections — paid through a chosen payroll run. Statutory deductions are applied by the run when it pays the arrear."
-        icon={Layers}
-        accent="amber"
+        title="Arrears"
+        description="Add a one-off amount owed to an employee to a chosen monthly payroll."
       >
         <NewArrearButton employees={employees} />
       </PageHeader>
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <MetricStrip>
         <StatTile
           label="Pending arrears"
           value={pending.length}
@@ -84,12 +84,12 @@ export default async function ArrearsPage() {
           icon={<BadgeIndianRupee />}
           sub={`Through runs, FY ${thisFy}`}
         />
-      </div>
+      </MetricStrip>
 
-      <div className="rounded-xl border border-warning/30 bg-warning/5 px-4 py-3 text-body text-warning">
-        A pending arrear is paid — with its statutory deductions — the next time you process payroll
-        for its pay month. Once paid it is locked and can no longer be edited or cancelled here.
-      </div>
+      <LookBanner tone="amber" icon={<Clock />} title="A pending arrear is paid with the next payroll for its pay month">
+        The run applies its statutory deductions when it pays the arrear. Once paid, the arrear is locked and can
+        no longer be edited or cancelled here.
+      </LookBanner>
 
       <ArrearsTable rows={arrears} employees={employees} />
     </div>

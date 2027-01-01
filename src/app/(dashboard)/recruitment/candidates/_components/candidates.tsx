@@ -15,18 +15,18 @@ import { REC_CANDIDATE_STAGES } from "@/lib/recruit/constants";
 import { FacetFilterRail, type FacetDef } from "@/components/shared/facet-filter-rail";
 import { StatusPill, type Hue } from "@/components/shared/status-pill";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
+  RowTitle,
   Table,
   TableHeader,
   TableBody,
   TableHead,
   TableRow,
   TableCell,
+  TableRowChevron,
 } from "@/components/ui/table";
 import {
   Select,
@@ -46,8 +46,10 @@ import {
 } from "@/components/ui/dialog";
 import { formatDate, cn } from "@/lib/utils";
 import { useRememberedState } from "@/hooks/use-remembered-state";
-import { LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
-import { ListBody, ListCard, ListFooter, ListSearch, ListToolbar } from "@/components/ui/list-card";
+import { LOOK_BUTTON, LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
+import { Face, ListBody, ListCard, ListFooter, ListSearch, ListToolbar } from "@/components/ui/list-card";
+import { StatTile } from "@/components/ui/stat-tile";
+import { MetricStrip } from "@/components/ui/metric-strip";
 import { PageHeader } from "@/components/layout/page-header";
 
 // ============================================================
@@ -99,65 +101,17 @@ const STAGE_LABEL: Record<Stage, string> = {
   REJECTED: "Rejected",
 };
 
-// Funnel cell accents — bordered/tinted strip cells, per stage hue.
-const STAGE_CELL: Record<Stage, string> = {
-  NEW: "border-border bg-muted text-muted-foreground",
-  IN_REVIEW: "border-blue-200/80 bg-blue-50/60 text-blue-700 dark:border-blue-800/70 dark:bg-blue-950/40 dark:text-blue-300",
-  AVAILABLE: "border-cyan-200/80 bg-cyan-50/60 text-cyan-700 dark:border-cyan-800/70 dark:bg-cyan-950/40 dark:text-cyan-300",
-  ENGAGED: "border-violet-200/80 bg-violet-50/60 text-violet-700 dark:border-violet-800/70 dark:bg-violet-950/40 dark:text-violet-300",
-  OFFERED: "border-amber-200/80 bg-amber-50/60 text-amber-700 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-300",
-  HIRED: "border-emerald-200/80 bg-emerald-50/60 text-emerald-700 dark:border-emerald-800/70 dark:bg-emerald-950/40 dark:text-emerald-300",
-  REJECTED: "border-rose-200/80 bg-rose-50/60 text-rose-700 dark:border-rose-800/70 dark:bg-rose-950/40 dark:text-rose-300",
-};
-
-// Deterministic avatar tint by name.
-const AVATAR_TINTS = [
-  "bg-indigo-100 text-indigo-700",
-  "bg-emerald-100 text-emerald-700",
-  "bg-amber-100 text-amber-700",
-  "bg-rose-100 text-rose-700",
-  "bg-cyan-100 text-cyan-700",
-  "bg-violet-100 text-violet-700",
-  "bg-blue-100 text-blue-700",
-  "bg-teal-100 text-teal-700",
-];
-
-function initialsOf(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return "?";
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-}
-
-function tintFor(seed: string): string {
-  let h = 0;
-  for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) >>> 0;
-  return AVATAR_TINTS[h % AVATAR_TINTS.length];
-}
-
 // ============================================================
 // Stage funnel strip
 // ============================================================
 
 function StageStrip({ counts }: { counts: Record<string, number> }) {
   return (
-    <Card className="gap-0 overflow-hidden p-0 py-0">
-      <div className="grid grid-cols-2 divide-x divide-y divide-border/60 sm:grid-cols-4 lg:grid-cols-7 lg:divide-y-0">
-        {REC_CANDIDATE_STAGES.map((stage) => (
-          <div
-            key={stage}
-            className={cn("flex flex-col gap-0.5 border-l-2 px-4 py-3.5", STAGE_CELL[stage])}
-          >
-            <span className="text-title font-semibold leading-none tabular-nums">
-              {counts[stage] ?? 0}
-            </span>
-            <span className="text-[12.5px] font-semibold opacity-85">
-              {STAGE_LABEL[stage]}
-            </span>
-          </div>
-        ))}
-      </div>
-    </Card>
+    <MetricStrip className="sm:grid-flow-row sm:grid-cols-4 sm:gap-y-[18px] lg:grid-flow-col lg:grid-cols-none lg:gap-y-0">
+      {REC_CANDIDATE_STAGES.map((stage) => (
+        <StatTile key={stage} label={STAGE_LABEL[stage]} value={counts[stage] ?? 0} />
+      ))}
+    </MetricStrip>
   );
 }
 
@@ -311,7 +265,8 @@ function ResumeCell({
 // New-candidate dialog
 // ============================================================
 
-function NewCandidateDialog() {
+/** `quiet`: the white outlined button (the empty list), so the page keeps one wine button. */
+function NewCandidateDialog({ quiet }: { quiet?: boolean } = {}) {
   const router = useRouter();
   const [open, setOpen] = React.useState(false);
   const [pending, setPending] = React.useState(false);
@@ -360,7 +315,7 @@ function NewCandidateDialog() {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <button type="button" className={LOOK_BUTTON_MAIN}>
+        <button type="button" className={quiet ? LOOK_BUTTON : LOOK_BUTTON_MAIN}>
           <Plus className="size-4" strokeWidth={2.4} aria-hidden /> New candidate
         </button>
       </DialogTrigger>
@@ -509,7 +464,7 @@ export function Candidates({
     <div className="space-y-5">
       <PageHeader
         title="Candidates"
-        description="Your live talent pool: rating, stage and source across the hiring funnel."
+        description="Review candidate sources, ratings and résumés before shortlisting."
         actions={canWrite ? <NewCandidateDialog /> : undefined}
       />
       <StageStrip counts={data.stageCounts} />
@@ -534,55 +489,40 @@ export function Candidates({
                   ? "Add your first candidate to start building the talent pool."
                   : "Try clearing filters or adjusting your search."
               }
-              action={data.rows.length === 0 && canWrite ? <NewCandidateDialog /> : undefined}
+              action={data.rows.length === 0 && canWrite ? <NewCandidateDialog quiet /> : undefined}
             />
           ) : (
             <div className="overflow-x-auto">
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead className="w-[130px]">Rating</TableHead>
-                    <TableHead>Candidate name</TableHead>
+                    <TableHead>Candidate</TableHead>
                     <TableHead>City</TableHead>
-                    <TableHead>Candidate stage</TableHead>
-                    <TableHead>Resume</TableHead>
                     <TableHead>Source</TableHead>
+                    <TableHead className="w-[130px]">Rating</TableHead>
+                    <TableHead>Stage</TableHead>
+                    <TableHead>Resume</TableHead>
                     <TableHead>Owner</TableHead>
-                    <TableHead className="text-right">Modified time</TableHead>
+                    <TableHead className="text-right">Updated</TableHead>
+                    <TableHead className="w-[34px]"><span className="sr-only">Open</span></TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {visible.map((row) => (
-                    <TableRow key={row.id} className="transition-premium hover:bg-muted/40">
+                    <TableRow key={row.id}>
+                      <TableCell>
+                        <RowTitle
+                          lead={<Face name={row.name} seed={row.id} />}
+                          sub={row.email || undefined}
+                          href={`/recruitment/candidates/${row.id}`}
+                        >
+                          {row.name}
+                        </RowTitle>
+                      </TableCell>
+                      <TableCell>{row.city || "—"}</TableCell>
+                      <TableCell>{row.source || "—"}</TableCell>
                       <TableCell>
                         <Rating value={row.rating} />
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex items-center gap-2.5">
-                          <Avatar size="sm">
-                            <AvatarFallback
-                              className={cn("text-meta font-semibold", tintFor(row.id))}
-                            >
-                              {initialsOf(row.name)}
-                            </AvatarFallback>
-                          </Avatar>
-                          <div className="min-w-0 leading-tight">
-                            <a
-                              href={`/recruitment/candidates/${row.id}`}
-                              className="block truncate text-body font-medium text-foreground hover:text-primary hover:underline"
-                            >
-                              {row.name}
-                            </a>
-                            {row.email && (
-                              <span className="block truncate text-meta text-muted-foreground">
-                                {row.email}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      </TableCell>
-                      <TableCell className="text-body text-foreground/80">
-                        {row.city || "—"}
                       </TableCell>
                       <TableCell>
                         <StageCell row={row} canWrite={canWrite} onChanged={() => router.refresh()} />
@@ -590,15 +530,11 @@ export function Candidates({
                       <TableCell>
                         <ResumeCell row={row} canWrite={canWrite} onChanged={() => router.refresh()} />
                       </TableCell>
-                      <TableCell className="text-body text-foreground/80">
-                        {row.source || "—"}
-                      </TableCell>
-                      <TableCell className="text-body text-foreground/80">
-                        {row.owner || "—"}
-                      </TableCell>
-                      <TableCell className="text-right text-detail tabular-nums text-muted-foreground">
+                      <TableCell>{row.owner || "—"}</TableCell>
+                      <TableCell className="text-right tabular-nums">
                         {formatDate(row.modifiedAt)}
                       </TableCell>
+                      <TableRowChevron href={`/recruitment/candidates/${row.id}`} label={`Open ${row.name}`} />
                     </TableRow>
                   ))}
                 </TableBody>

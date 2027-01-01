@@ -20,7 +20,7 @@ import {
 } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Heart } from "lucide-react";
-import { LOOK_CARD, LOOK_CARD_TITLE } from "@/lib/ui/workspace-look";
+import { LOOK_CARD, LOOK_CARD_TITLE, LOOK_HERO, LOOK_HERO_EYEBROW, LOOK_HERO_FIGURE } from "@/lib/ui/workspace-look";
 
 interface Pace { thisPeriod: number; lastPeriod: number; projected: number; goal: number; onTrack: boolean; pctOfGoal: number }
 interface Team { team: number; target: number; pct: number }
@@ -28,7 +28,7 @@ interface Identity { lifetime: number; tierKey: string; identity: string; unlock
 interface LbRow { userId: string; name: string; image: string | null; points: number; delta: number }
 interface Cfg { id: string; eventType: string; points: number; label: string; category: string; clawbackEligible: boolean; isEffort: boolean }
 
-const TIER_HUE: Record<string, string> = { BRONZE: "text-amber-700 bg-amber-50 ring-amber-200", SILVER: "text-slate-600 bg-slate-50 ring-slate-200", GOLD: "text-amber-600 bg-amber-50 ring-amber-200", PLATINUM: "text-violet-700 bg-violet-50 ring-violet-200" };
+const TIER_HUE: Record<string, string> = { BRONZE: "text-amber-700 bg-amber-50 ring-amber-200", SILVER: "text-slate-600 bg-slate-50 ring-slate-200", GOLD: "text-amber-600 bg-amber-50 ring-amber-200", PLATINUM: "text-[#6846a5] bg-[#eeeafb] ring-[#d9cff3] dark:bg-[#8d6ecf]/20 dark:text-[#c9b8f2] dark:ring-[#8d6ecf]/30" };
 
 interface KudosItem { id: string; note: string; from: string; fromImg: string | null; to: string; toImg: string | null }
 interface Teammate { id: string; name: string | null; image: string | null }
@@ -45,7 +45,7 @@ export function VelosSurface({
 }) {
   if (needsSeed) {
     return canAdmin ? <SeedPanel /> : (
-      <div className="rounded-[17px] border border-dashed border-border p-10 text-center text-sm text-muted-foreground">
+      <div className={`p-10 text-center text-sm text-muted-foreground ${LOOK_CARD}`}>
         Velos isn’t set up yet. Ask an admin to initialise the points configuration.
       </div>
     );
@@ -55,15 +55,15 @@ export function VelosSurface({
     <div className="space-y-5">
       {/* Personal Pace — the primary view (motivates all eight) */}
       {pace && (
-        <div className="overflow-hidden rounded-[17px] border-0 bg-primary p-5 text-white shadow-card">
+        <div className={LOOK_HERO}>
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2 text-detail font-medium text-white/70"><TrendingUp className="size-4" /> Your pace this month</div>
+            <div className={`flex items-center gap-2 ${LOOK_HERO_EYEBROW}`}><TrendingUp className="size-4" aria-hidden /> Your pace this month</div>
             <StatusPill label={pace.onTrack ? "On track" : "Push needed"} hue={pace.onTrack ? "emerald" : "amber"} size="sm" />
           </div>
           <div className="mt-4 flex flex-wrap items-center justify-between gap-6">
             <div className="flex flex-wrap items-end gap-x-8 gap-y-3">
               <div>
-                <div className="text-display font-bold leading-none tabular-nums">{pace.thisPeriod}</div>
+                <div className={`${LOOK_HERO_FIGURE} tabular-nums`}>{pace.thisPeriod.toLocaleString("en-IN")}</div>
                 <div className="mt-1 text-meta text-white/60">Velos this month</div>
               </div>
               <div>
@@ -119,7 +119,7 @@ export function VelosSurface({
                   <p className="mt-1 text-meta text-muted-foreground">Unlocks: {identity.next.unlock}</p>
                 </div>
               </div>
-            ) : <p className="mt-3 text-detail font-medium text-violet-700">Top tier reached — Rainmaker 🏆</p>}
+            ) : <p className="mt-3 text-detail font-medium text-primary">Top tier reached: Rainmaker 🏆</p>}
           </div>
         )}
 
@@ -216,7 +216,7 @@ function QuestsBoard({ quests, canManage, silverPlus, configMetrics }: { quests:
               <div className="flex items-center gap-2">
                 {q.isRecovery ? <LifeBuoy className="size-3.5 text-success" /> : q.scope === "TEAM" ? <UsersIcon className="size-3.5 text-muted-foreground" /> : <TargetIcon className="size-3.5 text-muted-foreground" />}
                 <span className="font-medium">{q.title}</span>
-                {q.scope === "TEAM" && <StatusPill label="Team" hue="violet" size="xs" />}
+                {q.scope === "TEAM" && <StatusPill label="Team" hue="sky" size="xs" />}
                 {q.isRecovery && <StatusPill label="Recovery" hue="emerald" size="xs" />}
                 {q.completed && <StatusPill label="Done" hue="emerald" size="xs" />}
                 <span className="ml-auto text-detail text-muted-foreground">
@@ -229,7 +229,7 @@ function QuestsBoard({ quests, canManage, silverPlus, configMetrics }: { quests:
                 </div>
                 <span className="w-14 text-right text-meta tabular-nums text-muted-foreground">{q.current}/{q.target}</span>
                 {q.selfSelectable && !q.joined && q.scope === "INDIVIDUAL" && (
-                  <Button size="sm" className="h-7" disabled={!silverPlus || busy === q.id} onClick={() => join(q.id)} title={silverPlus ? "" : "Reach Silver to opt in"}>
+                  <Button size="sm" disabled={!silverPlus || busy === q.id} onClick={() => join(q.id)} title={silverPlus ? "" : "Reach Silver to opt in"}>
                     {busy === q.id ? <Loader2 className="size-3.5 animate-spin" /> : "Join"}
                   </Button>
                 )}

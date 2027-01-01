@@ -10,7 +10,10 @@ import {
   Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
 } from "@/components/ui/dialog";
 import { upsertHoliday, deleteHoliday } from "@/actions/hr-leave.actions";
-import { LOOK_CARD, LOOK_CARD_TITLE } from "@/lib/ui/workspace-look";
+import { LOOK_ROW_NAME, LOOK_ROW_SUB } from "@/lib/ui/workspace-look";
+import { Badge } from "@/components/ui/badge";
+import { EmptyState } from "@/components/ui/empty-state";
+import { IconTile, SectionCard } from "@/components/ui/list-card";
 
 export interface Holiday {
   id: string;
@@ -27,54 +30,63 @@ function fmtDate(key: string): string {
   });
 }
 
+/** The page's main button, for the title row. */
+export function AddHolidayButton({ year }: { year: number }) {
+  return <HolidayDialog defaultYear={year} />;
+}
+
 export function HolidaysAdmin({ holidays, year }: { holidays: Holiday[]; year: number }) {
   const router = useRouter();
   const thisYear = new Date().getUTCFullYear();
   const years = Array.from({ length: 9 }, (_, i) => thisYear - 3 + i);
+  // Today as a yyyy-mm-dd key, to mark each holiday upcoming or past.
+  const today = new Date().toISOString().slice(0, 10);
 
   return (
-    <div className={`${LOOK_CARD} p-5`}>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h3 className={LOOK_CARD_TITLE}>Public holidays</h3>
-          <p className="text-detail text-muted-foreground">
-            {holidays.length} holiday{holidays.length === 1 ? "" : "s"} in {year}. Add movable festivals and future years here.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
+    <SectionCard
+      title="Public holidays"
+      description={`${holidays.length} holiday${holidays.length === 1 ? "" : "s"} in ${year}. These dates are left out when leave days are counted. Add movable festivals and future years here.`}
+      action={
+        <label className="flex items-center gap-2 text-[13px] text-muted-foreground">
+          Year
           <select
             value={year}
             onChange={(e) => router.push(`/people/leave/holidays?year=${e.target.value}`)}
-            className="h-9 rounded-md border bg-background px-2.5 text-body outline-none focus:ring-2 focus:ring-ring"
+            className="h-10 rounded-[9px] border border-input bg-card px-2.5 text-[13px] text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-[38px]"
           >
             {years.map((y) => (
               <option key={y} value={y}>{y}</option>
             ))}
           </select>
-          <HolidayDialog defaultYear={year} />
-        </div>
-      </div>
-
+        </label>
+      }
+      flush
+    >
       {holidays.length === 0 ? (
-        <div className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">
-          No holidays for {year} yet. Add them so leave counts skip these days.
-        </div>
+        <EmptyState
+          icon={<CalendarDays />}
+          title={`No holidays for ${year} yet`}
+          description="Add them with Add holiday, so these days are not counted as leave."
+        />
       ) : (
-        <div className="divide-y">
+        <div className="divide-y divide-[color:var(--look-rule,var(--border))] border-t border-[color:var(--look-rule,var(--border))]">
           {holidays.map((h) => (
-            <div key={h.id} className="flex items-center gap-3 py-2.5 first:pt-0">
-              <CalendarDays className="size-4 shrink-0 text-muted-foreground" />
+            <div key={h.id} className="flex items-center gap-[11px] px-[15px] py-[11px] sm:px-[22px]">
+              <IconTile tone={h.date >= today ? "blue" : "grey"}><CalendarDays /></IconTile>
               <div className="min-w-0 flex-1">
-                <div className="font-medium">{h.name}</div>
-                <span className="text-detail text-muted-foreground">{fmtDate(h.date)}</span>
+                <span className={`${LOOK_ROW_NAME} truncate`}>{h.name}</span>
+                <span className={LOOK_ROW_SUB}>{fmtDate(h.date)}</span>
               </div>
+              <Badge variant={h.date >= today ? "blue" : "grey"} dot className="hidden sm:inline-flex">
+                {h.date === today ? "Today" : h.date > today ? "Upcoming" : "Past"}
+              </Badge>
               <HolidayDialog existing={h} defaultYear={year} />
               <DeleteHolidayButton id={h.id} name={h.name} />
             </div>
           ))}
         </div>
       )}
-    </div>
+    </SectionCard>
   );
 }
 
@@ -111,8 +123,8 @@ function HolidayDialog({ existing, defaultYear }: { existing?: Holiday; defaultY
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         {existing
-          ? <Button variant="ghost" size="icon" className="size-8 text-muted-foreground"><Pencil className="size-4" /></Button>
-          : <Button size="sm" className="gap-1.5"><Plus className="size-4" /> Add holiday</Button>}
+          ? <Button variant="ghost" size="icon" className="size-10 text-muted-foreground sm:size-8" aria-label={`Edit ${existing.name}`}><Pencil className="size-4" /></Button>
+          : <Button className="gap-1.5"><Plus className="size-4" /> Add holiday</Button>}
       </DialogTrigger>
       <DialogContent className="sm:max-w-md">
         <DialogHeader><DialogTitle>{existing ? "Edit holiday" : "New holiday"}</DialogTitle></DialogHeader>
@@ -157,7 +169,7 @@ function DeleteHolidayButton({ id, name }: { id: string; name: string }) {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="ghost" size="icon" className="size-8 text-muted-foreground hover:text-destructive">
+        <Button variant="ghost" size="icon" className="size-10 text-muted-foreground hover:text-destructive sm:size-8" aria-label={`Delete ${name}`}>
           <Trash2 className="size-4" />
         </Button>
       </DialogTrigger>

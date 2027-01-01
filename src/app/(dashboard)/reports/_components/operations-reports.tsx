@@ -21,6 +21,9 @@ import {
   Users,
   Loader2,
 } from "lucide-react";
+import { chartFill, ReportFigure, REPORT_TONE_TEXT, statusWords } from "./report-figure";
+import { Badge } from "@/components/ui/badge";
+import { cn } from "@/lib/utils";
 import {
   getDailyOperationsSummary,
   getTaskCompletionReport,
@@ -94,7 +97,7 @@ export function OperationsReports({ range }: OperationsReportsProps) {
   }, [range]);
 
   const taskChartConfig: ChartConfig = {
-    completionRate: { label: "Completion Rate", color: "hsl(142, 71%, 45%)" },
+    completionRate: { label: "Completion Rate", color: "#4e9083" },
   };
 
   return (
@@ -102,16 +105,17 @@ export function OperationsReports({ range }: OperationsReportsProps) {
       {/* Card 1: Daily Operations Summary */}
       <Card>
         <CardHeader className="pb-2">
-          <div className="flex items-center justify-between">
+          <div className="flex items-start justify-between gap-3">
             <div>
-              <CardTitle className="text-base">Daily operations summary</CardTitle>
-              <p className="text-xs text-muted-foreground">Overview for a selected day</p>
+              <CardTitle>Daily operations summary</CardTitle>
+              <p className="mt-1 text-xs text-muted-foreground">Overview for a selected day</p>
             </div>
             <input
               type="date"
               value={selectedDate}
               onChange={(e) => setSelectedDate(e.target.value)}
-              className="rounded-md border border-border px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              aria-label="Day"
+              className="h-10 rounded-[9px] border border-input bg-card px-3 text-[13px] text-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
             />
           </div>
         </CardHeader>
@@ -123,52 +127,17 @@ export function OperationsReports({ range }: OperationsReportsProps) {
           ) : dailyData ? (
             <div className="space-y-4">
               {/* KPI Grid 2x3 */}
-              <div className="grid gap-3 grid-cols-2 md:grid-cols-3">
-                <div className="flex items-center gap-3 rounded-lg border border-border p-3">
-                  <div className="flex size-9 items-center justify-center rounded-lg bg-blue-100">
-                    <CalendarCheck className="size-4 text-blue-600" />
-                  </div>
-                  <div>
-                    <p className="text-xs text-muted-foreground">Bookings Today</p>
-                    <p className="text-lg font-bold">{dailyData.bookingsToday}</p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-3 rounded-lg border border-border p-3">
-                  <div className="flex size-9 items-center justify-center rounded-lg bg-emerald-100">
-                    <IndianRupee className="size-4 text-emerald-600" />
-                  </div>
-                  <div>
-                    <p className="text-xs text-muted-foreground">Payments Collected</p>
-                    <p className="text-lg font-bold">{formatINR(dailyData.paymentsCollected)}</p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-3 rounded-lg border border-border p-3">
-                  <div className="flex size-9 items-center justify-center rounded-lg bg-green-100">
-                    <CheckCircle className="size-4 text-green-600" />
-                  </div>
-                  <div>
-                    <p className="text-xs text-muted-foreground">Tasks Completed</p>
-                    <p className="text-lg font-bold">{dailyData.tasksCompleted}</p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-3 rounded-lg border border-border p-3">
-                  <div className="flex size-9 items-center justify-center rounded-lg bg-amber-100">
-                    <Clock className="size-4 text-amber-600" />
-                  </div>
-                  <div>
-                    <p className="text-xs text-muted-foreground">Tasks Pending</p>
-                    <p className="text-lg font-bold">{dailyData.tasksPending}</p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-3 rounded-lg border border-border p-3">
-                  <div className="flex size-9 items-center justify-center rounded-lg bg-violet-100">
-                    <Users className="size-4 text-violet-600" />
-                  </div>
-                  <div>
-                    <p className="text-xs text-muted-foreground">Staff On Duty</p>
-                    <p className="text-lg font-bold">{dailyData.staffOnDuty}</p>
-                  </div>
-                </div>
+              <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
+                <ReportFigure label="Bookings today" value={dailyData.bookingsToday} icon={<CalendarCheck />} />
+                <ReportFigure label="Payments collected" value={formatINR(dailyData.paymentsCollected)} icon={<IndianRupee />} />
+                <ReportFigure label="Tasks completed" value={dailyData.tasksCompleted} icon={<CheckCircle />} />
+                <ReportFigure
+                  label="Tasks pending"
+                  value={dailyData.tasksPending}
+                  tone={dailyData.tasksPending > 0 ? "wait" : undefined}
+                  icon={<Clock />}
+                />
+                <ReportFigure label="Staff on duty" value={dailyData.staffOnDuty} icon={<Users />} />
               </div>
 
               {/* Upcoming Events */}
@@ -181,13 +150,13 @@ export function OperationsReports({ range }: OperationsReportsProps) {
                     {dailyData.upcomingEvents.map((event, i) => (
                       <div
                         key={i}
-                        className="flex items-center justify-between rounded-lg border border-border px-3 py-2"
+                        className="flex items-center justify-between gap-3 rounded-[10px] border border-[color:var(--look-rule,var(--border))] px-3.5 py-2.5"
                       >
-                        <div>
-                          <p className="text-sm font-medium">{event.name}</p>
-                          <p className="text-xs text-muted-foreground">{event.venue}</p>
+                        <div className="min-w-0">
+                          <p className="truncate text-[13.5px] font-[650] text-foreground">{event.name}</p>
+                          <p className="truncate text-[12px] text-muted-foreground">{event.venue}</p>
                         </div>
-                        <span className="text-sm font-medium text-indigo-600">{event.time}</span>
+                        <Badge variant="pink">{statusWords(event.time)}</Badge>
                       </div>
                     ))}
                   </div>
@@ -207,10 +176,10 @@ export function OperationsReports({ range }: OperationsReportsProps) {
       {/* Card 2: Task Completion by Assignee */}
       <Card>
         <CardHeader className="pb-2">
-          <div className="flex items-center justify-between">
+          <div className="flex items-start justify-between gap-3">
             <div>
-              <CardTitle className="text-base">Task completion by assignee</CardTitle>
-              <p className="text-xs text-muted-foreground">Performance metrics per team member</p>
+              <CardTitle>Task completion by assignee</CardTitle>
+              <p className="mt-1 text-xs text-muted-foreground">Performance metrics per team member</p>
             </div>
             {taskData && (
               <ReportExportButton
@@ -236,18 +205,12 @@ export function OperationsReports({ range }: OperationsReportsProps) {
           ) : taskData ? (
             <div className="space-y-4">
               {/* KPI: Overall Completion Rate */}
-              <div className="flex items-center gap-3 rounded-lg bg-green-50 p-3">
-                <div className="flex size-10 items-center justify-center rounded-lg bg-green-100">
-                  <CheckCircle className="size-5 text-green-600" />
-                </div>
-                <div>
-                  <p className="text-xs text-green-600">Overall Completion Rate</p>
-                  <p className="text-xl font-bold text-green-700">{taskData.overall.completionRate}%</p>
-                  <p className="text-xs text-green-500">
-                    {taskData.overall.completed} of {taskData.overall.total} tasks completed
-                  </p>
-                </div>
-              </div>
+              <ReportFigure
+                label="Overall completion rate"
+                value={`${taskData.overall.completionRate}%`}
+                sub={`${taskData.overall.completed} of ${taskData.overall.total} tasks completed`}
+                icon={<CheckCircle />}
+              />
 
               {/* Charts Row: Task Status Pie + Stacked Assignee Bar */}
               {taskData.assignees.length > 0 && (() => {
@@ -255,19 +218,19 @@ export function OperationsReports({ range }: OperationsReportsProps) {
                 const totalPending = taskData.assignees.reduce((s, a) => s + a.pending, 0);
                 const totalOverdue = taskData.assignees.reduce((s, a) => s + a.overdue, 0);
                 const taskStatusData = [
-                  { name: "Completed", value: totalCompleted, fill: "hsl(142, 71%, 45%)" },
-                  { name: "Pending", value: totalPending, fill: "hsl(38, 92%, 50%)" },
-                  { name: "Overdue", value: totalOverdue, fill: "hsl(0, 84%, 60%)" },
+                  { name: "Completed", value: totalCompleted, fill: "#4e9083" },
+                  { name: "Pending", value: totalPending, fill: "#d99225" },
+                  { name: "Overdue", value: totalOverdue, fill: "#df596e" },
                 ].filter((d) => d.value > 0);
 
                 return (
-                  <div className="grid gap-6 lg:grid-cols-12">
+                  <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
                     {/* Task Status Overview Pie */}
                     <div className="lg:col-span-4">
                       <p className="mb-2 text-xs font-medium text-muted-foreground text-center">Task Status Overview</p>
                       <ChartContainer
                         config={taskStatusData.reduce((acc, s) => {
-                          acc[s.name] = { label: s.name, color: s.fill };
+                          acc[s.name] = { label: s.name, color: chartFill(s.fill) };
                           return acc;
                         }, {} as Record<string, { label: string; color: string }>)}
                         className="mx-auto h-[200px] w-full"
@@ -276,7 +239,7 @@ export function OperationsReports({ range }: OperationsReportsProps) {
                           <Tooltip content={<ChartTooltipContent hideLabel />} />
                           <Pie data={taskStatusData} cx="50%" cy="50%" innerRadius={40} outerRadius={70} paddingAngle={3} dataKey="value" nameKey="name" stroke="white" strokeWidth={2}>
                             {taskStatusData.map((entry, i) => (
-                              <Cell key={i} fill={entry.fill} />
+                              <Cell key={i} fill={chartFill(entry.fill)} />
                             ))}
                           </Pie>
                         </PieChart>
@@ -284,7 +247,7 @@ export function OperationsReports({ range }: OperationsReportsProps) {
                       <div className="mt-2 flex flex-wrap items-center justify-center gap-3">
                         {taskStatusData.map((s) => (
                           <div key={s.name} className="flex items-center gap-1.5">
-                            <div className="size-2 shrink-0 rounded-full" style={{ backgroundColor: s.fill }} />
+                            <div className="size-2 shrink-0 rounded-full" style={{ backgroundColor: chartFill(s.fill) }} />
                             <span className="text-meta text-muted-foreground">{s.name}: {s.value}</span>
                           </div>
                         ))}
@@ -296,9 +259,9 @@ export function OperationsReports({ range }: OperationsReportsProps) {
                       <p className="mb-2 text-xs font-medium text-muted-foreground text-center">Tasks by Assignee (Completed / Pending / Overdue)</p>
                       <ChartContainer
                         config={{
-                          completed: { label: "Completed", color: "hsl(142, 71%, 45%)" },
-                          pending: { label: "Pending", color: "hsl(38, 92%, 50%)" },
-                          overdue: { label: "Overdue", color: "hsl(0, 84%, 60%)" },
+                          completed: { label: "Completed", color: "#4e9083" },
+                          pending: { label: "Pending", color: "#d99225" },
+                          overdue: { label: "Overdue", color: "#df596e" },
                         }}
                         className="h-[250px] w-full"
                       >
@@ -307,14 +270,14 @@ export function OperationsReports({ range }: OperationsReportsProps) {
                           layout="vertical"
                           margin={{ top: 0, right: 10, left: 0, bottom: 0 }}
                         >
-                          <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="hsl(240, 5%, 92%)" />
+                          <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="var(--look-rule, #ece8e6)" />
                           <XAxis type="number" allowDecimals={false} fontSize={12} />
                           <YAxis type="category" dataKey="name" width={120} fontSize={11} />
                           <Tooltip content={<ChartTooltipContent />} />
                           <Legend wrapperStyle={{ fontSize: 12 }} />
-                          <Bar dataKey="completed" stackId="tasks" fill="hsl(142, 71%, 45%)" />
-                          <Bar dataKey="pending" stackId="tasks" fill="hsl(38, 92%, 50%)" />
-                          <Bar dataKey="overdue" stackId="tasks" fill="hsl(0, 84%, 60%)" radius={[0, 4, 4, 0]} />
+                          <Bar dataKey="completed" stackId="tasks" fill="#4e9083" />
+                          <Bar dataKey="pending" stackId="tasks" fill="#d99225" />
+                          <Bar dataKey="overdue" stackId="tasks" fill="#df596e" radius={[0, 4, 4, 0]} />
                         </BarChart>
                       </ChartContainer>
                     </div>
@@ -328,12 +291,12 @@ export function OperationsReports({ range }: OperationsReportsProps) {
                   <table className="w-full text-sm">
                     <thead>
                       <tr className="border-b border-border text-left">
-                        <th className="pb-2 pr-4 font-medium text-muted-foreground">Assignee name</th>
-                        <th className="pb-2 pr-4 font-medium text-muted-foreground text-right">Total</th>
-                        <th className="pb-2 pr-4 font-medium text-muted-foreground text-right">Completed</th>
-                        <th className="pb-2 pr-4 font-medium text-muted-foreground text-right">Pending</th>
-                        <th className="pb-2 pr-4 font-medium text-muted-foreground text-right">Overdue</th>
-                        <th className="pb-2 font-medium text-muted-foreground text-right">Rate</th>
+                        <th className="pb-2 pr-4 text-[11.25px] font-[650] uppercase tracking-[0.038em] text-muted-foreground">Assignee name</th>
+                        <th className="pb-2 pr-4 text-[11.25px] font-[650] uppercase tracking-[0.038em] text-muted-foreground text-right">Total</th>
+                        <th className="pb-2 pr-4 text-[11.25px] font-[650] uppercase tracking-[0.038em] text-muted-foreground text-right">Completed</th>
+                        <th className="pb-2 pr-4 text-[11.25px] font-[650] uppercase tracking-[0.038em] text-muted-foreground text-right">Pending</th>
+                        <th className="pb-2 pr-4 text-[11.25px] font-[650] uppercase tracking-[0.038em] text-muted-foreground text-right">Overdue</th>
+                        <th className="pb-2 text-[11.25px] font-[650] uppercase tracking-[0.038em] text-muted-foreground text-right">Rate</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -341,9 +304,9 @@ export function OperationsReports({ range }: OperationsReportsProps) {
                         <tr key={assignee.name} className="border-b border-border">
                           <td className="py-2.5 pr-4 font-medium">{assignee.name}</td>
                           <td className="py-2.5 pr-4 text-right">{assignee.total}</td>
-                          <td className="py-2.5 pr-4 text-right text-green-700">{assignee.completed}</td>
-                          <td className="py-2.5 pr-4 text-right text-amber-700">{assignee.pending}</td>
-                          <td className="py-2.5 pr-4 text-right text-red-700">{assignee.overdue}</td>
+                          <td className="py-2.5 pr-4 text-right tabular-nums">{assignee.completed}</td>
+                          <td className={cn("py-2.5 pr-4 text-right tabular-nums", assignee.pending > 0 && REPORT_TONE_TEXT.wait)}>{assignee.pending}</td>
+                          <td className={cn("py-2.5 pr-4 text-right tabular-nums", assignee.overdue > 0 && REPORT_TONE_TEXT.owed)}>{assignee.overdue}</td>
                           <td className="py-2.5 text-right font-medium">{assignee.completionRate}%</td>
                         </tr>
                       ))}

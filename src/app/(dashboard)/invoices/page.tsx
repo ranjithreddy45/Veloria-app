@@ -1,11 +1,5 @@
 import Link from "next/link";
-import {
-  PlusIcon,
-  ReceiptIndianRupeeIcon,
-  WalletIcon,
-  CheckCircle2Icon,
-  AlertTriangleIcon,
-} from "lucide-react";
+import { PlusIcon, ReceiptIndianRupeeIcon } from "lucide-react";
 import { auth } from "@/../auth";
 import { getInvoices, getInvoiceListTotals } from "@/actions/invoice.actions";
 import { PageHeader } from "@/components/layout/page-header";
@@ -70,6 +64,8 @@ export default async function InvoicesPage({
         overdueCount: invoices.filter((i) => i.status === "OVERDUE").length,
       };
   const { totalInvoiced, outstanding, paid, overdueCount, billedCount } = t;
+  // Share of the billed money that has come in, for the "Received" tile.
+  const collectedPct = totalInvoiced > 0 ? Math.min(100, Math.round((paid / totalInvoiced) * 100)) : null;
 
   // The page's one action: its create, gated on the permission createInvoice
   // enforces. Payments and bookings are reached from the sidebar.
@@ -90,6 +86,9 @@ export default async function InvoicesPage({
   // the pill, so a role that cannot create invoices is never shown a create
   // button the pill would hide from it.
   const canCreateInvoices = actions.length > 0;
+  // The "Received" tile opens Payments only for a person who may open that
+  // page (the same route check the menu and middleware use).
+  const canOpenPayments = visibleActions(session, [{ href: "/payments", label: "Payments" }]).length > 0;
 
   return (
     <div className="space-y-6">
@@ -102,7 +101,7 @@ export default async function InvoicesPage({
         }
         title="Invoices"
         help={<PageHelp id="invoices" />}
-        description="Manage invoices, track payments and generate GST-compliant documents."
+        description="Bill a booking, check its due date and record receipts against the balance."
         actions={<QuickActions actions={actions} />}
       />
 
@@ -141,31 +140,25 @@ export default async function InvoicesPage({
         <>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 animate-rise-in animate-stagger-1">
             <StatTile
-              label="Total invoiced"
+              label="Billed"
               value={<span className="numeric">{formatINR(totalInvoiced)}</span>}
-              accent="indigo"
-              icon={<ReceiptIndianRupeeIcon className="size-4" />}
               sub={`${billedCount} billed invoice${billedCount === 1 ? "" : "s"}`}
+            />
+            <StatTile
+              label="Received"
+              value={<span className="numeric">{formatINR(paid)}</span>}
+              sub={collectedPct === null ? "Collected to date" : `${collectedPct}% collected`}
+              href={canOpenPayments ? "/payments" : undefined}
             />
             <StatTile
               label="Outstanding"
               value={<span className="numeric">{formatINR(outstanding)}</span>}
-              accent="amber"
-              icon={<WalletIcon className="size-4" />}
               sub="Balance due across invoices"
-            />
-            <StatTile
-              label="Paid"
-              value={<span className="numeric">{formatINR(paid)}</span>}
-              accent="emerald"
-              icon={<CheckCircle2Icon className="size-4" />}
-              sub="Collected to date"
+              href="/collections"
             />
             <StatTile
               label="Overdue"
               value={overdueCount}
-              accent="rose"
-              icon={<AlertTriangleIcon className="size-4" />}
               sub={overdueCount === 1 ? "invoice past due" : "invoices past due"}
             />
           </div>

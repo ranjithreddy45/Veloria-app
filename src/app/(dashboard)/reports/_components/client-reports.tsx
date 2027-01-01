@@ -13,6 +13,7 @@ import {
   Tooltip,
 } from "recharts";
 import { Loader2, Users } from "lucide-react";
+import { chartFill, ReportFigure, ReportStatus, REPORT_TONE_TEXT, statusWords } from "./report-figure";
 import {
   getVIPClientReport,
   getClientTypeReport,
@@ -32,6 +33,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { Badge } from "@/components/ui/badge";
 import { ReportExportButton } from "./report-export-button";
 
 // ============================================================
@@ -99,7 +101,7 @@ export function ClientReports({ range }: ClientReportsProps) {
 
   const typeConfig: ChartConfig = typeData
     ? typeData.types.reduce((acc, item) => {
-        acc[item.type] = { label: item.type, color: item.fill };
+        acc[item.type] = { label: item.type, color: chartFill(item.fill) };
         return acc;
       }, {} as ChartConfig)
     : {};
@@ -110,10 +112,10 @@ export function ClientReports({ range }: ClientReportsProps) {
       {vipData && (
         <Card>
           <CardHeader className="pb-2">
-            <div className="flex items-center justify-between">
+            <div className="flex items-start justify-between gap-3">
               <div>
-                <CardTitle className="text-base">VIP clients</CardTitle>
-                <p className="text-xs text-muted-foreground">Gold &amp; Platinum loyalty tier clients</p>
+                <CardTitle>VIP clients</CardTitle>
+                <p className="mt-1 text-xs text-muted-foreground">Gold &amp; Platinum loyalty tier clients</p>
               </div>
               <ReportExportButton
                 data={vipData.clients as unknown as Record<string, unknown>[]}
@@ -135,7 +137,7 @@ export function ClientReports({ range }: ClientReportsProps) {
               <div className="mb-6">
                 <p className="mb-2 text-xs font-medium text-muted-foreground">Top VIP Clients by Total Spend</p>
                 <ChartContainer
-                  config={{ totalSpend: { label: "Total Spend", color: "hsl(262, 83%, 58%)" } }}
+                  config={{ totalSpend: { label: "Total Spend", color: "#bf718c" } }}
                   className="h-[220px] w-full"
                 >
                   <BarChart
@@ -150,7 +152,7 @@ export function ClientReports({ range }: ClientReportsProps) {
                     layout="vertical"
                     margin={{ top: 0, right: 10, left: 0, bottom: 0 }}
                   >
-                    <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="hsl(240, 5%, 92%)" />
+                    <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="var(--look-rule, #ece8e6)" />
                     <XAxis type="number" tickFormatter={(v) => formatINR(v)} fontSize={12} />
                     <YAxis type="category" dataKey="name" width={120} fontSize={11} />
                     <Tooltip content={<ChartTooltipContent formatter={(v) => formatINR(Number(v))} />} />
@@ -161,7 +163,7 @@ export function ClientReports({ range }: ClientReportsProps) {
                         .map((c, i) => (
                           <Cell
                             key={i}
-                            fill={c.tier === "PLATINUM" ? "hsl(262, 83%, 58%)" : "hsl(38, 92%, 50%)"}
+                            fill={c.tier === "PLATINUM" ? "#bf718c" : "#d99225"}
                           />
                         ))}
                     </Bar>
@@ -169,11 +171,11 @@ export function ClientReports({ range }: ClientReportsProps) {
                 </ChartContainer>
                 <div className="mt-2 flex items-center justify-center gap-6">
                   <div className="flex items-center gap-2">
-                    <div className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: "hsl(262, 83%, 58%)" }} />
+                    <div className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: "#bf718c" }} />
                     <span className="text-xs text-muted-foreground">Platinum</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <div className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: "hsl(38, 92%, 50%)" }} />
+                    <div className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: "#d99225" }} />
                     <span className="text-xs text-muted-foreground">Gold</span>
                   </div>
                 </div>
@@ -185,12 +187,12 @@ export function ClientReports({ range }: ClientReportsProps) {
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="border-b border-border text-left">
-                      <th className="pb-2 pr-4 font-medium text-muted-foreground">Client name</th>
-                      <th className="pb-2 pr-4 font-medium text-muted-foreground">Email</th>
-                      <th className="pb-2 pr-4 font-medium text-muted-foreground">Tier</th>
-                      <th className="pb-2 pr-4 font-medium text-muted-foreground text-right">Points</th>
-                      <th className="pb-2 pr-4 font-medium text-muted-foreground text-right">Total spend</th>
-                      <th className="pb-2 font-medium text-muted-foreground text-right">Bookings</th>
+                      <th className="pb-2 pr-4 text-[11.25px] font-[650] uppercase tracking-[0.038em] text-muted-foreground">Client name</th>
+                      <th className="pb-2 pr-4 text-[11.25px] font-[650] uppercase tracking-[0.038em] text-muted-foreground">Email</th>
+                      <th className="pb-2 pr-4 text-[11.25px] font-[650] uppercase tracking-[0.038em] text-muted-foreground">Tier</th>
+                      <th className="pb-2 pr-4 text-[11.25px] font-[650] uppercase tracking-[0.038em] text-muted-foreground text-right">Points</th>
+                      <th className="pb-2 pr-4 text-[11.25px] font-[650] uppercase tracking-[0.038em] text-muted-foreground text-right">Total spend</th>
+                      <th className="pb-2 text-[11.25px] font-[650] uppercase tracking-[0.038em] text-muted-foreground text-right">Bookings</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -199,16 +201,7 @@ export function ClientReports({ range }: ClientReportsProps) {
                         <td className="py-2.5 pr-4 font-medium">{client.name}</td>
                         <td className="py-2.5 pr-4 text-muted-foreground">{client.email}</td>
                         <td className="py-2.5 pr-4">
-                          <span
-                            className={cn(
-                              "inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium",
-                              client.tier === "PLATINUM"
-                                ? "bg-indigo-100 text-indigo-700"
-                                : "bg-amber-100 text-amber-700"
-                            )}
-                          >
-                            {client.tier}
-                          </span>
+                          <Badge variant={client.tier === "PLATINUM" ? "pink" : "gold"}>{statusWords(client.tier)}</Badge>
                         </td>
                         <td className="py-2.5 pr-4 text-right">{client.points.toLocaleString()}</td>
                         <td className="py-2.5 pr-4 text-right">{formatINR(client.totalSpend)}</td>
@@ -229,14 +222,14 @@ export function ClientReports({ range }: ClientReportsProps) {
       {typeData && (
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="text-base">Client type breakdown</CardTitle>
+            <CardTitle>Client type breakdown</CardTitle>
             <p className="text-xs text-muted-foreground">Deals closed in this period, individual and corporate clients</p>
           </CardHeader>
           <CardContent className="pb-4">
             {/* KPI: Clients with a closed deal */}
             <div className="mb-4 flex items-center gap-3">
-              <div className="flex size-10 items-center justify-center rounded-lg bg-violet-100">
-                <Users className="size-5 text-violet-600" />
+              <div className="flex size-10 items-center justify-center rounded-lg bg-accent">
+                <Users className="size-5 text-primary" />
               </div>
               <div>
                 <p className="text-sm font-medium text-muted-foreground">Clients with a closed deal</p>
@@ -245,7 +238,7 @@ export function ClientReports({ range }: ClientReportsProps) {
             </div>
 
             {typeData.types.length > 0 ? (
-              <div className="grid gap-6 md:grid-cols-2">
+              <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
                 {/* Deals Closed Pie */}
                 <div>
                   <p className="mb-2 text-center text-xs font-medium text-muted-foreground">Deals Closed</p>
@@ -261,11 +254,11 @@ export function ClientReports({ range }: ClientReportsProps) {
                         paddingAngle={2}
                         dataKey="dealCount"
                         nameKey="type"
-                        stroke="white"
+                        stroke="var(--card, white)"
                         strokeWidth={2}
                       >
                         {typeData.types.map((entry, i) => (
-                          <Cell key={i} fill={entry.fill} />
+                          <Cell key={i} fill={chartFill(entry.fill)} />
                         ))}
                       </Pie>
                     </PieChart>
@@ -287,11 +280,11 @@ export function ClientReports({ range }: ClientReportsProps) {
                         paddingAngle={2}
                         dataKey="value"
                         nameKey="type"
-                        stroke="white"
+                        stroke="var(--card, white)"
                         strokeWidth={2}
                       >
                         {typeData.types.map((entry, i) => (
-                          <Cell key={i} fill={entry.fill} />
+                          <Cell key={i} fill={chartFill(entry.fill)} />
                         ))}
                       </Pie>
                     </PieChart>
@@ -306,7 +299,7 @@ export function ClientReports({ range }: ClientReportsProps) {
               <div className="mt-4 flex items-center justify-center gap-6">
                 {typeData.types.map((item) => (
                   <div key={item.type} className="flex items-center gap-2">
-                    <div className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: item.fill }} />
+                    <div className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: chartFill(item.fill) }} />
                     <span className="text-xs text-muted-foreground">{item.type}</span>
                     <span className="text-xs font-medium">{item.dealCount} {item.dealCount === 1 ? "deal" : "deals"}</span>
                     <span className="text-xs text-muted-foreground">({formatINR(item.value)})</span>
@@ -321,7 +314,7 @@ export function ClientReports({ range }: ClientReportsProps) {
       {/* Card 3: Client Ledger Lookup */}
       <Card>
         <CardHeader className="pb-2">
-          <CardTitle className="text-base">Client ledger lookup</CardTitle>
+          <CardTitle>Client ledger lookup</CardTitle>
           <p className="text-xs text-muted-foreground">Search and view a client&apos;s financial history</p>
         </CardHeader>
         <CardContent className="pb-4">
@@ -353,7 +346,7 @@ export function ClientReports({ range }: ClientReportsProps) {
           </div>
 
           {ledgerError && (
-            <p className="mt-3 text-sm text-red-500">{ledgerError}</p>
+            <p className={cn("mt-3 text-[13px]", REPORT_TONE_TEXT.owed)}>{ledgerError}</p>
           )}
 
           {ledgerData && (
@@ -366,35 +359,25 @@ export function ClientReports({ range }: ClientReportsProps) {
                 <span className="text-xs text-muted-foreground">{ledgerData.contactEmail}</span>
               </div>
 
-              <div className="flex flex-wrap gap-3">
-                <div className="rounded-lg bg-blue-50 px-3 py-2">
-                  <p className="text-xs text-blue-600">Total Invoiced</p>
-                  <p className="text-sm font-bold text-blue-700">{formatINR(ledgerData.totalInvoiced)}</p>
-                </div>
-                <div className="rounded-lg bg-green-50 px-3 py-2">
-                  <p className="text-xs text-green-600">Total Paid</p>
-                  <p className="text-sm font-bold text-green-700">{formatINR(ledgerData.totalPaid)}</p>
-                </div>
-                <div className={cn(
-                  "rounded-lg px-3 py-2",
-                  ledgerData.balance > 0 ? "bg-red-50" : "bg-muted"
-                )}>
-                  <p className={cn("text-xs", ledgerData.balance > 0 ? "text-red-600" : "text-muted-foreground")}>Balance</p>
-                  <p className={cn("text-sm font-bold", ledgerData.balance > 0 ? "text-red-700" : "text-foreground/80")}>
-                    {formatINR(ledgerData.balance)}
-                  </p>
-                </div>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <ReportFigure label="Total invoiced" value={formatINR(ledgerData.totalInvoiced)} />
+                <ReportFigure label="Total paid" value={formatINR(ledgerData.totalPaid)} />
+                <ReportFigure
+                  label="Balance"
+                  value={formatINR(ledgerData.balance)}
+                  tone={ledgerData.balance > 0 ? "owed" : undefined}
+                />
               </div>
 
               {/* Ledger Visual Breakdown: Invoice Status + Payment Method */}
               {(ledgerData.invoices.length > 0 || ledgerData.payments.length > 0) && (
-                <div className="grid gap-6 md:grid-cols-2">
+                <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
                   {/* Invoice Status Pie */}
                   {ledgerData.invoices.length > 0 && (() => {
                     const STATUS_COLORS: Record<string, string> = {
-                      PAID: "hsl(142, 71%, 45%)", SENT: "hsl(217, 91%, 60%)",
-                      OVERDUE: "hsl(0, 84%, 60%)", DRAFT: "hsl(240, 5%, 65%)",
-                      CANCELLED: "hsl(240, 5%, 80%)", PARTIALLY_PAID: "hsl(38, 92%, 50%)",
+                      PAID: "#4e9083", SENT: "#528ac8",
+                      OVERDUE: "#df596e", DRAFT: "#a09499",
+                      CANCELLED: "hsl(240, 5%, 80%)", PARTIALLY_PAID: "#d99225",
                     };
                     const statusCounts = ledgerData.invoices.reduce((acc, inv) => {
                       acc[inv.status] = (acc[inv.status] ?? 0) + 1;
@@ -403,14 +386,14 @@ export function ClientReports({ range }: ClientReportsProps) {
                     const statusChartData = Object.entries(statusCounts).map(([status, count]) => ({
                       status: status.replace(/_/g, " "),
                       count,
-                      fill: STATUS_COLORS[status] ?? "hsl(240, 5%, 65%)",
+                      fill: STATUS_COLORS[status] ?? "#a09499",
                     }));
                     return (
                       <div>
                         <p className="mb-1 text-xs font-medium text-muted-foreground text-center">Invoice Status</p>
                         <ChartContainer
                           config={statusChartData.reduce((acc, s) => {
-                            acc[s.status] = { label: s.status, color: s.fill };
+                            acc[s.status] = { label: s.status, color: chartFill(s.fill) };
                             return acc;
                           }, {} as ChartConfig)}
                           className="mx-auto h-[180px] w-full"
@@ -419,7 +402,7 @@ export function ClientReports({ range }: ClientReportsProps) {
                             <Tooltip content={<ChartTooltipContent hideLabel />} />
                             <Pie data={statusChartData} cx="50%" cy="50%" innerRadius={35} outerRadius={65} paddingAngle={2} dataKey="count" nameKey="status" stroke="white" strokeWidth={2}>
                               {statusChartData.map((entry, i) => (
-                                <Cell key={i} fill={entry.fill} />
+                                <Cell key={i} fill={chartFill(entry.fill)} />
                               ))}
                             </Pie>
                           </PieChart>
@@ -427,7 +410,7 @@ export function ClientReports({ range }: ClientReportsProps) {
                         <div className="mt-1 flex flex-wrap items-center justify-center gap-3">
                           {statusChartData.map((s) => (
                             <div key={s.status} className="flex items-center gap-1.5">
-                              <div className="size-2 shrink-0 rounded-full" style={{ backgroundColor: s.fill }} />
+                              <div className="size-2 shrink-0 rounded-full" style={{ backgroundColor: chartFill(s.fill) }} />
                               <span className="text-meta text-muted-foreground">{s.status} ({s.count})</span>
                             </div>
                           ))}
@@ -439,10 +422,10 @@ export function ClientReports({ range }: ClientReportsProps) {
                   {/* Payment Method Pie */}
                   {ledgerData.payments.length > 0 && (() => {
                     const METHOD_COLORS: Record<string, string> = {
-                      UPI: "hsl(262, 83%, 58%)", BANK_TRANSFER: "hsl(217, 91%, 60%)",
-                      RAZORPAY: "hsl(142, 71%, 45%)", CASH: "hsl(38, 92%, 50%)",
-                      CHEQUE: "hsl(340, 82%, 52%)", CREDIT_CARD: "hsl(200, 75%, 50%)",
-                      DEBIT_CARD: "hsl(30, 95%, 50%)",
+                      UPI: "#bf718c", BANK_TRANSFER: "#528ac8",
+                      RAZORPAY: "#4e9083", CASH: "#d99225",
+                      CHEQUE: "hsl(340, 82%, 52%)", CREDIT_CARD: "#6aa3d6",
+                      DEBIT_CARD: "#c9954b",
                     };
                     const methodTotals = ledgerData.payments.reduce((acc, p) => {
                       acc[p.method] = (acc[p.method] ?? 0) + p.amount;
@@ -451,14 +434,14 @@ export function ClientReports({ range }: ClientReportsProps) {
                     const methodChartData = Object.entries(methodTotals).map(([method, amount]) => ({
                       method: method.replace(/_/g, " "),
                       amount,
-                      fill: METHOD_COLORS[method] ?? "hsl(240, 5%, 65%)",
+                      fill: METHOD_COLORS[method] ?? "#a09499",
                     }));
                     return (
                       <div>
                         <p className="mb-1 text-xs font-medium text-muted-foreground text-center">Payment Methods</p>
                         <ChartContainer
                           config={methodChartData.reduce((acc, m) => {
-                            acc[m.method] = { label: m.method, color: m.fill };
+                            acc[m.method] = { label: m.method, color: chartFill(m.fill) };
                             return acc;
                           }, {} as ChartConfig)}
                           className="mx-auto h-[180px] w-full"
@@ -467,7 +450,7 @@ export function ClientReports({ range }: ClientReportsProps) {
                             <Tooltip content={<ChartTooltipContent hideLabel formatter={(v) => formatINR(Number(v))} />} />
                             <Pie data={methodChartData} cx="50%" cy="50%" innerRadius={35} outerRadius={65} paddingAngle={2} dataKey="amount" nameKey="method" stroke="white" strokeWidth={2}>
                               {methodChartData.map((entry, i) => (
-                                <Cell key={i} fill={entry.fill} />
+                                <Cell key={i} fill={chartFill(entry.fill)} />
                               ))}
                             </Pie>
                           </PieChart>
@@ -475,7 +458,7 @@ export function ClientReports({ range }: ClientReportsProps) {
                         <div className="mt-1 flex flex-wrap items-center justify-center gap-3">
                           {methodChartData.map((m) => (
                             <div key={m.method} className="flex items-center gap-1.5">
-                              <div className="size-2 shrink-0 rounded-full" style={{ backgroundColor: m.fill }} />
+                              <div className="size-2 shrink-0 rounded-full" style={{ backgroundColor: chartFill(m.fill) }} />
                               <span className="text-meta text-muted-foreground">{m.method} ({formatINR(m.amount)})</span>
                             </div>
                           ))}
@@ -494,10 +477,10 @@ export function ClientReports({ range }: ClientReportsProps) {
                     <table className="w-full text-sm">
                       <thead>
                         <tr className="border-b border-border text-left">
-                          <th className="pb-2 pr-4 font-medium text-muted-foreground">Invoice #</th>
-                          <th className="pb-2 pr-4 font-medium text-muted-foreground text-right">Amount</th>
-                          <th className="pb-2 pr-4 font-medium text-muted-foreground">Status</th>
-                          <th className="pb-2 font-medium text-muted-foreground">Date</th>
+                          <th className="pb-2 pr-4 text-[11.25px] font-[650] uppercase tracking-[0.038em] text-muted-foreground">Invoice #</th>
+                          <th className="pb-2 pr-4 text-[11.25px] font-[650] uppercase tracking-[0.038em] text-muted-foreground text-right">Amount</th>
+                          <th className="pb-2 pr-4 text-[11.25px] font-[650] uppercase tracking-[0.038em] text-muted-foreground">Status</th>
+                          <th className="pb-2 text-[11.25px] font-[650] uppercase tracking-[0.038em] text-muted-foreground">Date</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -506,19 +489,7 @@ export function ClientReports({ range }: ClientReportsProps) {
                             <td className="py-2 pr-4 font-mono text-xs">{inv.number}</td>
                             <td className="py-2 pr-4 text-right">{formatINR(inv.amount)}</td>
                             <td className="py-2 pr-4">
-                              <span
-                                className={cn(
-                                  "inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium",
-                                  inv.status === "PAID" && "bg-green-100 text-green-700",
-                                  inv.status === "SENT" && "bg-blue-100 text-blue-700",
-                                  inv.status === "OVERDUE" && "bg-red-100 text-red-700",
-                                  inv.status === "DRAFT" && "bg-muted text-muted-foreground",
-                                  inv.status === "CANCELLED" && "bg-muted text-muted-foreground",
-                                  inv.status === "PARTIALLY_PAID" && "bg-amber-100 text-amber-700"
-                                )}
-                              >
-                                {inv.status.replace(/_/g, " ")}
-                              </span>
+                              <ReportStatus status={inv.status} />
                             </td>
                             <td className="py-2 text-muted-foreground">{inv.date}</td>
                           </tr>
@@ -539,21 +510,19 @@ export function ClientReports({ range }: ClientReportsProps) {
                     <table className="w-full text-sm">
                       <thead>
                         <tr className="border-b border-border text-left">
-                          <th className="pb-2 pr-4 font-medium text-muted-foreground text-right">Amount</th>
-                          <th className="pb-2 pr-4 font-medium text-muted-foreground">Method</th>
-                          <th className="pb-2 font-medium text-muted-foreground">Date</th>
+                          <th className="pb-2 pr-4 text-[11.25px] font-[650] uppercase tracking-[0.038em] text-muted-foreground text-right">Amount</th>
+                          <th className="pb-2 pr-4 text-[11.25px] font-[650] uppercase tracking-[0.038em] text-muted-foreground">Method</th>
+                          <th className="pb-2 text-[11.25px] font-[650] uppercase tracking-[0.038em] text-muted-foreground">Date</th>
                         </tr>
                       </thead>
                       <tbody>
                         {ledgerData.payments.map((p) => (
                           <tr key={p.id} className="border-b border-border">
-                            <td className="py-2 pr-4 text-right font-medium text-green-700">
-                              {formatINR(p.amount)}
+                            <td className="py-2 pr-4 text-right tabular-nums">
+                              <b>{formatINR(p.amount)}</b>
                             </td>
                             <td className="py-2 pr-4">
-                              <span className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
-                                {p.method.replace(/_/g, " ")}
-                              </span>
+                              <Badge variant="grey">{p.method.replace(/_/g, " ")}</Badge>
                             </td>
                             <td className="py-2 text-muted-foreground">{p.date}</td>
                           </tr>

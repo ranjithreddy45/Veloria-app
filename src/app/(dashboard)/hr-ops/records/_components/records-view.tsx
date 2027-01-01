@@ -45,7 +45,7 @@ function useRun() {
 }
 
 const Select = ({ value, onChange, options, label }: { value: string; onChange: (v: string) => void; options: { value: string; label: string }[]; label: string }) => (
-  <select className="h-9 rounded-[10px] border border-border bg-card px-2.5 text-[13px] text-foreground" value={value} onChange={(e) => onChange(e.target.value)} aria-label={label}>
+  <select className="h-10 max-w-full rounded-[var(--look-r-field,9px)] border border-input bg-card px-2.5 text-[13px] text-foreground" value={value} onChange={(e) => onChange(e.target.value)} aria-label={label}>
     {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
   </select>
 );
@@ -79,9 +79,9 @@ function Filings({ p }: { p: RecordsPage }) {
   const fixedDue = f.periodKey ? statutoryDueDayKey(f.kind as FilingKind, f.periodKey) : null;
   return (
     <Card id="HrStatutoryFiling">
-      <CardHeader><CardTitle className="text-copy">Statutory filings and notices</CardTitle><CardDescription>A filing is marked filed only with its proof, and then locked.</CardDescription></CardHeader>
+      <CardHeader><CardTitle>Statutory filings and notices</CardTitle><CardDescription>A filing is marked filed only with its proof, and then locked.</CardDescription></CardHeader>
       <CardContent className="space-y-4">
-        <div className="divide-y rounded-lg border">
+        <div className="divide-y divide-[color:var(--look-rule,var(--border))] overflow-hidden rounded-[11px] border border-border">
           {p.filings.length === 0 && <p className="p-3 text-detail text-muted-foreground">No filings listed yet.</p>}
           {p.filings.map((x) => (
             <div key={x.id} className="flex flex-wrap items-center gap-3 p-3 text-detail">
@@ -144,7 +144,7 @@ function Payroll({ p }: { p: RecordsPage }) {
   if (p.corrections === null) return null;
   return (
     <Card id="HrPayrollCorrection">
-      <CardHeader><CardTitle className="text-copy">Corrections after a payroll run</CardTitle><CardDescription>One row per correction, with the reason. No amounts are kept here.</CardDescription></CardHeader>
+      <CardHeader><CardTitle>Corrections after a payroll run</CardTitle><CardDescription>One row per correction, with the reason. No amounts are kept here.</CardDescription></CardHeader>
       <CardContent className="space-y-3">
         {p.corrections.map((x) => <p key={x.id} className="text-detail">{fmtIst(x.createdAt)} · {p.payrollRuns.find((r) => r.id === x.payrollRunId)?.label ?? "Payroll run"} — {x.reason}</p>)}
         {p.payrollRuns.length > 0 && (
@@ -171,12 +171,12 @@ function Grievances({ p }: { p: RecordsPage }) {
   const types = [...(co?.canGrievances ? [{ value: "GENERAL", label: "Grievance" }, { value: "DISCIPLINE", label: "Disciplinary action" }] : []), ...(co?.canPosh ? [{ value: "POSH", label: "POSH complaint" }] : [])];
   return (
     <Card id="HrGrievance">
-      <CardHeader><CardTitle className="text-copy">Grievances and disciplinary actions</CardTitle><CardDescription>Closed within 7 working days, with the outcome recorded. POSH complaints are seen only by the Internal Committee and never scored. A grievance is never shown to the person it is about or anyone in their reporting line: one about HR goes to management, one about management to the CEO.</CardDescription></CardHeader>
+      <CardHeader><CardTitle>Grievances and disciplinary actions</CardTitle><CardDescription>Closed within 7 working days, with the outcome recorded. POSH complaints are seen only by the Internal Committee and never scored. A grievance is never shown to the person it is about or anyone in their reporting line: one about HR goes to management, one about management to the CEO.</CardDescription></CardHeader>
       <CardContent className="space-y-3">
         {p.grievances.map((x) => (
-          <div key={x.id} className="space-y-1 rounded-lg border p-3 text-detail">
+          <div key={x.id} className="space-y-1 rounded-[11px] border border-border p-3.5 text-detail">
             <div className="flex flex-wrap items-center gap-2">
-              <StatusPill label={x.type === "POSH" ? "POSH" : x.type === "DISCIPLINE" ? "Disciplinary" : "Grievance"} hue={x.type === "POSH" ? "violet" : "slate"} size="xs" />
+              <StatusPill label={x.type === "POSH" ? "POSH" : x.type === "DISCIPLINE" ? "Disciplinary" : "Grievance"} hue={x.type === "POSH" ? "pink" : "slate"} size="xs" />
               <Confirm c={x.confirmation} kind="GRIEVANCE" id={x.id} />
               <span className="text-muted-foreground">raised {fmtIst(x.raisedAt)} · due {fmtIst(x.dueAt)}{x.about ? ` · about ${x.about}` : ""}</span>
               {x.closedAt ? <StatusPill label={`Closed ${fmtIst(x.closedAt)}`} hue="emerald" size="xs" /> : new Date(x.dueAt) < new Date() ? <StatusPill label="Past due" hue="rose" size="xs" /> : null}
@@ -211,7 +211,7 @@ function PeopleRecords({ p }: { p: RecordsPage }) {
   const [why, setWhy] = React.useState<Record<string, string>>({});
   return (
     <Card id="HrExitDetail">
-      <CardHeader><CardTitle className="text-copy">Exits and probation</CardTitle><CardDescription>Resigned or not (a missing type counts as resigned). Probation is a human decision, recorded once.</CardDescription></CardHeader>
+      <CardHeader><CardTitle>Exits and probation</CardTitle><CardDescription>Resigned or not (a missing type counts as resigned). Probation is a human decision, recorded once.</CardDescription></CardHeader>
       <CardContent className="space-y-4">
         <div className="space-y-2">
           {p.exits.map((x) => (
