@@ -14,6 +14,7 @@ import { LOOK_ROW_NAME, LOOK_ROW_SUB } from "@/lib/ui/workspace-look";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { IconTile, SectionCard } from "@/components/ui/list-card";
+import { istDateKey } from "@/lib/home/ist";
 
 export interface Holiday {
   id: string;
@@ -39,8 +40,9 @@ export function HolidaysAdmin({ holidays, year }: { holidays: Holiday[]; year: n
   const router = useRouter();
   const thisYear = new Date().getUTCFullYear();
   const years = Array.from({ length: 9 }, (_, i) => thisYear - 3 + i);
-  // Today as a yyyy-mm-dd key, to mark each holiday upcoming or past.
-  const today = new Date().toISOString().slice(0, 10);
+  // India's today as a yyyy-mm-dd key, to mark each holiday upcoming or past (the UTC day was still
+  // yesterday until 5:30 am).
+  const today = istDateKey(new Date());
 
   return (
     <SectionCard

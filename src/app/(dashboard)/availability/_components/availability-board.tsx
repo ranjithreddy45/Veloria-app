@@ -9,6 +9,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { useRememberedState } from "@/hooks/use-remembered-state";
 import { ListSearch, ListToolbar, SectionCard, listToolClass } from "@/components/ui/list-card";
 import { TIME_SLOT_LABELS } from "@/lib/constants";
+import { istDateKey } from "@/lib/home/ist";
 import { LOOK_CARD, LOOK_CARD_TITLE } from "@/lib/ui/workspace-look";
 
 // ============================================================
@@ -178,7 +179,9 @@ export function AvailabilityBoard({ initialDate }: { initialDate: string }) {
   const daysInMonth = new Date(year, month, 0).getDate();
   // Monday first, as in the design.
   const leadBlanks = (new Date(year, month - 1, 1).getDay() + 6) % 7;
-  const todayISO = isoOf(new Date());
+  // India's day, not the machine's: the server runs on UTC, and between midnight and 5:30 am it ringed a different
+  // "today" than the browser did.
+  const todayISO = istDateKey(new Date());
 
   const pretty = new Date(dateISO).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
   const monthName = new Date(year, month - 1, 1).toLocaleDateString("en-IN", { month: "long", year: "numeric" });

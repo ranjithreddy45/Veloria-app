@@ -28,6 +28,13 @@ import {
   LOOK_ROW_NAME, LOOK_ROW_SUB, LOOK_SWITCH, LOOK_SWITCH_ITEM, LOOK_SWITCH_ON,
 } from "@/lib/ui/workspace-look";
 
+// When a request was sent, as India's day (a real moment: on UTC the server named the day before for a request
+// sent between midnight and 5:30 am, and the browser then changed it).
+const ASKED_DAY = new Intl.DateTimeFormat("en-IN", { day: "2-digit", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
+function askedDay(value: Date | string): string {
+  return ASKED_DAY.format(new Date(value));
+}
+
 interface Person { id: string; firstName: string; lastName: string; empCode: string }
 
 export interface LeaveRow {
@@ -111,7 +118,7 @@ export function TeamRequestsBoard({
           <StatTile
             label="Waiting for you"
             value={total}
-            sub={total === 0 ? "Nothing to decide" : oldest ? `Oldest asked on ${formatDate(oldest)}` : "To approve or reject"}
+            sub={total === 0 ? "Nothing to decide" : oldest ? `Oldest asked on ${askedDay(oldest)}` : "To approve or reject"}
           />
         ))}
         {showLeave && tileButton("leave", "leave requests", (

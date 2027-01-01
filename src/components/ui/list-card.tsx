@@ -352,13 +352,18 @@ export function ListSearch({ className, inputClassName, placeholder = "Search", 
  * it is the first or the last thing in the card.
  */
 export function ListBody({ className, ...props }: React.ComponentProps<"div">) {
+  // A body that was asked to scroll sideways (a wide table on a phone) clips to
+  // the round corners by itself. The first/last `overflow-hidden` would win
+  // over its plain `overflow-x-auto` and cut the table off, so it is left out.
+  const scrollsSideways = /(?:^|\s)overflow-(?:x-)?(?:auto|scroll)(?:\s|$)/.test(className ?? "");
   return (
     <div
       data-slot="list-body"
       className={cn(
         // The line above the rows. A table's heading row draws its own, so
         // the line is dropped when a table is the first thing inside.
-        "min-w-0 border-t border-[color:var(--look-rule,var(--border))] first:overflow-hidden first:rounded-t-[12px] first:border-t-0 last:overflow-hidden last:rounded-b-[12px] has-[>[data-slot=table-container]:first-child]:border-t-0 sm:first:rounded-t-[14px] sm:last:rounded-b-[14px]",
+        "min-w-0 border-t border-[color:var(--look-rule,var(--border))] first:rounded-t-[12px] first:border-t-0 last:rounded-b-[12px] has-[>[data-slot=table-container]:first-child]:border-t-0 sm:first:rounded-t-[14px] sm:last:rounded-b-[14px]",
+        !scrollsSideways && "first:overflow-hidden last:overflow-hidden",
         className,
       )}
       {...props}
