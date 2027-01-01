@@ -1,6 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { PlusIcon, ListIcon, BanIcon } from "lucide-react";
 
 import {
   getBookingsForCalendar,
@@ -8,9 +6,6 @@ import {
   getBlackoutDates,
   getVenues,
 } from "@/actions/booking.actions";
-import { PageHeader } from "@/components/layout/page-header";
-import { PageHelp } from "@/lib/page-help";
-import { LOOK_BUTTON, LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
 import { BookingCalendar } from "../_components/booking-calendar";
 import { auth } from "@/../auth";
 import { hasPermission } from "@/lib/permissions";
@@ -20,6 +15,13 @@ export const metadata: Metadata = { title: "Booking calendar" };
 
 // ============================================================
 // Calendar View Page
+// ------------------------------------------------------------
+// The page loads one month (bookings, leads, blackout dates) and the halls,
+// and works out what this person may do. Everything on screen, the heading
+// row included, is drawn by <BookingCalendar> (the owner's design: the title
+// is "Booking Calendar" in Title Case, with no gold full stop, so it is not a
+// <PageHeader>). The page's help (PAGE_HELP "bookings-calendar") opens from
+// "Help & shortcuts" at the foot of the page.
 // ============================================================
 
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -31,7 +33,11 @@ export default async function CalendarPage({
 }) {
   const sp = await searchParams;
   const session = await auth();
-  const canCreateBooking = hasPermission((session?.user?.role as string) ?? "", "bookings:create");
+  const role = (session?.user?.role as string) ?? "";
+  const canCreateBooking = hasPermission(role, "bookings:create");
+  // The blackout dates page lets in exactly these two (see bookings/blackouts/page.tsx),
+  // so the links to it are shown to the same people.
+  const canManageBlackouts = hasPermission(role, "bookings:blackout") || hasPermission(role, "settings:venues");
   // ?date=yyyy-mm-dd opens that day (the dashboard's events and hall grid link
   // here); ?venue= picks the hall. Anything that isn't a real day is ignored.
   const rawDay = (Array.isArray(sp.date) ? sp.date[0] : sp.date)?.trim() ?? "";
@@ -58,45 +64,21 @@ export default async function CalendarPage({
   );
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title="Booking calendar"
-        help={<PageHelp id="bookings-calendar" />}
-        description={
-          leadsAvailable
-            ? "Booked events, won events still waiting for a slot, and open enquiries on one month grid. Click any day to see its slots and book straight from there."
-            : "Booked events on one month grid. Click any day to see its slots and book straight from there."
-        }
-      >
-        <Link href="/bookings" className={LOOK_BUTTON}>
-          <ListIcon className="size-4 text-blue-600 dark:text-blue-400" />
-          List view
-        </Link>
-        <Link href="/bookings/blackouts" className={LOOK_BUTTON}>
-          <BanIcon className="size-4 text-rose-600 dark:text-rose-400" />
-          Blackout dates
-        </Link>
-        {canCreateBooking && (
-          <Link href="/bookings/new" className={LOOK_BUTTON_MAIN}>
-            <PlusIcon className="size-4" />
-            New booking
-          </Link>
-        )}
-      </PageHeader>
-      <BookingCalendar
-        initialBookings={bookings}
-        initialLeads={leads}
-        leadsAvailable={leadsAvailable}
-        initialBlackouts={blackouts}
-        venues={venues}
-        initialMonth={month}
-        initialYear={year}
-        initialCancelled={bookingsResult.success ? (bookingsResult.cancelled ?? 0) : 0}
-        initialCancelledPaid={bookingsResult.success ? (bookingsResult.cancelledPaid ?? 0) : 0}
-        initialLapsedHolds={bookingsResult.success ? (bookingsResult.lapsedHolds ?? []) : []}
-        initialDay={day}
-        initialVenueId={venueParam && venues.some((v) => v.id === venueParam) ? venueParam : null}
-      />
-    </div>
+    <BookingCalendar
+      initialBookings={bookings}
+      initialLeads={leads}
+      leadsAvailable={leadsAvailable}
+      initialBlackouts={blackouts}
+      venues={venues}
+      initialMonth={month}
+      initialYear={year}
+      initialCancelled={bookingsResult.success ? (bookingsResult.cancelled ?? 0) : 0}
+      initialCancelledPaid={bookingsResult.success ? (bookingsResult.cancelledPaid ?? 0) : 0}
+      initialLapsedHolds={bookingsResult.success ? (bookingsResult.lapsedHolds ?? []) : []}
+      initialDay={day}
+      initialVenueId={venueParam && venues.some((v) => v.id === venueParam) ? venueParam : null}
+      canCreateBooking={canCreateBooking}
+      canManageBlackouts={canManageBlackouts}
+    />
   );
 }
