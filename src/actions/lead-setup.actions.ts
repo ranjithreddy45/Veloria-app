@@ -39,7 +39,7 @@ export interface LeadSetup {
   rules: LeadRuleSet;
   venues: { id: string; name: string }[];
   /** `achieved` is the amount typed for this month, or null to count the Won leads. */
-  people: { id: string; name: string; bookings: number; value: number; achieved: number | null }[];
+  people: { id: string; name: string; bookings: number; value: number; achieved: number | null; /** Margin to earn this month; null = none set. */ margin: number | null }[];
   /** Who can be Head of Sales, accountable for the team's target, and who is. */
   heads: { id: string; name: string }[];
   salesHeadId: string | null;
@@ -83,6 +83,7 @@ export async function getLeadSetup(): Promise<Result<LeadSetup>> {
           bookings: target.get(u.id)?.bookings ?? 0,
           value: Number(target.get(u.id)?.bookingValue ?? 0),
           achieved: target.has(u.id) ? typedAmount(target.get(u.id)!, year, month) : null,
+          margin: target.get(u.id)?.marginTarget == null ? null : Number(target.get(u.id)!.marginTarget),
         })),
       },
     };
@@ -172,6 +173,8 @@ export async function saveSalesTargets(input: { userId: string; bookings: number
       (await prisma.salesTarget.findMany({ where: { year, month, userId: { in: rows.map((r) => r.userId) } } })).map((t) => [t.userId, t]),
     );
     const now = new Date();
+    // A month's first row replaces the one carried from an earlier month, so it takes the margin target along.
+    const inForce = new Map((await targetsInForce(null, now)).map((t) => [t.userId, t]));
     /** The date shown beside the amount is when the amount itself last changed. */
     const typed = (r: (typeof rows)[number]) => {
       const old = before.get(r.userId);
@@ -182,7 +185,7 @@ export async function saveSalesTargets(input: { userId: string; bookings: number
       rows.map((r) =>
         prisma.salesTarget.upsert({
           where: { userId_year_month: { userId: r.userId, year, month } },
-          create: { userId: r.userId, year, month, bookings: r.bookings, bookingValue: r.value, ...typed(r), setById: actorId },
+          create: { userId: r.userId, year, month, bookings: r.bookings, bookingValue: r.value, marginTarget: inForce.get(r.userId)?.marginTarget ?? null, ...typed(r), setById: actorId },
           update: { bookings: r.bookings, bookingValue: r.value, ...typed(r), setById: actorId },
         }),
       ),
@@ -192,6 +195,42 @@ export async function saveSalesTargets(input: { userId: string; bookings: number
     return { success: true, data: null };
   } catch (e) {
     console.error("[SAVE_SALES_TARGETS_ERROR]", e);
+    return { success: false, error: "The targets could not be saved. Please try again." };
+  }
+}
+
+/** Margin targets from this month on, in rupees without GST. 0 clears one. The sales targets beside them stay as they are. */
+export async function saveMarginTargets(input: { userId: string; margin: number }[]): Promise<Result<null>> {
+  const actorId = await manager();
+  if (!actorId) return { success: false, error: ONLY_SALES_LEADERS };
+  const rows = (Array.isArray(input) ? input : []).slice(0, 200).map((r) => ({ userId: String(r.userId), margin: Number(r.margin) }));
+  if (rows.some((r) => !Number.isFinite(r.margin) || r.margin < 0 || r.margin > MAX_VALUE)) return { success: false, error: "Margin targets must be 0 or more, in rupees." };
+  if (rows.length === 0) return { success: true, data: null };
+  try {
+    const ids = [...new Set(rows.map((r) => r.userId))];
+    if (ids.length !== rows.length || (await prisma.user.count({ where: { id: { in: ids } } })) !== ids.length) {
+      return { success: false, error: "One of these people no longer exists. Reopen this and try again." };
+    }
+    const now = new Date();
+    const { year, month } = istMonthOf(now);
+    // A month's first row replaces the one carried from an earlier month, so it takes the sales target along.
+    const inForce = new Map((await targetsInForce(null, now)).map((t) => [t.userId, t]));
+    await prisma.$transaction(
+      rows.map((r) => {
+        const marginTarget = r.margin > 0 ? Math.round(r.margin * 100) / 100 : null;
+        const old = inForce.get(r.userId);
+        return prisma.salesTarget.upsert({
+          where: { userId_year_month: { userId: r.userId, year, month } },
+          create: { userId: r.userId, year, month, bookings: old?.bookings ?? 0, bookingValue: old?.bookingValue ?? 0, marginTarget, setById: actorId },
+          update: { marginTarget, setById: actorId },
+        });
+      }),
+    );
+    await logActivity({ userId: actorId, action: "margin_targets_set", entityType: "SalesTarget", entityId: `${year}-${month}`, changes: { rows } });
+    revalidatePath("/dashboard");
+    return { success: true, data: null };
+  } catch (e) {
+    console.error("[SAVE_MARGIN_TARGETS_ERROR]", e);
     return { success: false, error: "The targets could not be saved. Please try again." };
   }
 }

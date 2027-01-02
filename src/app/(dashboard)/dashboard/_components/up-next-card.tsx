@@ -8,7 +8,7 @@ import { cn, formatINR } from "@/lib/utils";
 
 // ============================================================
 // "Up next" (owner's Combined layout, 31 Dec 2026): the one thing to do now,
-// over the palace at dusk. It walks the same rows as the work queue, most
+// over the palace, pale (owner's Targets design, 2 Jan 2027; it was at dusk). It walks the same rows as the work queue, most
 // urgent first, one at a time; the count is how many are waiting in all.
 // It only opens pages: nothing is saved from here.
 // ============================================================
@@ -22,10 +22,10 @@ const KIND: Readonly<Record<AttentionKind, { icon: LucideIcon; label: string }>>
 /** The lead page's "Log a call or note" box (desk-composer.tsx); the desk opens the tab that holds it. */
 const CALL_LOGGER = "#lead-desk-composer";
 
-const RING = "outline-none focus-visible:ring-2 focus-visible:ring-white/70";
-const GOLD_PILL = `inline-flex min-h-11 items-center gap-2 rounded-xl bg-[linear-gradient(180deg,#fde9b8,#f3cf7c)] px-4 text-copy font-semibold text-[#4b0c2d] shadow-sm transition-[filter] hover:brightness-105 ${RING} focus-visible:ring-offset-2 focus-visible:ring-offset-[#4b0c2d]`;
-const DARK_PILL = `inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/45 bg-black/20 px-4 text-copy font-semibold text-white backdrop-blur-sm transition-colors hover:bg-black/35 ${RING}`;
-const STEP = `flex size-10 items-center justify-center rounded-full text-white transition-colors hover:bg-white/15 disabled:opacity-40 disabled:hover:bg-transparent ${RING}`;
+const RING = "outline-none focus-visible:ring-2 focus-visible:ring-primary/60";
+const MAIN_PILL = `inline-flex min-h-11 items-center gap-2 rounded-xl bg-primary px-4 text-copy font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 ${RING} focus-visible:ring-offset-2`;
+const SIDE_PILL = `inline-flex min-h-11 items-center gap-2 rounded-xl border border-border bg-card px-4 text-copy font-semibold text-foreground transition-colors hover:bg-muted ${RING}`;
+const STEP = `flex size-10 items-center justify-center rounded-full text-foreground transition-colors hover:bg-muted disabled:opacity-40 disabled:hover:bg-transparent ${RING}`;
 
 const first = (name: string) => name.trim().split(/\s+/)[0] ?? name;
 
@@ -76,7 +76,7 @@ export function UpNextCard({
   // One pager, drawn in one of two places: beside the due line on a phone, beside the buttons from a tablet up.
   const pager = (place: string) =>
     rows.length > 1 && (
-      <div className={`flex shrink-0 items-center gap-0.5 rounded-full border border-white/25 bg-black/35 px-1 backdrop-blur-sm ${place}`}>
+      <div className={`flex shrink-0 items-center gap-0.5 rounded-full border border-border bg-card px-1 shadow-sm ${place}`}>
         <button type="button" aria-label="Previous" disabled={at === 0} onClick={() => setIndex(at - 1)} className={STEP}>
           <ChevronLeft className="size-4" aria-hidden />
         </button>
@@ -100,13 +100,13 @@ export function UpNextCard({
     <section
       id="upnext"
       aria-label="Up next"
-      className={cn("relative isolate flex min-h-[232px] min-w-0 scroll-mt-24 flex-col justify-between overflow-hidden rounded-[22px] bg-[#4b0c2d] p-5 text-white shadow-premium sm:p-7", className)}
+      className={cn("relative isolate flex min-h-[232px] min-w-0 scroll-mt-24 flex-col justify-between overflow-hidden rounded-[22px] border border-border bg-card p-5 text-foreground shadow-card sm:p-7", className)}
     >
-      <div aria-hidden className="absolute inset-0 -z-10 bg-[url(/dashboard/mission-palace.webp)] bg-cover bg-[position:78%_32%]" />
-      <div aria-hidden className="absolute inset-0 -z-10 bg-[linear-gradient(90deg,#3d0c28f5_0%,#470f2de0_38%,#4b0f2f8a_68%,#4b0f2f33_100%),linear-gradient(0deg,#300c24d9_0%,#330e2899_34%,transparent_66%)]" />
+      <div aria-hidden className="absolute inset-0 -z-10 bg-[linear-gradient(125deg,#fff,#fbeaf1)] dark:bg-[linear-gradient(125deg,var(--card),#3b1a2c)]" />
+      <div aria-hidden className="absolute inset-y-0 right-0 -z-10 w-[72%] bg-[url(/dashboard/mission-palace.webp)] bg-cover bg-[position:78%_32%] opacity-45 mix-blend-multiply [filter:grayscale(1)_sepia(1)_hue-rotate(275deg)_saturate(0.9)_brightness(1.5)] [mask-image:linear-gradient(90deg,transparent_8%,#0006_42%,#000)] dark:opacity-30 dark:mix-blend-screen" />
 
       <div className="min-w-0">
-        <p className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-detail font-semibold uppercase tracking-[0.12em] text-gold-bright">
+        <p className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-detail font-semibold uppercase tracking-[0.12em] text-primary">
           <Icon className="size-[18px] shrink-0" aria-hidden />
           <span>Up next</span>
           {kind && (
@@ -123,35 +123,35 @@ export function UpNextCard({
           )}
         </p>
 
-        <h2 className="large-title mt-3 line-clamp-2 text-[30px] leading-tight text-white [overflow-wrap:anywhere] sm:text-[38px]">{r ? r.name : "You are up to date"}</h2>
+        <h2 className="large-title mt-3 line-clamp-2 text-[30px] leading-tight text-foreground [overflow-wrap:anywhere] sm:text-[38px]">{r ? r.name : "You are up to date"}</h2>
 
         {r ? (
           <>
-            <p className="mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-copy font-medium text-white/95">
+            <p className="mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-copy font-medium text-muted-foreground">
               <span className="min-w-0 [overflow-wrap:anywhere]">{r.what}</span>
               {r.amount !== null && (
                 <>
-                  <span aria-hidden className="text-white/60">·</span>
+                  <span aria-hidden className="text-muted-foreground">·</span>
                   <span className="numeric whitespace-nowrap">{formatINR(Math.round(r.amount))}</span>
                 </>
               )}
               {r.dueKey && (
                 <>
-                  <span aria-hidden className="text-white/60 max-sm:hidden">·</span>
-                  <span className={cn("numeric whitespace-nowrap max-sm:hidden", late ? "text-gold-bright" : "text-white/95")}>{dueLine(r.dueKey, today)}</span>
+                  <span aria-hidden className="text-muted-foreground max-sm:hidden">·</span>
+                  <span className={cn("numeric whitespace-nowrap max-sm:hidden", late && "font-semibold text-rose-700 dark:text-rose-300")}>{dueLine(r.dueKey, today)}</span>
                 </>
               )}
             </p>
             {/* On a phone the day has its own line, and the pager shares it. */}
             {(r.dueKey || rows.length > 1) && (
               <div className="mt-1 flex min-h-6 items-center justify-between gap-3 text-copy font-medium sm:hidden">
-                <span className={cn("numeric whitespace-nowrap", late ? "text-gold-bright" : "text-white/95")}>{r.dueKey ? dueLine(r.dueKey, today) : ""}</span>
+                <span className={cn("numeric whitespace-nowrap", late && "font-semibold text-rose-700 dark:text-rose-300")}>{r.dueKey ? dueLine(r.dueKey, today) : ""}</span>
                 {pager("")}
               </div>
             )}
           </>
         ) : (
-          <p className="mt-2 text-copy font-medium text-white/95">Nothing is waiting for you right now.</p>
+          <p className="mt-2 text-copy font-medium text-muted-foreground">Nothing is waiting for you right now.</p>
         )}
       </div>
 
@@ -159,12 +159,12 @@ export function UpNextCard({
         <div className="flex min-w-0 flex-wrap items-center gap-2.5">
           {r ? (
             <>
-              <Link href={r.href} aria-label={`${verbFor(r, viewerId)}: ${r.name}, ${r.what}`} className={GOLD_PILL}>
+              <Link href={r.href} aria-label={`${verbFor(r, viewerId)}: ${r.name}, ${r.what}`} className={MAIN_PILL}>
                 <span>{verbFor(r, viewerId)}</span>
                 <ArrowUpRight className="size-[18px] shrink-0" aria-hidden />
               </Link>
               {logCall && (
-                <Link href={logCall} aria-label={`Log a call with ${r.name}`} className={DARK_PILL}>
+                <Link href={logCall} aria-label={`Log a call with ${r.name}`} className={SIDE_PILL}>
                   <Phone className="size-[17px] shrink-0" aria-hidden />
                   <span>Log call</span>
                 </Link>
@@ -172,7 +172,7 @@ export function UpNextCard({
             </>
           ) : (
             canOpenLeads && (
-              <Link href="/leads" className={GOLD_PILL}>
+              <Link href="/leads" className={MAIN_PILL}>
                 <span>Open leads</span>
                 <ArrowUpRight className="size-[18px] shrink-0" aria-hidden />
               </Link>

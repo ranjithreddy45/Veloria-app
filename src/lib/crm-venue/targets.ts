@@ -4,11 +4,9 @@
 // ------------------------------------------------------------
 // Three numbers per venue per India calendar month, each with ONE definition:
 //
-//   Booked value  Σ Booking.totalAmount of bookings at the venue that are
-//                 CONFIRMED / IN_PROGRESS / COMPLETED, counted in the month the
-//                 booking was CONFIRMED (Booking.confirmedAt). Bookings
-//                 confirmed before that column existed fall back to createdAt,
-//                 the convention the company dashboard already uses.
+//   Booked value  Σ value WITHOUT GST of the bookings closed at the venue: each
+//                 lead once, in the month of its first-ever payment (closedLeads,
+//                 the rule behind "Sold this month" and the sales targets).
 //   Events booked The number of those same bookings.
 //   Collected     Σ Payment.amount of COMPLETED payments on invoices that
 //                 belong to the venue (see invoiceScopeWhere), counted in the
@@ -20,11 +18,11 @@
 // ============================================================
 
 import { prisma } from "@/lib/prisma";
-import { bookedValue, cashCollected } from "@/lib/metrics/revenue";
+import { advancesBetween, closedLeads, type Advance } from "@/lib/crm/advances.server";
+import { hallsForLeads } from "@/lib/crm/lead-hall.server";
+import { cashCollected } from "@/lib/metrics/revenue";
 import { istMonthInstants, IST_OFFSET_MS } from "@/lib/venue-owner/buckets";
 import { invoiceScopeWhere, invoiceVenueIds } from "./scope";
-
-export const BOOKED_STATUSES = ["CONFIRMED", "IN_PROGRESS", "COMPLETED"] as const;
 
 export interface TargetNumbers {
   bookedValue: number;
@@ -61,19 +59,22 @@ export function pctOf(actual: number, target: number | null | undefined): number
   return Math.round((actual / target) * 100);
 }
 
-/** Booked value + events per venue for one month. */
-async function bookedFor(venueId: string, year: number, month: number): Promise<Pick<TargetNumbers, "bookedValue" | "events">> {
+/** Booked value + events per venue for one month. `known` = that month's closes, when the caller already has them. */
+async function bookedByVenue(year: number, month: number, known?: readonly Advance[]): Promise<Map<string, Pick<TargetNumbers, "bookedValue" | "events">>> {
   const { start, end } = istMonthInstants(year, month);
-  const inMonth = { gte: start, lt: end };
-  const bookings = await prisma.booking.findMany({
-    where: {
-      venueId,
-      status: { in: [...BOOKED_STATUSES] },
-      OR: [{ confirmedAt: inMonth }, { confirmedAt: null, createdAt: inMonth }],
-    },
-    select: { totalAmount: true },
-  });
-  return { bookedValue: bookedValue(bookings), events: bookings.length };
+  const closes = known ?? closedLeads(await advancesBetween(start, end), start, end);
+  const out = new Map<string, Pick<TargetNumbers, "bookedValue" | "events">>();
+  if (closes.length === 0) return out;
+  const [venueOf, halls] = await Promise.all([invoiceVenueIds(closes.map((c) => c.invoiceId)), hallsForLeads(closes.flatMap((c) => c.leadId ?? []))]);
+  for (const c of closes) {
+    const v = venueOf.get(c.invoiceId) ?? (c.leadId ? halls.get(c.leadId)?.id : null);
+    if (!v) continue;
+    const row = out.get(v) ?? { bookedValue: 0, events: 0 };
+    row.bookedValue += c.value;
+    row.events += 1;
+    out.set(v, row);
+  }
+  return out;
 }
 
 /**
@@ -108,7 +109,7 @@ async function collectedByVenue(venueIds: string[], year: number, month: number)
  * Targets and actuals for these venues in one India month. Pass the caller's
  * already-scoped venue ids — this function does no permission checks.
  */
-export async function getVenueMonthProgress(venueIds: string[], year: number, month: number): Promise<VenueMonthProgress[]> {
+export async function getVenueMonthProgress(venueIds: string[], year: number, month: number, known?: readonly Advance[]): Promise<VenueMonthProgress[]> {
   if (venueIds.length === 0) return [];
   const [venues, targets] = await Promise.all([
     prisma.venue.findMany({
@@ -123,21 +124,19 @@ export async function getVenueMonthProgress(venueIds: string[], year: number, mo
     prisma.venueMonthlyTarget.findMany({ where: { venueId: { in: venueIds }, year, month } }),
   ]);
   const byVenue = new Map(targets.map((t) => [t.venueId, t]));
-  const collected = await collectedByVenue(venues.map((v) => v.id), year, month);
-  return Promise.all(
-    venues.map(async (v) => {
-      const t = byVenue.get(v.id);
-      return {
-        venueId: v.id,
-        venueName: v.name,
-        crm: v.crmAssignment?.user ? { id: v.crmAssignment.user.id, name: v.crmAssignment.user.name } : null,
-        target: t
-          ? { bookedValue: Number(t.bookedValueTarget), events: t.eventsTarget, collected: Number(t.collectedTarget) }
-          : null,
-        actual: { ...(await bookedFor(v.id, year, month)), collected: collected.get(v.id) ?? 0 },
-      };
-    }),
-  );
+  const [booked, collected] = await Promise.all([bookedByVenue(year, month, known), collectedByVenue(venues.map((v) => v.id), year, month)]);
+  return venues.map((v) => {
+    const t = byVenue.get(v.id);
+    return {
+      venueId: v.id,
+      venueName: v.name,
+      crm: v.crmAssignment?.user ? { id: v.crmAssignment.user.id, name: v.crmAssignment.user.name } : null,
+      target: t
+        ? { bookedValue: Number(t.bookedValueTarget), events: t.eventsTarget, collected: Number(t.collectedTarget) }
+        : null,
+      actual: { bookedValue: 0, events: 0, ...booked.get(v.id), collected: collected.get(v.id) ?? 0 },
+    };
+  });
 }
 
 /** Sum several venues' numbers (a CRM with more than one venue). Null target if none of them has one. */

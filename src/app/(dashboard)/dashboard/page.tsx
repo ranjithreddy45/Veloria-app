@@ -29,6 +29,8 @@ import { getCrmHomeData } from "@/lib/crm-venue/home-data";
 import { CrmHome } from "@/components/crm-venue/crm-home";
 import { loadCollections } from "@/lib/finance/collections.server";
 import { CollectionsPanel } from "./_components/collections-panel";
+import { loadTargetHero } from "@/lib/crm/target-hero.server";
+import { mayChangeTargets } from "@/lib/sales-ops/access.server";
 import { loadMarginSummary } from "@/lib/finance/sales-margin.server";
 
 export const metadata: Metadata = { title: "Dashboard · Veloria Grand" };
@@ -160,9 +162,18 @@ export default async function DashboardPage() {
   const { year, month } = istMonthOf(now);
   const monthKey = `${year}-${String(month).padStart(2, "0")}`;
   // Margin on the month's bookings (owner, 19 Dec 2026: margin, not revenue;
-  // 29 Dec: open to the whole team, never to a customer). The Sales
-  // dashboard's figure; a failure only hides the tile.
-  const marginLoad = isStaffRole(role)
+  // 29 Dec: open to the whole team, never to a customer). The target card
+  // carries it for whoever may open leads; staff who may not get a tile.
+  const heroLoad =
+    viewerId && isStaffRole(role)
+      ? (hasPermission(role, "leads:assign") ? mayChangeTargets({ id: viewerId, role }) : Promise.resolve(false))
+          .then((edit) => loadTargetHero({ id: viewerId, role }, { edit, editVenues: sessionAllows(session, "settings:venues") }, now))
+          .catch((e) => {
+            console.error("[TARGET_HERO_ERROR]", e);
+            return null;
+          })
+      : Promise.resolve(null);
+  const marginLoad = isStaffRole(role) && !viewerId
     ? loadMarginSummary(monthKey).catch((e) => {
         console.error("[DASHBOARD_MARGIN_ERROR]", e);
         return null;
@@ -181,7 +192,7 @@ export default async function DashboardPage() {
     canOpenLeads ? safely("[DASHBOARD_HOLDERS_ERROR]", loadFollowUpHolders(now)) : null,
     canApprove ? safely("[DASHBOARD_APPROVALS_ERROR]", loadWaitingApprovals()) : null,
   ]);
-  const [[board, game, weekly], collections, margin, [everyone, holders, approvals]] = await Promise.all([targetsLoad, collectionsLoad, marginLoad, attentionLoad]);
+  const [[board, game, weekly], collections, margin, hero, [everyone, holders, approvals]] = await Promise.all([targetsLoad, collectionsLoad, marginLoad, heroLoad, attentionLoad]);
 
   // Every number opens its list (owner, 22 Dec 2026), only where this person
   // may open that list: each target's route permission, override-aware.
@@ -266,6 +277,7 @@ export default async function DashboardPage() {
       collections={collections}
       margin={margin}
       attention={attention}
+      hero={hero}
       target={
         board && {
           month: game?.month ?? new Intl.DateTimeFormat("en-IN", { month: "long", timeZone: "Asia/Kolkata" }).format(now),

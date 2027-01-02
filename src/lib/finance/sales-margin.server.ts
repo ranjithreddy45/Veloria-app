@@ -59,11 +59,27 @@ function rowOf(q: Quote | null, packages: Map<string, PlanCatalogPackage>): Marg
   }
 }
 
+/** Each close's margin, in the order given. */
+export async function marginRowsOf(closes: readonly Advance[]): Promise<MarginRow[]> {
+  if (closes.length === 0) return [];
+  const { pick, packages } = await quotesOfCloses(closes);
+  return closes.map((c) => rowOf(pick(c), packages));
+}
+
 /** The dashboard tile: the summary over these closes. */
 export async function loadSalesMargin(closes: readonly Advance[]): Promise<MarginSummary> {
-  if (closes.length === 0) return summarizeMargin([]);
-  const { pick, packages } = await quotesOfCloses(closes);
-  return summarizeMargin(closes.map((c) => rowOf(pick(c), packages)));
+  return summarizeMargin(await marginRowsOf(closes));
+}
+
+/** What each of these quotations would earn if it were won; null = a cost is missing. */
+export async function marginOfQuotes(quoteIds: readonly string[]): Promise<Map<string, number | null>> {
+  if (quoteIds.length === 0) return new Map();
+  const quotes: Quote[] = await prisma.salesQuotation.findMany({
+    where: { id: { in: [...quoteIds] } },
+    select: { id: true, quoteNumber: true, invoiceId: true, leadId: true, inputsJson: true, outputsJson: true, lineCosts: { select: { lineKey: true, cost: true } } },
+  });
+  const packages = await packagesOf(quotes.map((q) => q.inputsJson));
+  return new Map(quotes.map((q) => [q.id, rowOf(q, packages).margin]));
 }
 
 /** The home dashboard's tile: the same summary, over one India month ("yyyy-MM"). */

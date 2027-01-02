@@ -18,7 +18,7 @@ export async function targetsInForce(userId: string | null, now: Date) {
     where: { ...(userId ? { userId } : {}), OR: [{ year: { lt: year } }, { year, month: { lte: month } }] },
     orderBy: [{ year: "desc" }, { month: "desc" }],
     distinct: ["userId"],
-    select: { userId: true, year: true, month: true, bookings: true, bookingValue: true, achieved: true, achievedAt: true },
+    select: { userId: true, year: true, month: true, bookings: true, bookingValue: true, marginTarget: true, achieved: true, achievedAt: true },
   });
   const carried = latest.filter((t) => t.year !== year || t.month !== month).map((t) => t.userId);
   if (carried.length === 0) return latest;

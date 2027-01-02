@@ -69,7 +69,7 @@ export function VenueCrmManager({ data }: { data: VenueCrmOverview }) {
       </SectionCard>
 
       <p className="text-meta text-muted-foreground">
-        Booked value and events count bookings confirmed in the month (advance received). Collected counts payments
+        Booked value and events count each booking once, in the month its first advance came in, without GST. Collected counts payments
         received in the month on the venue&apos;s invoices. Leave a target at 0 for no target.
       </p>
     </div>
