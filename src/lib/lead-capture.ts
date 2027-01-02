@@ -22,6 +22,16 @@ import { toEnquirySource, eventTypeTag, classifyWebChannel } from "@/lib/enquiry
 import { recordConsent, type ConsentPurpose } from "@/lib/privacy/consent";
 import { teamForEventType, type SalesTeamKey } from "@/lib/crm/sales-team";
 import { tryRecordLeadChange } from "@/lib/crm/lead-history";
+import { istDateKey } from "@/lib/india-time";
+
+/** The event's India day, or null when a form sent something that is not a date. */
+function eventDayKey(value: string): string | null {
+  try {
+    return istDateKey(value);
+  } catch {
+    return null;
+  }
+}
 
 /**
  * An email is only worth storing if it could plausibly be delivered to. Same
@@ -527,9 +537,9 @@ export async function captureLeadFromExternal(data: ExternalLeadData) {
           data.eventType.trim().toLowerCase() === openLead.eventType.trim().toLowerCase()) &&
         (!data.eventDate ||
           !openLead.eventDate ||
-          new Date(data.eventDate).toDateString() === openLead.eventDate.toDateString());
+          eventDayKey(data.eventDate) === istDateKey(openLead.eventDate));
       if (openLead && sameEvent) {
-        const stamp = (receivedAt ?? new Date()).toISOString().slice(0, 10);
+        const stamp = istDateKey(receivedAt ?? new Date());
         const note = receivedAt
           ? `Form answers from ${data.source}, enquiry of ${stamp}${data.message ? ` — ${data.message}` : ""}`
           : `Re-enquired via ${data.source} on ${stamp}${data.message ? ` — ${data.message}` : ""}`;

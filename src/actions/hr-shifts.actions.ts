@@ -4,6 +4,7 @@ import { auth } from "@/../auth";
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { hasPermission } from "@/lib/permissions";
+import { istDateOnly } from "@/lib/home/ist";
 import { dateKey } from "@/lib/hr/leave-calc";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
@@ -123,8 +124,7 @@ export async function getMyShifts() {
   if (!u?.id) return null;
   const me = await myEmployee(u.id);
   if (!me) return { linked: false as const };
-  const today = new Date();
-  const from = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()));
+  const from = istDateOnly(new Date());
   const upcoming = await prisma.shiftAssignment.findMany({
     where: { employeeId: me.id, date: { gte: from } },
     include: { shift: true },

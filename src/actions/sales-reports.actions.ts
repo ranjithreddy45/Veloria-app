@@ -9,6 +9,7 @@ import { auth } from "@/../auth";
 import { closedDealsIn, winRateTrend } from "@/app/(dashboard)/sales/reports/_lib/closed-deals.server";
 import { prisma } from "@/lib/prisma";
 import { hasPermission } from "@/lib/permissions";
+import { istDayWindow } from "@/lib/home/ist";
 import { isVenueScopedRole } from "@/lib/roles";
 import { resolveBdRange, type BdRangeKey } from "@/lib/acq/analytics-range";
 import { COLLECTIBLE_INVOICE_STATUSES, isCollectibleInvoice, isIssuedInvoice } from "@/lib/finance/issued-invoices";
@@ -155,9 +156,9 @@ export async function getSalesFollowupAlerts(params: { employeeIds?: string[] | 
   const sevenDaysAgo = new Date(now.getTime() - 7 * 86400000);
 
   const [overdue, followups, stale] = await Promise.all([
-    // Overdue payments: still OWED (isCollectibleInvoice), due date passed, balance remaining
+    // Overdue payments: still OWED (isCollectibleInvoice), due before India's today, balance remaining
     prisma.invoice.findMany({
-      where: { status: { in: [...COLLECTIBLE_INVOICE_STATUSES] }, dueDate: { lt: now }, balanceDue: { gt: 0 }, ...(empIds ? { createdById: { in: empIds } } : {}) },
+      where: { status: { in: [...COLLECTIBLE_INVOICE_STATUSES] }, dueDate: { lt: istDayWindow(now).start }, balanceDue: { gt: 0 }, ...(empIds ? { createdById: { in: empIds } } : {}) },
       select: { id: true, invoiceNumber: true, dueDate: true, balanceDue: true, createdBy: { select: { name: true } }, booking: { select: { eventName: true, contact: { select: { firstName: true, lastName: true } } } } },
       orderBy: { dueDate: "asc" }, take: 200,
     }),

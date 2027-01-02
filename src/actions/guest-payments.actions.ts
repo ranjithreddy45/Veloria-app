@@ -4,6 +4,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getHostScope, isStaffUser, staffCan, type HostBooking, type HostScope } from "@/lib/guest/host-scope";
 import { getPublicInvoiceForPayment } from "@/actions/payment.actions";
+import { istDayHasPassed } from "@/lib/india-time";
 import {
   agreementStatusLabel,
   bookingRecordsWhere,
@@ -321,7 +322,7 @@ export async function getGuestDocumentsScreen(requestedBookingId?: string): Prom
       ? prisma.contract.findMany({
           where: { AND: [recordsWhere, { status: { not: "DRAFT" } }] },
           orderBy: { createdAt: "desc" },
-          select: { id: true, title: true, status: true, sentAt: true, signedAt: true, contactId: true, booking: { select: { eventName: true } } },
+          select: { id: true, title: true, status: true, sentAt: true, signedAt: true, expiresAt: true, contactId: true, booking: { select: { eventName: true } } },
         })
       : Promise.resolve([]),
     (see.invoices || see.receipts) && recordsWhere ? loadInvoices(recordsWhere) : Promise.resolve([] as InvoiceRows),
@@ -378,16 +379,20 @@ export async function getGuestDocumentsScreen(requestedBookingId?: string): Prom
   for (const c of contracts) {
     if (!isCustomerVisibleContract(c.status)) continue;
     const canOpen = portalAccess && ownContacts.has(c.contactId);
+    const waiting = c.status === "SENT" || c.status === "VIEWED";
+    // Can't be signed once the expiry day is over in India, so it reads as Expired.
+    const lapsed = waiting && !!c.expiresAt && istDayHasPassed(c.expiresAt);
+    const status = lapsed ? "EXPIRED" : c.status;
     agreements.push({
       id: c.id,
       kind: "contract",
       title: c.title,
       eventName: c.booking?.eventName ?? null,
-      status: c.status,
-      statusLabel: agreementStatusLabel(c.status),
+      status,
+      statusLabel: agreementStatusLabel(status),
       date: (c.signedAt ?? c.sentAt)?.toISOString() ?? null,
       href: canOpen ? `/portal/contracts/${encodeURIComponent(c.id)}` : null,
-      hrefLabel: canOpen ? (c.status === "SENT" || c.status === "VIEWED" ? "Review & sign" : "View") : null,
+      hrefLabel: canOpen ? (waiting && !lapsed ? "Review & sign" : "View") : null,
     });
   }
 

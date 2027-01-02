@@ -5,6 +5,7 @@ import { hasPermission } from "@/lib/permissions";
 import { isVenueScopedRole } from "@/lib/roles";
 import { prisma } from "@/lib/prisma";
 import { serialize, type Serialized } from "@/lib/utils";
+import { istDayWindow } from "@/lib/home/ist";
 import { COLLECTIBLE_INVOICE_STATUSES } from "@/lib/finance/issued-invoices";
 import { subMonths, format, addDays } from "date-fns";
 import { wonInWhere } from "@/lib/crm/closed-days.server";
@@ -269,10 +270,10 @@ export async function getDashboardStats(): Promise<Serialized<DashboardStats>> {
     }),
     // Overdue Payments: invoices the customer still OWES (finance's shared
     // rule, isCollectibleInvoice: never a draft, paid, cancelled or refunded
-    // invoice), past due, with a balance.
+    // invoice), due before India's today, with a balance.
     prisma.invoice.findMany({
       where: {
-        dueDate: { lt: now },
+        dueDate: { lt: istDayWindow(now).start },
         balanceDue: { gt: 0 },
         status: { in: [...COLLECTIBLE_INVOICE_STATUSES] },
       },

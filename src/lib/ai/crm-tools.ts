@@ -1,7 +1,7 @@
 import type OpenAI from "openai";
 import { prisma } from "@/lib/prisma";
 import { istDateKey } from "@/lib/india-time";
-import { startOfDay, startOfMonth, subMonths, startOfQuarter, endOfMonth, endOfQuarter } from "date-fns";
+import { startOfDay } from "date-fns";
 import { chatCompletionWithSystem } from "./openai-client";
 import { buildEmailSystemPrompt } from "./system-prompt";
 import { hasPermission, type Permission } from "@/lib/permissions";
@@ -652,27 +652,28 @@ async function getContactCommunications(args: Record<string, unknown>): Promise<
 }
 
 async function getRevenueStats(): Promise<string> {
-  const now = new Date();
-  const thisMonthStart = startOfMonth(now);
-  const thisMonthEnd = endOfMonth(now);
-  const lastMonthDate = subMonths(now, 1);
-  const lastMonthStart = startOfMonth(lastMonthDate);
-  const lastMonthEnd = endOfMonth(lastMonthDate);
-  const thisQuarterStart = startOfQuarter(now);
-  const thisQuarterEnd = endOfQuarter(now);
+  // India's months: a payment at 1 am on the 1st belongs to the new month.
+  const { year, month } = istMonthOf();
+  const quarterStart = month - ((month - 1) % 3);
+  const thisMonthWindow = istMonthWindow(year, month);
+  const lastMonthWindow = istMonthWindow(year, month - 1);
+  const thisQuarterWindow = {
+    start: istMonthWindow(year, quarterStart).start,
+    end: istMonthWindow(year, quarterStart + 2).end,
+  };
 
   const [thisMonth, lastMonth, thisQuarter, total] = await Promise.all([
     prisma.payment.aggregate({
       _sum: { amount: true },
-      where: { status: "COMPLETED", paidAt: { gte: thisMonthStart, lte: thisMonthEnd } },
+      where: { status: "COMPLETED", paidAt: { gte: thisMonthWindow.start, lt: thisMonthWindow.end } },
     }),
     prisma.payment.aggregate({
       _sum: { amount: true },
-      where: { status: "COMPLETED", paidAt: { gte: lastMonthStart, lte: lastMonthEnd } },
+      where: { status: "COMPLETED", paidAt: { gte: lastMonthWindow.start, lt: lastMonthWindow.end } },
     }),
     prisma.payment.aggregate({
       _sum: { amount: true },
-      where: { status: "COMPLETED", paidAt: { gte: thisQuarterStart, lte: thisQuarterEnd } },
+      where: { status: "COMPLETED", paidAt: { gte: thisQuarterWindow.start, lt: thisQuarterWindow.end } },
     }),
     prisma.payment.aggregate({
       _sum: { amount: true },

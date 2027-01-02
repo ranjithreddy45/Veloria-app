@@ -31,7 +31,7 @@ import { isHrOpsFlagOn } from "@/lib/hr-ops/server/flags";
 import { cashLimitCheck } from "@/lib/finance-ops/server/cash";
 import { refused } from "@/lib/finance-ops/server/refused";
 import { receiptDateAllowed } from "@/lib/finance-ops/checks";
-import { istDateKey } from "@/lib/home/ist";
+import { istDateKey, istDayWindow, istMonthWindow } from "@/lib/home/ist";
 import { fyForDate, periodForDate } from "@/lib/finance/ledger";
 import { HOLD_FACTS_SELECT, isHoldLapsed } from "@/lib/holds/lapsed-hold";
 import {
@@ -228,7 +228,7 @@ export async function getPaymentListTotals() {
     }
 
     const now = new Date();
-    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    const monthStart = istMonthWindow(now).start;
     // CRM venue scope: figures over the CRM's venues only ({} otherwise).
     const sw = await paymentScopeWhere(await venueScopeFor(session.user));
     const scoped = (where: Prisma.PaymentWhereInput) => withScope(where, sw);
@@ -1298,13 +1298,7 @@ export async function getPaymentStats() {
       return { success: false as const, error: "Insufficient permissions" };
     }
 
-    const now = new Date();
-    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const todayEnd = new Date(
-      now.getFullYear(),
-      now.getMonth(),
-      now.getDate() + 1
-    );
+    const today = istDayWindow(new Date());
 
     // CRM venue scope: figures over the CRM's venues only ({} otherwise).
     const scope = await venueScopeFor(session.user);
@@ -1317,7 +1311,7 @@ export async function getPaymentStats() {
           _sum: { amount: true },
           where: withScope<Prisma.PaymentWhereInput>({
             status: "COMPLETED",
-            paidAt: { gte: todayStart, lt: todayEnd },
+            paidAt: { gte: today.start, lt: today.end },
           }, psw),
         }),
         // Pending payments

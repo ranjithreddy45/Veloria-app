@@ -17,6 +17,7 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 import { prisma } from "@/lib/prisma";
 import { approvePaymentCancellation } from "./invoice-cancel.actions";
 import { postPaymentReceived } from "@/lib/finance/receivables";
+import { istDayWindow } from "@/lib/home/ist";
 
 const U = Date.now();
 let adminId: string;
@@ -111,5 +112,21 @@ describe("approvePaymentCancellation", () => {
     const invoice = await prisma.invoice.findUnique({ where: { id: invoiceId } });
     expect(Number(invoice?.paidAmount)).toBe(0);
     expect(Number(invoice?.balanceDue)).toBe(10000);
+  });
+
+  it.each([
+    ["due today (India)", 0, "SENT"],
+    ["due yesterday (India)", -1, "OVERDUE"],
+  ] as const)("an invoice %s goes back to the right status", async (_label, day, status) => {
+    await prisma.invoice.update({
+      where: { id: invoiceId },
+      data: { dueDate: istDayWindow(new Date(), day).start, status: "PARTIALLY_PAID", paidAmount: "4000", balanceDue: "6000" },
+    });
+    const p = await prisma.payment.create({
+      data: { invoiceId, amount: "4000", method: "CASH", status: "COMPLETED", receiptNumber: `RCP-CANCELTEST-${U}${day}`, paidAt: new Date() },
+      select: { id: true },
+    });
+    expect((await approvePaymentCancellation(p.id)).success).toBe(true);
+    expect((await prisma.invoice.findUnique({ where: { id: invoiceId } }))?.status).toBe(status);
   });
 });

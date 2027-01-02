@@ -4,6 +4,7 @@ import { auth } from "@/../auth";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
 import { hasPermission } from "@/lib/permissions";
+import { istDateOnly } from "@/lib/home/ist";
 import { ATTENDANCE_BASIS_DAYS, attendancePct, attendedDays } from "@/lib/hr/attendance-basis";
 
 async function requireUser() {
@@ -27,8 +28,10 @@ export async function getHrAnalytics(filters: AnalyticsFilters = {}) {
 
   const now = new Date();
   const yearStart = new Date(Date.UTC(now.getUTCFullYear(), 0, 1));
-  const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-  const nextMonthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
+  // India's month; the days it filters are saved at UTC midnight.
+  const today = istDateOnly(now);
+  const monthStart = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 1));
+  const nextMonthStart = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() + 1, 1));
   const twelveMonthsAgo = new Date(now); twelveMonthsAgo.setUTCFullYear(now.getUTCFullYear() - 1);
 
   const [

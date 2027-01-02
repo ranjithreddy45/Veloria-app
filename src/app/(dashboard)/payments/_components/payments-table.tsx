@@ -22,7 +22,7 @@ import { ListTab, ListTabs } from "@/components/ui/list-card";
 import { ReceiptIcon } from "lucide-react";
 import { RowTitle } from "@/components/ui/table";
 import { formatINR } from "@/lib/utils";
-import { istWallClock } from "@/lib/india-time";
+import { istTodayKey, istWallClock } from "@/lib/india-time";
 import { exportPayments } from "@/actions/export.actions";
 import { toCSV, downloadCSV } from "@/lib/csv-export";
 import { PaymentRowActions } from "./payment-row-actions";
@@ -244,7 +244,7 @@ function ExportButton() {
       const result = await exportPayments();
       if (result.success) {
         const csv = toCSV(result.data.headers, result.data.rows);
-        downloadCSV(`payments-${new Date().toISOString().split("T")[0]}.csv`, csv);
+        downloadCSV(`payments-${istTodayKey()}.csv`, csv);
         toast.success("Payments exported successfully");
       } else {
         toast.error(result.error);

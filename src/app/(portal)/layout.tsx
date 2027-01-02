@@ -5,6 +5,7 @@ import { Gem } from "lucide-react";
 import { PortalNav } from "./portal-nav";
 import { BrandLogo } from "@/components/layout/brand-logo";
 import { getPortalContracts } from "@/actions/contract.actions";
+import { istDayHasPassed } from "@/lib/india-time";
 
 export default async function PortalLayout({
   children,
@@ -17,10 +18,13 @@ export default async function PortalLayout({
     redirect("/sign-in");
   }
 
-  // H2: contracts awaiting the client's signature drive the nav badge.
+  // H2: contracts awaiting the client's signature drive the nav badge. One
+  // whose expiry day is over can't be signed, so it isn't waiting.
   const contracts = await getPortalContracts(session.user.id);
   const contractsAwaiting = contracts.filter(
-    (c) => c.status === "SENT" || c.status === "VIEWED"
+    (c) =>
+      (c.status === "SENT" || c.status === "VIEWED") &&
+      !(c.expiresAt && istDayHasPassed(c.expiresAt))
   ).length;
 
   return (

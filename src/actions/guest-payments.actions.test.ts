@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // ============================================================
 // Money and documents in staff preview follow the team's EFFECTIVE
@@ -7,8 +7,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // Prisma are mocked; getHostScope and the money rules are real.
 // ============================================================
 
-const { authMock, db } = vi.hoisted(() => ({
+const { authMock, contactIdsMock, db } = vi.hoisted(() => ({
   authMock: vi.fn(),
+  contactIdsMock: vi.fn(),
   db: {
     bookingCollaborator: { findMany: vi.fn() },
     booking: { findMany: vi.fn(), findFirst: vi.fn() },
@@ -22,7 +23,7 @@ const { authMock, db } = vi.hoisted(() => ({
 
 vi.mock("@/../auth", () => ({ auth: () => authMock() }));
 vi.mock("@/lib/prisma", () => ({ prisma: db, default: db }));
-vi.mock("@/lib/portal-identity", () => ({ getVerifiedContactIds: async () => [] }));
+vi.mock("@/lib/portal-identity", () => ({ getVerifiedContactIds: () => contactIdsMock() }));
 vi.mock("@/actions/payment.actions", () => ({ getPublicInvoiceForPayment: vi.fn() }));
 
 import { getGuestDocumentsScreen, getGuestPaymentsScreen } from "./guest-payments.actions";
@@ -47,6 +48,7 @@ function signIn(role: string, perms?: string[]) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  contactIdsMock.mockResolvedValue([]);
   db.bookingCollaborator.findMany.mockResolvedValue([]);
   db.booking.findMany.mockResolvedValue([]);
   db.booking.findFirst.mockResolvedValue(BOOKING);
@@ -95,5 +97,65 @@ describe("the documents screen in staff preview", () => {
     expect(db.contract.findMany).not.toHaveBeenCalled();
     expect(db.signatureRequest.findMany).not.toHaveBeenCalled();
     expect(db.salesQuotation.findMany).not.toHaveBeenCalled();
+  });
+});
+
+describe("a contract past its expiry day on the customer's documents screen", () => {
+  // 00:10 on 15 Jan in India, still 14 Jan in UTC.
+  const NOW = new Date("2027-01-14T18:40:00.000Z");
+  const EXPIRED_14_JAN = new Date("2027-01-13T18:30:00.000Z"); // 14 Jan at India midnight
+
+  const contract = (id: string, status: string, expiresAt: Date | null) => ({
+    id,
+    title: id,
+    status,
+    sentAt: new Date("2027-01-02T06:00:00.000Z"),
+    signedAt: null,
+    expiresAt,
+    contactId: "c_host",
+    booking: { eventName: "Reception" },
+  });
+
+  async function agreementsFor(...rows: ReturnType<typeof contract>[]) {
+    authMock.mockResolvedValue({ user: { id: "u_client", name: "Host", role: "CLIENT" } });
+    contactIdsMock.mockResolvedValue(["c_host"]);
+    db.booking.findMany.mockResolvedValue([BOOKING]);
+    db.contract.findMany.mockResolvedValue(rows);
+    return (await getGuestDocumentsScreen("b1"))?.agreements.map((a) => [a.id, a.status, a.statusLabel, a.hrefLabel]);
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("reads Expired with a View link once the day is over in India", async () => {
+    expect(
+      await agreementsFor(
+        contract("sent", "SENT", EXPIRED_14_JAN),
+        contract("viewed", "VIEWED", EXPIRED_14_JAN),
+        contract("viewed-utc-midnight", "VIEWED", new Date("2027-01-14T00:00:00.000Z"))
+      )
+    ).toEqual([
+      ["sent", "EXPIRED", "Expired", "View"],
+      ["viewed", "EXPIRED", "Expired", "View"],
+      ["viewed-utc-midnight", "EXPIRED", "Expired", "View"],
+    ]);
+  });
+
+  it("leaves a contract that expires today, has no expiry date or is signed as it is", async () => {
+    expect(
+      await agreementsFor(
+        contract("today", "VIEWED", new Date("2027-01-14T18:30:00.000Z")),
+        contract("no-expiry", "SENT", null),
+        contract("signed", "SIGNED", EXPIRED_14_JAN)
+      )
+    ).toEqual([
+      ["today", "VIEWED", "Waiting for signature", "Review & sign"],
+      ["no-expiry", "SENT", "Waiting for signature", "Review & sign"],
+      ["signed", "SIGNED", "Signed", "View"],
+    ]);
   });
 });

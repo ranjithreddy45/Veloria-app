@@ -11,6 +11,7 @@ import {
   type CallVibeWriteError,
 } from "@/lib/integrations/callvibe/write-client";
 import type { CallVibeCreds } from "@/lib/integrations/callvibe";
+import { istDateKey } from "@/lib/india-time";
 
 // ============================================================
 // CallVibe lead push — the job queue.
@@ -426,7 +427,7 @@ export async function resolveAssignee(
   return { warning: `Pushed unassigned: ${owner} isn't a CallVibe agent. Set a default assignee in the CallVibe settings.` };
 }
 
-const isoDate = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
+const isoDate = (d: Date | null) => (d ? istDateKey(d) : null);
 
 export async function pushContact(contactId: string, config: ActiveCallVibeConfig): Promise<PushOutcome> {
   const contact = await prisma.contact.findFirst({

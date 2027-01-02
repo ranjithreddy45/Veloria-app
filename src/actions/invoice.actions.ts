@@ -32,6 +32,7 @@ import { sendEmail } from "@/lib/email";
 import { invoiceSentEmail } from "@/lib/email-templates/invoice-sent";
 import { format } from "date-fns";
 import { INDIA_TZ, istWallClock } from "@/lib/india-time";
+import { istDayWindow, istMonthWindow } from "@/lib/home/ist";
 import { maybeConfirmBookingOnPayment } from "@/lib/sales/confirm-booking";
 import { draftInvoiceRights, mayDeleteDraft, mayEditDraft } from "@/lib/payments/draft-invoice-access";
 import { invoiceStatusForAmounts } from "@/lib/finance/quote-invoice-figures";
@@ -657,11 +658,10 @@ export async function markOverdue() {
       return { success: false as const, error: "Insufficient permissions" };
     }
 
-    const now = new Date();
-
     const result = await prisma.invoice.updateMany({
       where: {
-        dueDate: { lt: now },
+        // Overdue from the day after the due date, by India's calendar.
+        dueDate: { lt: istDayWindow(new Date()).start },
         status: { in: ["SENT", "PARTIALLY_PAID"] },
       },
       data: { status: "OVERDUE" },
@@ -838,9 +838,7 @@ export async function getInvoiceStats() {
       return { success: false as const, error: "Insufficient permissions" };
     }
 
-    const now = new Date();
-    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-    const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+    const month = istMonthWindow(new Date());
 
     // CRM venue scope: every figure over the CRM's venues only ({} otherwise).
     const scope = await venueScopeFor(session.user);
@@ -869,7 +867,7 @@ export async function getInvoiceStats() {
           _sum: { amount: true },
           where: withScope<Prisma.PaymentWhereInput>({
             status: "COMPLETED",
-            paidAt: { gte: monthStart, lte: monthEnd },
+            paidAt: { gte: month.start, lt: month.end },
           }, psw),
         }),
       ]);

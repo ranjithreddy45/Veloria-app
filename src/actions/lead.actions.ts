@@ -842,8 +842,7 @@ export async function updateLead(
     if (data.eventDate && eventDateChanged) {
       const ev = new Date(data.eventDate);
       const created = new Date(existing.createdAt);
-      const createdDay = new Date(created); createdDay.setHours(0, 0, 0, 0);
-      if (!Number.isNaN(ev.getTime()) && ev.getTime() < createdDay.getTime()) {
+      if (!Number.isNaN(ev.getTime()) && istDay(ev) < istDay(created)) {
         return { success: false as const, error: "Event date cannot be before the lead was created." };
       }
     }

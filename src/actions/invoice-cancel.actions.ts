@@ -19,6 +19,7 @@ import { revalidatePath } from "next/cache";
 import { hasPermission, ROLE_PERMISSIONS, type Permission } from "@/lib/permissions";
 import type { UserRole } from "@prisma/client";
 import { serialize, formatINR } from "@/lib/utils";
+import { istDayHasPassed } from "@/lib/india-time";
 import { logActivity } from "@/lib/activity-logger";
 import { notifyAwait } from "@/lib/notify";
 import { reverseReceivableEntry, reversePaymentEntry, reverseInvoiceRevisionAdjustments } from "@/lib/finance/receivables";
@@ -465,7 +466,7 @@ export async function approvePaymentCancellation(paymentId: string) {
       const paidPaise = Math.max(0, toPaise(Number(debited.paidAmount)));
       const totalPaise = toPaise(Number(debited.totalAmount));
       const balPaise = Math.max(0, totalPaise - paidPaise);
-      const pastDue = !!debited.dueDate && debited.dueDate < new Date();
+      const pastDue = !!debited.dueDate && istDayHasPassed(debited.dueDate);
       // Removing a payment can only ever move the invoice AWAY from PAID:
       //  - no money left  → SENT (or OVERDUE if past its due date)
       //  - money remains  → PARTIALLY_PAID (or OVERDUE if past due)
@@ -681,7 +682,7 @@ export async function refundPayment(paymentId: string, reason: string) {
       const paidPaise = Math.max(0, toPaise(Number(debited.paidAmount)));
       const totalPaise = toPaise(Number(debited.totalAmount));
       const balPaise = Math.max(0, totalPaise - paidPaise);
-      const pastDue = !!debited.dueDate && debited.dueDate < new Date();
+      const pastDue = !!debited.dueDate && istDayHasPassed(debited.dueDate);
       // Was the invoice FULLY settled before this refund? (prior paid = current + refunded)
       const wasFullyPaid = toPaise(Number(debited.paidAmount) + Number(payment.amount)) >= totalPaise - 1;
       // A refund moves the invoice off PAID:

@@ -14,8 +14,8 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const { db, tx, ordersCreate, authMock, notifyCustomerOfPayment } = vi.hoisted(() => ({
   db: {
-    invoice: { findUnique: vi.fn() },
-    payment: { create: vi.fn(), findUnique: vi.fn(), updateMany: vi.fn() },
+    invoice: { findUnique: vi.fn(), aggregate: vi.fn() },
+    payment: { create: vi.fn(), findUnique: vi.fn(), updateMany: vi.fn(), aggregate: vi.fn(), count: vi.fn() },
     finPeriod: { findUnique: vi.fn() },
     $transaction: vi.fn(),
   },
@@ -61,7 +61,7 @@ vi.mock("razorpay", () => ({
   },
 }));
 
-import { createPublicRazorpayOrder, recordPayment, verifyPaymentProof, verifyPublicRazorpayPayment, verifyRazorpayPayment } from "./payment.actions";
+import { createPublicRazorpayOrder, getPaymentListTotals, getPaymentStats, recordPayment, verifyPaymentProof, verifyPublicRazorpayPayment, verifyRazorpayPayment } from "./payment.actions";
 import { applyRazorpayCapture } from "@/lib/payments/apply-capture";
 import { HOLD_FACTS_SELECT } from "@/lib/holds/lapsed-hold";
 import { HOLD_WINDOW_CLOSED_CHECKOUT_ERROR } from "@/lib/holds/checkout-guard";
@@ -407,5 +407,32 @@ describe("Razorpay verify with a bad signature", () => {
     const res = await verifyRazorpayPayment({ ...bad, invoiceId: "inv-1" });
     expect(res).toEqual({ success: false, error: "Invalid payment signature" });
     expect(db.payment.updateMany).toHaveBeenCalledWith({ where: { razorpayOrderId: "order_paid", status: "PENDING" }, data: { status: "FAILED" } });
+  });
+});
+
+describe("this month and today are India's", () => {
+  it("at 1 am on the 1st in India: the month and the day have both just started", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-31T19:30:00Z"));
+    try {
+      authMock.mockResolvedValue({ user: { id: "u1", role: "ADMIN" } });
+      db.payment.aggregate.mockResolvedValue({ _sum: { amount: 0 } });
+      db.invoice.aggregate.mockResolvedValue({ _sum: { balanceDue: 0 } });
+      db.payment.count.mockResolvedValue(0);
+      const start = new Date("2026-12-31T18:30:00Z");
+
+      expect((await getPaymentListTotals()).success).toBe(true);
+      expect(db.payment.aggregate.mock.calls[1][0].where).toMatchObject({
+        OR: [{ paidAt: { gte: start } }, { paidAt: null, createdAt: { gte: start } }],
+      });
+
+      db.payment.aggregate.mockClear();
+      expect((await getPaymentStats()).success).toBe(true);
+      expect(db.payment.aggregate.mock.calls[0][0].where).toMatchObject({
+        paidAt: { gte: start, lt: new Date("2027-01-01T18:30:00Z") },
+      });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
