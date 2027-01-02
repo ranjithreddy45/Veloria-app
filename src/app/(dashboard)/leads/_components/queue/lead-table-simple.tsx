@@ -84,7 +84,11 @@ export function LeadTableSimple({
 
   return (
     <div className="@container">
-      <div className="overflow-x-auto">
+      {/* `relative`: text hidden for screen readers only (`sr-only`, e.g. the
+          owner's name on a narrow table) is positioned absolutely. Without a
+          positioned box here it anchors to the page instead, escapes this
+          scroll box, and the whole page scrolls sideways on a tablet. */}
+      <div className="relative overflow-x-auto">
         {/* Fixed columns: long names shorten inside their own column, so the
             table can never grow wider than its box on a laptop. */}
         <table className="w-full min-w-[720px] table-fixed border-collapse text-left">
