@@ -155,7 +155,7 @@ export function CrmHome({ data, firstName }: { data: CrmHomeData; firstName: str
       </div>
 
       <p className="text-meta text-muted-foreground">
-        Booked value and events count bookings confirmed this month (advance received). Collected counts payments
+        Booked value and events count each booking once, in the month its first advance came in, without GST. Collected counts payments
         received this month on your venues&apos; invoices. Targets are set by admins.
       </p>
     </div>

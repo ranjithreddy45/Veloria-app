@@ -35,7 +35,8 @@ export type DashboardFullData = {
   kpis: {
     cashCollected: {
       amount: number;
-      changePercent: number;
+      /** Against the same days of last month; null = nothing then to compare with. */
+      changePercent: number | null;
     };
     /**
      * Sold this month: bookings counted in the month of their FIRST advance,
@@ -47,7 +48,8 @@ export type DashboardFullData = {
       count: number;
       /** Of `count`: paid invoices with no lead behind them, so not in the leads list it opens. */
       noLead: number;
-      changePercent: number;
+      /** Against the same days of last month; null = nothing then to compare with. */
+      changePercent: number | null;
     };
     openLeads: {
       count: number;
@@ -406,6 +408,9 @@ export async function getDashboardFullData(): Promise<Serialized<DashboardFullDa
   const week = istWeekWindow(now);
   const month = istMonthWindow(now);
   const lastMonth = istMonthWindow(now, -1);
+  // The change on last month compares the same stretch of both: two days of
+  // January against all of December would read as a collapse every 1st.
+  const lastMonthSoFar = { start: lastMonth.start, end: new Date(Math.min(lastMonth.end.getTime(), lastMonth.start.getTime() + (now.getTime() - month.start.getTime()))) };
   const trendStart = istStartOfMonth(subMonths(nowIst, 11));
 
   const todayFormatted = new Intl.DateTimeFormat("en-IN", {
@@ -441,9 +446,9 @@ export async function getDashboardFullData(): Promise<Serialized<DashboardFullDa
     leaderboardRes,
     pendingProofsList,
   ] = await Promise.all([
-    // 1. Cash collected this month and last
+    // 1. Cash collected this month, and by the same point of last month
     prisma.payment.aggregate({ _sum: { amount: true }, where: received(month) }),
-    prisma.payment.aggregate({ _sum: { amount: true }, where: received(lastMonth) }),
+    prisma.payment.aggregate({ _sum: { amount: true }, where: received(lastMonthSoFar) }),
 
     // 2. Every booking's first advance on record: "Sold" this month, last
     // month, in the trend and by occasion all come from this one read.
@@ -533,7 +538,7 @@ export async function getDashboardFullData(): Promise<Serialized<DashboardFullDa
   const soldIn = (start: Date, end: Date) => closedLeads(allAdvances, start, end);
   const soldValue = (xs: readonly Advance[]) => Math.round(xs.reduce((n, a) => n + a.value, 0));
   const soldThis = soldIn(month.start, month.end);
-  const soldLast = soldIn(lastMonth.start, lastMonth.end);
+  const soldLast = soldIn(lastMonthSoFar.start, lastMonthSoFar.end);
 
   const wonToday = weekWonEvents.filter((e) => e.eventDate >= day.start && e.eventDate < day.end);
   const bookingsToday = weekBookings.filter((b) => b.date >= day.start && b.date < day.end).length;
@@ -710,13 +715,13 @@ export async function getDashboardFullData(): Promise<Serialized<DashboardFullDa
     kpis: {
       cashCollected: {
         amount: cashThis,
-        changePercent: changePct(cashThis, cashLast),
+        changePercent: cashLast > 0 ? changePct(cashThis, cashLast) : null,
       },
       sold: {
         amount: soldValue(soldThis),
         count: soldThis.length,
         noLead: soldThis.filter((a) => !a.leadId).length,
-        changePercent: changePct(soldValue(soldThis), soldValue(soldLast)),
+        changePercent: soldLast.length > 0 ? changePct(soldValue(soldThis), soldValue(soldLast)) : null,
       },
       openLeads: {
         count: openLeadsCount,

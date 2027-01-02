@@ -51,16 +51,24 @@ export function TargetTrendCard({ target, data, canOpen, onPlan, className }: { 
     if (to) router.push(to);
   };
 
-  const title = target ? `${target.month} target` : "Sold and collected";
+  const title = target ? "Gross sales target" : "Sold and collected";
 
   return (
     <section id="target" aria-label={title} className={cn("flex min-w-0 scroll-mt-24 flex-col rounded-[22px] border border-border bg-card p-4 shadow-card sm:p-6", className)}>
       {target ? (
         <TargetHead target={target} title={title} canOpenLeads={canOpen.leads} onPlan={onPlan} />
       ) : (
-        <div className="min-w-0">
-          <h2 className="text-lede font-bold tracking-[-0.015em] text-foreground">{title}</h2>
-          <p className="mt-0.5 text-body text-muted-foreground">By month</p>
+        <div className="flex items-start justify-between gap-4">
+          <div className="min-w-0">
+            <h2 className="text-lede font-bold tracking-[-0.015em] text-foreground">{title}</h2>
+            <p className="mt-0.5 text-body text-muted-foreground">By month</p>
+          </div>
+          {onPlan && (
+            <button type="button" onClick={onPlan} className={`${TEXT_LINK} shrink-0 whitespace-nowrap`}>
+              Game plan
+              <ArrowUpRight className="size-4" aria-hidden />
+            </button>
+          )}
         </div>
       )}
 
@@ -168,7 +176,7 @@ function TargetHead({ target, title, canOpenLeads, onPlan }: { target: TargetSum
           </div>
           <div className="min-w-0">
             <div className="flex items-center gap-0.5">
-              <h2 className="truncate text-body font-medium text-muted-foreground">{team ? title : `Your ${title}`}</h2>
+              <h2 className="truncate text-body font-medium text-muted-foreground">{team ? title : "Your sales target"}</h2>
               <Popover>
                 <PopoverTrigger aria-label="How the target is counted" className={`-my-2 flex size-9 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:text-foreground ${FOCUS}`}>
                   <Info className="size-4" aria-hidden />

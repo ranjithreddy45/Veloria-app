@@ -3,7 +3,7 @@ import { advanceReachedAt } from "@/lib/crm/advances";
 import { CLOSE_LIST_SIZE, closeToday, type CloseItem } from "@/lib/crm/close-today";
 import { wonWithoutPayment } from "@/lib/crm/daily-sales-report.server";
 import { pipelineOf, type OpenLead, type Pipeline } from "@/lib/crm/game-plan";
-import { istDayOfMonth, istMonthOf, istMonthWindow } from "@/lib/crm/ist-month";
+import { istDayKey, istDayOfMonth, istMonthOf, istMonthWindow } from "@/lib/crm/ist-month";
 import { lastContacts } from "@/lib/crm/lead-queue.server";
 import { sumMonth } from "@/lib/crm/lead-team";
 import { rankRace, type Racer } from "@/lib/crm/sales-race";
@@ -85,7 +85,7 @@ async function loadCloseToday(userId: string, now: Date): Promise<SalesGame["clo
   return close && { ...close, items: close.items.map(({ id, name, phone, quoteTotal, step, reasons, score }) => ({ id, name, phone, quoteTotal, step, reasons, score })) };
 }
 
-type Owner = string | { in: string[] };
+type Owner = string | { in: string[] } | { not: null };
 
 /**
  * The open leads these people hold whose advance is not in yet, with each
@@ -108,7 +108,7 @@ async function openLeadFacts(owner: Owner) {
     prisma.salesQuotation.findMany({
       where: { leadId: { in: leads.map((l) => l.id) }, status: { in: ["APPROVED", "SENT", "CONVERTED"] }, supersededById: null },
       orderBy: { createdAt: "asc" },
-      select: { leadId: true, invoiceId: true, grandTotal: true, taxAmount: true, approvedAt: true, sentAt: true },
+      select: { id: true, leadId: true, invoiceId: true, grandTotal: true, taxAmount: true, approvedAt: true, sentAt: true },
     }),
   ]);
   // The advance is in: closed, even if nobody has marked the lead Won yet.
@@ -128,12 +128,21 @@ async function openLeadFacts(owner: Owner) {
         ...l,
         name: `${l.contact.firstName} ${l.contact.lastName ?? ""}`.trim() || l.title,
         lastContactAt: called && (!l.lastTouchedAt || called > l.lastTouchedAt) ? called : l.lastTouchedAt,
+        quoteId: q?.id ?? null,
         quoteTotal: q ? Number(q.grandTotal) : null,
         /** Without GST, the way a target counts it. */
         quoteValue: q ? Math.max(0, Number(q.grandTotal) - Number(q.taxAmount)) : null,
         quotedAt: q?.sentAt ?? q?.approvedAt ?? null,
       };
     });
+}
+
+/** Open leads with a quotation out and no advance in yet: one person's, or (null) everyone's. The dashboard's "View plan". */
+export async function loadOpenQuotes(ownerId: string | null, now: Date = new Date()): Promise<{ leadId: string; quoteId: string; name: string; ownerId: string | null; value: number }[]> {
+  const leads = await openLeadFacts(ownerId ?? { not: null });
+  // An event whose day has passed cannot be won any more.
+  const today = istDayKey(now);
+  return (leads ?? []).flatMap((l) => (l.quoteId && l.quoteValue && (!l.eventDate || istDayKey(l.eventDate) >= today) ? [{ leadId: l.id, quoteId: l.quoteId, name: l.name, ownerId: l.assignedToId, value: l.quoteValue }] : []));
 }
 
 async function loadClose(

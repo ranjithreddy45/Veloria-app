@@ -908,6 +908,7 @@ model SalesTarget {
   month        Int // 1-12
   bookings     Int       @default(0)
   bookingValue Decimal   @default(0) @db.Decimal(14, 2)
+  marginTarget Decimal?  @db.Decimal(14, 2) // margin to earn, without GST; null = none set
   achieved     Decimal?  @db.Decimal(14, 2) // typed by a manager; null = count the Won leads
   achievedAt   DateTime? // when it was typed
   setById      String?

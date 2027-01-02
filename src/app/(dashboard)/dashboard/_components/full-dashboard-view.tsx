@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { ArrowUpRight, CalendarDays, ChevronDown, LayoutDashboard, LayoutGrid, MoonStar, Sun, Sunrise, TrendingUp, Trophy, Wallet, Zap } from "lucide-react";
+import { ArrowUpRight, CalendarDays, Ellipsis, LayoutDashboard, LayoutGrid, MoonStar, Sun, Sunrise, TrendingUp, Trophy, Wallet } from "lucide-react";
 import { Tabs as TabsPrimitive } from "radix-ui";
 import type { DashboardFullData } from "@/actions/dashboard-full.actions";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -14,15 +14,17 @@ import type { CollectionsData } from "@/lib/finance/collections.server";
 import type { MarginSummary } from "@/lib/finance/sales-margin";
 import { cn } from "@/lib/utils";
 import type { Racer } from "@/lib/crm/sales-race";
+import { sideGoal, type TargetHeroData } from "@/lib/crm/target-hero";
 import { AttentionList, openingRows, type AttentionData } from "./attention-list";
 import { EventsCard, HallGrid, useEventDay, WeekStrip } from "./events-panel";
-import { Figures } from "./figures";
+import { KpiCards } from "./kpi-cards";
 import { leadsHref, type DashboardLinks } from "./links";
 import { OverdueCard, ProofsCard } from "./money-lists";
 import { FOCUS, OUTLINE_BUTTON } from "./parts";
 import { RaceMini } from "./race-mini";
 import { EventTypesCard, PipelineCard, TrendCard } from "./sales-charts";
 import type { TargetSummary } from "./target-card";
+import { TargetHero } from "./target-hero";
 import { TargetTrendCard } from "./target-trend-card";
 import { UpNextCard } from "./up-next-card";
 
@@ -31,10 +33,10 @@ import { UpNextCard } from "./up-next-card";
 // answers "where are we, and what needs me"; everything slower sits one tab
 // away under its own name instead of further down one long page.
 //
-// Overview follows the owner's Combined layout (Focus + Performance, 31 Dec
-// 2026): the next thing to do, the target with sold and collected, the work
-// queue, the race's first three, the day's schedule, then the month's figures
-// in one strip. On a phone the target comes straight after "Up next".
+// Overview follows the owner's Targets design (2 Jan 2027): the month's target
+// for the company, a salesperson or a venue, the company's figures, then the
+// Combined layout's cards: the next thing to do, sold and collected, the work
+// queue, the race's first three and the day's schedule.
 //
 // The open tab is in the address (?tab=sales), so Back returns to it and it can
 // be sent to someone. A tab this person has nothing in is not shown.
@@ -62,9 +64,11 @@ interface Props {
   canOpen: DashboardLinks;
   /** null = this person sees no collections. */
   collections: CollectionsData | null;
-  /** null = this person does not see the margin. */
+  /** Only when there is no target card to carry it. */
   margin: MarginSummary | null;
   attention: AttentionData;
+  /** The target card; null = this person may not open leads, or it could not be read. */
+  hero: TargetHeroData | null;
   /** null = no target to show. */
   target: TargetSummary | null;
   /** The game plan, who needs a push, and a salesperson's own "Close today". */
@@ -86,12 +90,15 @@ function greetingFor(asOf: string) {
   return hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
 }
 
-export function FullDashboardView({ data, quickActions, canOpen, collections, margin, attention, target, sales, money, team, teamSections, racers, children }: Props) {
+export function FullDashboardView({ data, quickActions, canOpen, collections, margin, attention, hero, target, sales, money, team, teamSections, racers, children }: Props) {
   // "Up next" walks the list the work queue opens on.
   const upNext = React.useMemo(() => openingRows(attention), [attention]);
   const hasQueue = upNext.lists > 0;
   const hasRace = !!team && (racers.length > 0 || data.velosLeaderboard.length > 0);
   const eventDay = useEventDay(data);
+  // The sales target sits in the card below only while the one on top counts margin; never twice.
+  const heroOnSales = !!hero && sideGoal(target?.team ?? hero.manager ? hero.company : (hero.people.find((p) => p.id === hero.viewerId) ?? hero.company)).kind === "sales";
+  const belowTarget = heroOnSales ? null : target;
   // A role that may not see hall bookings gets no hall rows from the server.
   const showHalls = data.hallOccupancy.length > 0;
   const tabs: TabSpec[] = [
@@ -101,7 +108,7 @@ export function FullDashboardView({ data, quickActions, canOpen, collections, ma
       short: "Overview",
       title: `${greetingFor(data.asOf)}, ${data.user.name.trim().split(/\s+/)[0]}`,
       action: "/leads/new",
-      sections: [...(hasQueue ? ([["upnext", "Up next"]] as [string, string][]) : []), ["target", target ? `${target.month} target` : "Sold and collected"], ["attention", "Work queue"], ...(hasRace ? ([["race-mini", "Team race"]] as [string, string][]) : []), ["events", "Schedule"], ["figures", "This month in figures"]],
+      sections: [...(hero ? ([["mission", `${hero.month} target`]] as [string, string][]) : []), ["figures", "Company overview"], ...(hasQueue ? ([["upnext", "Up next"]] as [string, string][]) : []), ["target", belowTarget ? "Gross sales target" : "Sold and collected"], ["attention", "Work queue"], ...(hasRace ? ([["race-mini", "Team race"]] as [string, string][]) : []), ["events", "Schedule"]],
     },
     { key: "sales", label: "Sales", short: "Sales", title: "Sales overview", action: "/leads/new", sections: [...(sales ? ([["plan", "Game plan"]] as [string, string][]) : []), ["pipeline", "Lead pipeline"], ["event-types", "Sold by event type"]] },
     { key: "events", label: "Events & halls", short: "Events", title: "Events & halls", action: "/site-visits", sections: [["week", "The week"], ["events", "Events of the day"], ...(showHalls ? ([["halls", "Hall occupancy"]] as [string, string][]) : [])] },
@@ -149,47 +156,6 @@ export function FullDashboardView({ data, quickActions, canOpen, collections, ma
 
   return (
     <TabsPrimitive.Root value={current.key} onValueChange={(v) => open(v as TabKey)} className="flex w-full min-w-0 flex-col gap-5">
-      {/* One row (owner's design). On a phone the heading is smaller and may
-          take two lines beside the buttons, not a row above them; from a tablet
-          up the buttons drop below a heading that does not fit beside them. */}
-      <header className="flex items-end justify-between gap-x-2.5 gap-y-3 sm:flex-wrap sm:gap-x-4">
-        <div className="min-w-0 max-sm:flex-1">
-          <p className="flex items-center gap-1.5 text-body font-medium text-muted-foreground">
-            <DayIcon className="size-4 shrink-0 text-gold" aria-hidden />
-            <span className="truncate">{data.todayFormatted}</span>
-          </p>
-          <h1 className="large-title mt-1 text-[22px] leading-[1.15] text-foreground [overflow-wrap:anywhere] max-[379px]:text-[19px] sm:text-[34px] xl:text-[40px]">{current.title}</h1>
-        </div>
-        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
-          {others.length > 0 && (
-            <DropdownMenu>
-              <DropdownMenuTrigger aria-label="Quick actions" className={`${OUTLINE_BUTTON} !min-h-11 max-sm:w-10 max-sm:justify-center max-sm:px-0`}>
-                <Zap className="size-[18px] text-primary" aria-hidden />
-                <span className="hidden sm:inline">Quick actions</span>
-                <ChevronDown className="size-4 text-muted-foreground max-sm:hidden" aria-hidden />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-64">
-                {others.map((a) => {
-                  const mod = resolveModule(a.module ?? a.href);
-                  return (
-                    <DropdownMenuItem key={a.href} asChild className="min-h-12 gap-3">
-                      <Link href={a.href}>
-                        {mod ? <IconChip icon={MODULES[mod].icon} hue={MODULES[mod].hue} size="sm" tone="solid" /> : <ArrowUpRight className="size-4" aria-hidden />}
-                        <span className="flex min-w-0 flex-col">
-                          <span className="text-body font-semibold">{a.label}</span>
-                          {a.hint && <span className="text-detail text-muted-foreground">{a.hint}</span>}
-                        </span>
-                      </Link>
-                    </DropdownMenuItem>
-                  );
-                })}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          )}
-          {main && <MainAction action={main} />}
-        </div>
-      </header>
-
       <div className="flex items-stretch justify-between gap-1 border-b sm:gap-2 border-border">
         <TabsPrimitive.List aria-label="Dashboard" className="-mb-px flex min-w-0 overflow-x-auto [scrollbar-width:none] sm:gap-5">
           {tabs.map((t) => (
@@ -235,25 +201,79 @@ export function FullDashboardView({ data, quickActions, canOpen, collections, ma
         </DropdownMenu>
       </div>
 
+      {/* One row (owner's design): on a wide screen every shortcut is out, on a
+          smaller one the main one is and the rest sit behind the dots. */}
+      <div className="@container">
+      <header className="flex items-end justify-between gap-x-2.5 gap-y-3 sm:flex-wrap sm:gap-x-4">
+        <div className="min-w-0 max-sm:flex-1">
+          <p className="flex items-center gap-1.5 text-detail font-bold uppercase tracking-[0.09em] text-muted-foreground max-sm:tracking-[0.04em]">
+            <DayIcon className="size-4 shrink-0 text-gold" aria-hidden />
+            <span className="truncate">{data.todayFormatted}</span>
+          </p>
+          <h1 className="large-title mt-1 text-[22px] leading-[1.15] text-foreground [overflow-wrap:anywhere] max-[379px]:text-[19px] sm:text-[34px] xl:text-[38px]">
+            {current.title}
+            {tab === "overview" && <span aria-hidden className="text-gold">.</span>}
+          </h1>
+        </div>
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
+          {main && <MainAction action={main} />}
+          {others.map((a) => {
+            const mod = resolveModule(a.module ?? a.href);
+            const Icon = mod ? MODULES[mod].icon : ArrowUpRight;
+            return (
+              <Link key={a.href} href={a.href} title={a.hint} className={`${OUTLINE_BUTTON} !min-h-11 whitespace-nowrap shadow-sm @max-[1119px]:hidden`}>
+                <Icon className={`size-[18px] ${ACTION_INK[a.href] ?? "text-primary"}`} aria-hidden />
+                {a.label}
+              </Link>
+            );
+          })}
+          {others.length > 0 && (
+            <DropdownMenu>
+              <DropdownMenuTrigger aria-label="Quick actions" className={`${OUTLINE_BUTTON} !min-h-11 w-11 justify-center px-0 @min-[1120px]:hidden`}>
+                <Ellipsis className="size-5" aria-hidden />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-64">
+                {others.map((a) => {
+                  const mod = resolveModule(a.module ?? a.href);
+                  return (
+                    <DropdownMenuItem key={a.href} asChild className="min-h-12 gap-3">
+                      <Link href={a.href}>
+                        {mod ? <IconChip icon={MODULES[mod].icon} hue={MODULES[mod].hue} size="sm" tone="solid" /> : <ArrowUpRight className="size-4" aria-hidden />}
+                        <span className="flex min-w-0 flex-col">
+                          <span className="text-body font-semibold">{a.label}</span>
+                          {a.hint && <span className="text-detail text-muted-foreground">{a.hint}</span>}
+                        </span>
+                      </Link>
+                    </DropdownMenuItem>
+                  );
+                })}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+        </div>
+      </header>
+      </div>
+
       <Panel value="overview">
-        {/* On a phone, in the page's own order: up next, the target, the queue, the race, the schedule, the figures. */}
+        {hero && <TargetHero data={hero} chase={target?.chase ?? null} onRace={teamSections.some(([id]) => id === "race") ? () => open("team", "race") : undefined} />}
+        <KpiCards data={data} collections={collections} margin={hero ? null : margin} canOpen={canOpen} />
+        {/* On a phone, in the page's own order: up next, the queue, sold and collected, the race, the schedule. */}
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
           {hasQueue && (
-            <div className="grid min-w-0 lg:col-span-7">
+            <div className="grid min-w-0 max-lg:order-1 lg:col-span-7">
               <UpNextCard className="h-full" rows={upNext.rows} total={upNext.total} viewerId={data.user.id} today={data.days.today} canOpenLeads={canOpen.leads} moreHref={canOpen.leads && attention.followups ? leadsHref({ due: "waiting", owner: attention.startWith }) : null} />
             </div>
           )}
-          <div className={cn("grid min-w-0", hasQueue ? "lg:col-span-5" : "lg:col-span-12")}>
-            <TargetTrendCard className="h-full" target={target} data={data} canOpen={canOpen} onPlan={target && canOpen.leads && sales ? () => open("sales", "plan") : undefined} />
+          <div className={cn("grid min-w-0 max-lg:order-3", hasQueue ? "lg:col-span-5" : "lg:col-span-12")}>
+            <TargetTrendCard className="h-full" target={belowTarget} data={data} canOpen={canOpen} onPlan={canOpen.leads && sales ? () => open("sales", "plan") : undefined} />
           </div>
-          <div className="min-w-0 lg:col-span-7">
+          <div className="min-w-0 max-lg:order-2 lg:col-span-7">
             <AttentionList data={attention} viewerId={data.user.id} today={data.days.today} />
           </div>
-          <div className="flex min-w-0 flex-col gap-5 lg:col-span-5">
+          <div className="flex min-w-0 flex-col gap-5 max-lg:order-4 lg:col-span-5">
             {hasRace && <RaceMini racers={racers} velos={data.velosLeaderboard} viewerId={data.user.id} canOpen={canOpen} onStandings={() => open("team", teamSections.some(([id]) => id === "race") ? "race" : "velos")} />}
             <EventsCard value={eventDay} canOpen={canOpen} limit={3} title="Schedule" picker slots={quickActions.some((a) => a.href === "/availability")} className="flex-1" />
           </div>
-          <Figures data={data} collections={collections} margin={margin} canOpen={canOpen} row className="lg:col-span-12" />
         </div>
       </Panel>
 
@@ -306,6 +326,13 @@ function Panel({ value, children }: { value: TabKey; children: React.ReactNode }
   );
 }
 
+/** Each shortcut's own colour, as in the design. */
+const ACTION_INK: Readonly<Record<string, string>> = {
+  "/quotations/new": "text-violet-600 dark:text-violet-300",
+  "/payments": "text-emerald-600 dark:text-emerald-300",
+  "/site-visits": "text-orange-600 dark:text-orange-300",
+  "/availability": "text-blue-600 dark:text-blue-300",
+};
 const DAY_ICON: Readonly<Record<string, typeof Sun>> = { "Good morning": Sunrise, "Good afternoon": Sun, "Good evening": MoonStar };
 const TAB_ICON = { overview: LayoutDashboard, sales: TrendingUp, events: CalendarDays, finance: Wallet, team: Trophy } as const;
 
