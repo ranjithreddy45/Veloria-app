@@ -5,13 +5,14 @@ import { auth } from "@/../auth";
 import { hasPermission } from "@/lib/permissions";
 import { FEATURES } from "@/config/features";
 import { PageHeader } from "@/components/layout/page-header";
+import { istWallClock } from "@/lib/india-time";
 import { getMonthlySummary } from "@/actions/hr-report-attendance.actions";
 import { MonthlySummaryView } from "./_components/monthly-summary-view";
 
 export const metadata: Metadata = { title: "Attendance · Monthly summary" };
 
 function currentFyMonth(): { fy: string; month: number } {
-  const now = new Date();
+  const now = istWallClock(new Date());
   const y = now.getFullYear();
   const m = now.getMonth() + 1;
   const startYear = m >= 4 ? y : y - 1;

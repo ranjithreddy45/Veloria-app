@@ -20,6 +20,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table-classic";
 import { cn } from "@/lib/utils";
 import { COLLABORATOR_STATUS_LABEL, customerLabel } from "@/lib/customer-app/status-labels";
+import { INDIA_TZ } from "@/lib/india-time";
 import {
   revokeCollaboratorAsTeam,
   type TeamCollaboratorRow,
@@ -33,7 +34,7 @@ const STATUS_CLASS: Record<string, string> = {
 };
 
 function day(iso: string): string {
-  return new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+  return new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: INDIA_TZ });
 }
 
 interface Props {

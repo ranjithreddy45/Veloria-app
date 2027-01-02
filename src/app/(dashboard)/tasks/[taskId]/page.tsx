@@ -3,6 +3,7 @@ import type React from "react";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { format } from "date-fns";
+import { istWallClock } from "@/lib/india-time";
 import { PencilIcon, LinkIcon, ChevronRightIcon } from "lucide-react";
 
 import { getTask } from "@/actions/task.actions";
@@ -154,7 +155,7 @@ export default async function TaskDetailPage({ params }: TaskDetailPageProps) {
           {task.dueDate ? (
             <span className="flex flex-wrap items-center gap-2">
               <span className={cn(isOverdue && "font-medium text-destructive")}>
-                {format(new Date(task.dueDate), "dd MMM yyyy")}
+                {format(istWallClock(task.dueDate), "dd MMM yyyy")}
               </span>
               {isOverdue && <StatusPill label="Overdue" hue="red" size="xs" />}
             </span>
@@ -276,11 +277,11 @@ export default async function TaskDetailPage({ params }: TaskDetailPageProps) {
 
               <div className="grid grid-cols-2 gap-4 border-t border-border pt-4">
                 <Field label="Created" mono>
-                  {format(new Date(task.createdAt), "dd MMM yyyy, HH:mm")}
+                  {format(istWallClock(task.createdAt), "dd MMM yyyy, HH:mm")}
                 </Field>
                 {task.completedAt && (
                   <Field label="Completed" mono>
-                    {format(new Date(task.completedAt), "dd MMM yyyy, HH:mm")}
+                    {format(istWallClock(task.completedAt), "dd MMM yyyy, HH:mm")}
                   </Field>
                 )}
               </div>

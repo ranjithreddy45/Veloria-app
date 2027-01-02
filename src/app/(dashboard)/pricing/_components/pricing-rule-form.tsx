@@ -51,6 +51,7 @@ import {
 } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
 import { cn } from "@/lib/utils";
+import { istWallClock } from "@/lib/india-time";
 import { LOOK_BUTTON, LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
 
 // ============================================================
@@ -320,7 +321,7 @@ export function PricingRuleForm({ rule, venues }: PricingRuleFormProps) {
                                 )}
                               >
                                 {field.value ? (
-                                  format(new Date(field.value), "dd MMM yyyy")
+                                  format(istWallClock(field.value), "dd MMM yyyy")
                                 ) : (
                                   <span>Pick start date</span>
                                 )}
@@ -370,7 +371,7 @@ export function PricingRuleForm({ rule, venues }: PricingRuleFormProps) {
                                 )}
                               >
                                 {field.value ? (
-                                  format(new Date(field.value), "dd MMM yyyy")
+                                  format(istWallClock(field.value), "dd MMM yyyy")
                                 ) : (
                                   <span>Pick end date</span>
                                 )}

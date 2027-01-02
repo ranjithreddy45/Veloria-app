@@ -23,6 +23,7 @@ import {
   type SplitRow,
   type SplitTarget,
 } from "@/lib/payments/split-format";
+import { INDIA_TZ } from "@/lib/india-time";
 
 interface Props {
   target: SplitTarget;
@@ -48,7 +49,7 @@ const STATUS_LABEL: Record<SplitRow["status"], string> = {
 };
 
 function shortDate(iso: string): string {
-  return new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+  return new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: INDIA_TZ });
 }
 
 export function SplitPaymentsPanel({ target, canCreate, requesterName, variant = "portal", className }: Props) {

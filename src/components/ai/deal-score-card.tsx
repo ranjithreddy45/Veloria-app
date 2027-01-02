@@ -27,6 +27,7 @@ import {
 import { toast } from "sonner";
 import { aiScoreDeal } from "@/actions/ai.actions";
 import { cn } from "@/lib/utils";
+import { INDIA_TZ } from "@/lib/india-time";
 
 // ============================================================
 // Types
@@ -134,6 +135,7 @@ function formatScoredAt(date: string | Date | null | undefined): string {
   return new Intl.DateTimeFormat("en-IN", {
     day: "numeric",
     month: "short",
+    timeZone: INDIA_TZ,
   }).format(d);
 }
 

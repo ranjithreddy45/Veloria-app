@@ -4,6 +4,7 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { format } from "date-fns";
+import { istWallClock } from "@/lib/india-time";
 import {
   PauseIcon,
   PlayIcon,
@@ -257,14 +258,14 @@ export function EnrollmentsTable({
                       <TableCell className="text-muted-foreground text-sm">
                         {enrollment.nextExecuteAt
                           ? format(
-                              new Date(enrollment.nextExecuteAt),
+                              istWallClock(enrollment.nextExecuteAt),
                               "MMM d, yyyy HH:mm"
                             )
                           : "--"}
                       </TableCell>
                       <TableCell className="text-muted-foreground text-sm">
                         {format(
-                          new Date(enrollment.createdAt),
+                          istWallClock(enrollment.createdAt),
                           "MMM d, yyyy"
                         )}
                       </TableCell>

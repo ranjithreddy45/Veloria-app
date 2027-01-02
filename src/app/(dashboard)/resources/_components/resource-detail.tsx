@@ -48,6 +48,7 @@ import {
 import { RESOURCE_TYPE_LABELS, BOOKING_STATUS_COLORS } from "@/lib/constants";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { formatINR, formatDate, cn } from "@/lib/utils";
+import { istWallClock } from "@/lib/india-time";
 import { deallocateResource } from "@/actions/resource.actions";
 import { ListTabsList, ListTabsTrigger } from "@/components/ui/list-card";
 
@@ -147,7 +148,7 @@ function DeallocateButton({ allocationId }: { allocationId: string }) {
 const WEEKDAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 function CalendarView({ allocations }: { allocations: Allocation[] }) {
-  const [currentDate, setCurrentDate] = React.useState(new Date());
+  const [currentDate, setCurrentDate] = React.useState(() => istWallClock(new Date()));
 
   const monthStart = startOfMonth(currentDate);
   const monthEnd = endOfMonth(currentDate);
@@ -163,7 +164,7 @@ function CalendarView({ allocations }: { allocations: Allocation[] }) {
   };
 
   const getAllocationsForDay = (day: Date) => {
-    return allocations.filter((a) => isSameDay(new Date(a.date), day));
+    return allocations.filter((a) => isSameDay(istWallClock(a.date), day));
   };
 
   return (
@@ -204,7 +205,7 @@ function CalendarView({ allocations }: { allocations: Allocation[] }) {
           {/* Day cells */}
           {daysInMonth.map((day) => {
             const dayAllocations = getAllocationsForDay(day);
-            const isToday = isSameDay(day, new Date());
+            const isToday = isSameDay(day, istWallClock(new Date()));
 
             return (
               <div

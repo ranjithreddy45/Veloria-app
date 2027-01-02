@@ -22,6 +22,7 @@ import {
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { toCSV, downloadCSV } from "@/lib/csv-export";
+import { INDIA_TZ, istTodayKey } from "@/lib/india-time";
 import {
   cancelAdvance, closeAdvance, getAdvanceDetail,
   type AdvanceListRow, type AdvanceDetail,
@@ -115,7 +116,7 @@ export function AdvancesTable({ rows }: { rows: AdvanceListRow[] }) {
       r.employeeName, r.empCode, r.amount, r.monthlyInstallment, r.recovered,
       r.outstanding, r.status, startLabel(r), r.recoveryCount,
     ]);
-    downloadCSV(`salary-advances-${new Date().toISOString().slice(0, 10)}.csv`, toCSV(headers, data));
+    downloadCSV(`salary-advances-${istTodayKey()}.csv`, toCSV(headers, data));
   }
 
   // Status tabs and the search box only narrow what is drawn; the export and
@@ -279,7 +280,7 @@ export function AdvancesTable({ rows }: { rows: AdvanceListRow[] }) {
                             <TableCell className="font-mono text-detail">{rec.runId}</TableCell>
                             <TableCell className="text-right tabular-nums">{inr(rec.amount)}</TableCell>
                             <TableCell className="text-detail text-muted-foreground">
-                              {new Date(rec.createdAt).toLocaleDateString("en-IN")}
+                              {new Date(rec.createdAt).toLocaleDateString("en-IN", { timeZone: INDIA_TZ })}
                             </TableCell>
                           </TableRow>
                         ))}

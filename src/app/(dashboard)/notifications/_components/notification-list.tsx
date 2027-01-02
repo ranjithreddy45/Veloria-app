@@ -32,6 +32,7 @@ import {
   listToolClass,
 } from "@/components/ui/list-card";
 import { cn } from "@/lib/utils";
+import { istWallClock } from "@/lib/india-time";
 import {
   markAsRead,
   markAllAsRead,
@@ -455,7 +456,7 @@ export function NotificationList({
                       </span>
                       <span aria-hidden>&middot;</span>
                       <span>
-                        {format(new Date(notification.createdAt), "MMM d, yyyy 'at' h:mm a")}
+                        {format(istWallClock(notification.createdAt), "MMM d, yyyy 'at' h:mm a")}
                       </span>
                     </div>
 

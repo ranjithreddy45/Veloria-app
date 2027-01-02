@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { type ColumnDef } from "@tanstack/react-table";
 import { format } from "date-fns";
+import { istWallClock } from "@/lib/india-time";
 import {
   EyeIcon,
   MoreHorizontalIcon,
@@ -137,7 +138,7 @@ const columns: ColumnDef<LoyaltyAccountRow, unknown>[] = [
     ),
     cell: ({ row }) => (
       <span className="text-sm">
-        {format(new Date(row.original.createdAt), "dd MMM yyyy")}
+        {format(istWallClock(row.original.createdAt), "dd MMM yyyy")}
       </span>
     ),
   },

@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { signOffEventReadiness, revokeEventSignOff, type SignOffState } from "@/actions/event-signoff.actions";
+import { INDIA_TZ } from "@/lib/india-time";
 
 // The enforced human gate: an event can't go LIVE until someone signs off that
 // it's ready. Shows the current state + blocking gates, and the sign-off action.
@@ -51,7 +52,7 @@ export function SignOffPanel({ bookingId, initial, canManage }: { bookingId: str
           <div className="flex items-center justify-between">
             <p className="text-sm text-muted-foreground">
               Signed off{s.signedOffByName ? ` by ${s.signedOffByName}` : ""}
-              {s.signedOffAt ? ` on ${new Date(s.signedOffAt).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : ""}.
+              {s.signedOffAt ? ` on ${new Date(s.signedOffAt).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: INDIA_TZ })}` : ""}.
             </p>
             {canManage && (
               <Button size="sm" variant="ghost" className="gap-1.5" onClick={revoke} disabled={busy}>

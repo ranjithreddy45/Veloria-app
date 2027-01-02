@@ -33,6 +33,7 @@ import {
 } from "@/components/ui/table";
 import { BADGE_TYPE_LABELS } from "@/lib/constants";
 import { LOOK_BUTTON } from "@/lib/ui/workspace-look";
+import { INDIA_TZ } from "@/lib/india-time";
 
 export const metadata: Metadata = {
   title: "Vendor Performance Detail",
@@ -238,6 +239,7 @@ export default async function VendorPerformanceDetailPage({
                           day: "numeric",
                           month: "short",
                           year: "numeric",
+                          timeZone: INDIA_TZ,
                         })}
                       </p>
                     </div>
@@ -311,6 +313,7 @@ export default async function VendorPerformanceDetailPage({
                           day: "numeric",
                           month: "short",
                           year: "numeric",
+                          timeZone: INDIA_TZ,
                         }
                       )}
                     </p>

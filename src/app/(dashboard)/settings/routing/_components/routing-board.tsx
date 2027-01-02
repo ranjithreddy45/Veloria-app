@@ -23,6 +23,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { INDIA_TZ } from "@/lib/india-time";
 import {
   Select,
   SelectContent,
@@ -232,6 +233,7 @@ export function RoutingBoard({
                           {new Date(rep.lastSeenAt).toLocaleString("en-IN", {
                             dateStyle: "medium",
                             timeStyle: "short",
+                            timeZone: INDIA_TZ,
                           })}
                         </>
                       )}
@@ -370,6 +372,7 @@ export function RoutingBoard({
                   {new Date(dec.createdAt).toLocaleString("en-IN", {
                     dateStyle: "medium",
                     timeStyle: "short",
+                    timeZone: INDIA_TZ,
                   })}
                 </span>
               </div>

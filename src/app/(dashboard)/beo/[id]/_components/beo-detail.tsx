@@ -38,6 +38,7 @@ import {
 } from "@/components/ui/select";
 import { StatusPill, type Hue } from "@/components/shared/status-pill";
 import { LOOK_TITLE } from "@/lib/ui/workspace-look";
+import { INDIA_TZ } from "@/lib/india-time";
 import { HEAD_BUTTONS } from "@/app/(dashboard)/finance/_lib/look";
 import {
   updateBeo,
@@ -56,12 +57,12 @@ const SEVERITY_LABEL: Record<string, string> = { LOW: "Low", MEDIUM: "Medium", H
 function fmtDate(iso?: string | null): string {
   if (!iso) return "—";
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? "—" : d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+  return Number.isNaN(d.getTime()) ? "—" : d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric", timeZone: INDIA_TZ });
 }
 function fmtDateTime(iso?: string | null): string {
   if (!iso) return "—";
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? "—" : d.toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  return Number.isNaN(d.getTime()) ? "—" : d.toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: INDIA_TZ });
 }
 
 const SECTIONS: { key: keyof BeoDetail; label: string; placeholder: string }[] = [

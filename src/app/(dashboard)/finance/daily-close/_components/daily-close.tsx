@@ -19,6 +19,7 @@ import { shortRupees } from "@/lib/finance-ops/checks";
 import type { CloseRow, CloseView } from "@/lib/finance-ops/server/close";
 import { PHONE_TAPS } from "@/app/(dashboard)/finance/_lib/look";
 import { LOOK_CARD, LOOK_CARD_PAD, LOOK_ROW_NAME, LOOK_ROW_SUB } from "@/lib/ui/workspace-look";
+import { INDIA_TZ } from "@/lib/india-time";
 
 const ANSWER_TEXT: Record<string, string> = {
   ASK: "Asked",
@@ -272,7 +273,7 @@ function Import({ data }: { data: CloseView }) {
       title="Today's bank statement"
       description={
         <>
-          {data.lastImport ? `Last imported ${new Date(data.lastImport).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : "Nothing imported yet"}. Importing the same file twice adds nothing.
+          {data.lastImport ? `Last imported ${new Date(data.lastImport).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: INDIA_TZ })}` : "Nothing imported yet"}. Importing the same file twice adds nothing.
         </>
       }
     >

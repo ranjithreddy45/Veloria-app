@@ -20,6 +20,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { INDIA_TZ } from "@/lib/india-time";
 import { CheckCircle2, Siren } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -212,6 +213,7 @@ export function WarRoomBoard({ rows, warnMinutes, generatedAt }: WarRoomBoardPro
               {new Date(generatedAt).toLocaleTimeString("en-IN", {
                 hour: "2-digit",
                 minute: "2-digit",
+                timeZone: INDIA_TZ,
               })}
             </span>
             {" · countdown live"}

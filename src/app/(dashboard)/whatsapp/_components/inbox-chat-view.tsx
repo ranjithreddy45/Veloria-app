@@ -58,6 +58,7 @@ import { createLead, updateLeadStatus, updateLead, getAssignableUsers } from "@/
 import { MarkLostDialog, type LostAnswer } from "@/components/crm/mark-lost-dialog";
 import { MarkWonDialog } from "@/components/crm/mark-won-dialog";
 import { effectiveDue, formatFollowUp } from "@/lib/crm/follow-up-time";
+import { istWallClock } from "@/lib/india-time";
 import type { ConversationSummary } from "@/actions/whatsapp.actions";
 import type { LeadStatus } from "@prisma/client";
 
@@ -398,7 +399,7 @@ export function InboxChatView({ conversation, onBack, sessionSlot }: InboxChatVi
 
   // Group messages by date
   const groupedMessages = messages.reduce((acc, msg) => {
-    const dateStr = format(new Date(msg.sentAt), "dd MMM yyyy");
+    const dateStr = format(istWallClock(msg.sentAt), "dd MMM yyyy");
     if (!acc[dateStr]) acc[dateStr] = [];
     acc[dateStr].push(msg);
     return acc;
@@ -627,7 +628,7 @@ export function InboxChatView({ conversation, onBack, sessionSlot }: InboxChatVi
 
                       {/* Timestamp + status */}
                       <div className="absolute bottom-1.5 right-2.5 flex items-center justify-end gap-1 text-[10.5px] text-muted-foreground">
-                        <span>{format(new Date(msg.sentAt), "HH:mm")}</span>
+                        <span>{format(istWallClock(msg.sentAt), "HH:mm")}</span>
                         {msg.direction === "OUTBOUND" && (
                           <StatusIcon status={msg.status} />
                         )}

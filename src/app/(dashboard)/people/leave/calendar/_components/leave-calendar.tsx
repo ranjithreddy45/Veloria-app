@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { istWallClock } from "@/lib/india-time";
 import { LOOK_CARD, LOOK_CARD_TITLE } from "@/lib/ui/workspace-look";
 
 interface Leave {
@@ -64,7 +65,7 @@ export function LeaveCalendar({
         <h3 className={LOOK_CARD_TITLE}>{MONTHS[month]} {year}</h3>
         <div className="flex gap-1.5">
           <Button variant="outline" size="icon" className="size-8" onClick={() => go(-1)}><ChevronLeft className="size-4" /></Button>
-          <Button variant="outline" size="sm" onClick={() => { const now = new Date(); router.replace(`/people/leave/calendar?year=${now.getUTCFullYear()}&month=${now.getUTCMonth()}`); }}>Today</Button>
+          <Button variant="outline" size="sm" onClick={() => { const now = istWallClock(new Date()); router.replace(`/people/leave/calendar?year=${now.getFullYear()}&month=${now.getMonth()}`); }}>Today</Button>
           <Button variant="outline" size="icon" className="size-8" onClick={() => go(1)}><ChevronRight className="size-4" /></Button>
         </div>
       </div>

@@ -10,6 +10,7 @@ import { Face, ListTab, ListTabs } from "@/components/ui/list-card";
 import { RowOpen, RowTitle } from "@/components/ui/table";
 import { DataTable, DataTableColumnHeader } from "@/components/shared/data-table";
 import { LOOK_CARD_HEAD, LOOK_CARD_TITLE } from "@/lib/ui/workspace-look";
+import { INDIA_TZ } from "@/lib/india-time";
 import type { TrackingEventRow } from "@/schemas/email-tracking.schema";
 import { useRememberedState } from "@/hooks/use-remembered-state";
 
@@ -31,6 +32,7 @@ function formatDate(dateStr: string): string {
     year: "numeric",
     hour: "2-digit",
     minute: "2-digit",
+    timeZone: INDIA_TZ,
   }).format(new Date(dateStr));
 }
 

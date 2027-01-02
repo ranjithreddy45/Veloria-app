@@ -6,6 +6,7 @@ import { FileTextIcon } from "lucide-react";
 import { IconTile, ListBody, ListCard, ListFooter, ListSearch, ListTab, ListTabs, ListToolbar } from "@/components/ui/list-card";
 import { StatusPill } from "@/components/shared/status-pill";
 import { EmptyState } from "@/components/ui/empty-state";
+import { INDIA_TZ } from "@/lib/india-time";
 import {
   RowTitle,
   Table,
@@ -162,6 +163,7 @@ export function QuotationsTable({ rows: allRows }: { rows: QuotationListRow[] })
                         day: "numeric",
                         month: "short",
                         year: "numeric",
+                        timeZone: INDIA_TZ,
                       })}
                     </span>
                   )}
@@ -221,6 +223,7 @@ export function QuotationsTable({ rows: allRows }: { rows: QuotationListRow[] })
                         day: "numeric",
                         month: "short",
                         year: "numeric",
+                        timeZone: INDIA_TZ,
                       })
                     : "—"}
                 </TableCell>

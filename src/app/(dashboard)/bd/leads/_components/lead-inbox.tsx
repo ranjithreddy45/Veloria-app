@@ -82,6 +82,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { StatusPill } from "@/components/shared/status-pill";
 import { ReassignOwnerPopover } from "./reassign-owner-popover";
 import { acqCan } from "@/lib/acq/rbac";
+import { INDIA_TZ } from "@/lib/india-time";
 import { BD_PIPELINE_STAGES, bdStageMeta } from "@/lib/bd/pipeline";
 import { cn } from "@/lib/utils";
 import { useRememberedState } from "@/hooks/use-remembered-state";
@@ -251,11 +252,11 @@ function nextStepCopy(lead: {
       return { text: `Follow-up ${late === "just now" ? "due now" : `${late} late`}`, tone: "urgent" };
     }
     if (diffMs < 86400000) {
-      const t = new Date(at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+      const t = new Date(at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit", timeZone: INDIA_TZ });
       return { text: `Today ${t}`, tone: "warn" };
     }
     return {
-      text: new Date(at).toLocaleDateString(undefined, { day: "numeric", month: "short" }),
+      text: new Date(at).toLocaleDateString(undefined, { day: "numeric", month: "short", timeZone: INDIA_TZ }),
       tone: "plain",
     };
   }
@@ -273,7 +274,7 @@ function agoCopy(iso?: string | null): string | null {
   if (diff < 3600000) return "just now";
   if (diff < 86400000) return `${Math.floor(diff / 3600000)}h ago`;
   if (diff < 30 * 86400000) return `${Math.floor(diff / 86400000)}d ago`;
-  return new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+  return new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "short", timeZone: INDIA_TZ });
 }
 
 // ============================================================
@@ -967,7 +968,7 @@ function LeadRow({
               <span className="text-[12px] font-[610] leading-none">{next.text}</span>
               {lead.nextFollowupAt && (
                 <span className="text-[10.5px] leading-none opacity-75">
-                  {new Date(lead.nextFollowupAt).toLocaleDateString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
+                  {new Date(lead.nextFollowupAt).toLocaleDateString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: INDIA_TZ })}
                 </span>
               )}
             </div>

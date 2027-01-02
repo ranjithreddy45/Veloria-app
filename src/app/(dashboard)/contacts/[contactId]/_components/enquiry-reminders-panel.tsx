@@ -20,6 +20,7 @@ import {
   listCrmTasksFor, updateCrmTaskStatus, type CrmEntityTaskDTO,
 } from "@/actions/crm-task.actions";
 import { cn } from "@/lib/utils";
+import { istWallClock } from "@/lib/india-time";
 import { EnquiryScheduleDialog } from "./enquiry-schedule-dialog";
 
 const TYPE_STYLE: Record<string, { label: string; icon: typeof Phone; badge: string }> = {
@@ -118,7 +119,7 @@ export function EnquiryRemindersPanel({ contactId }: { contactId: string }) {
                     </div>
                     <p className="mt-1 truncate text-sm font-medium" title={t.title}>{t.title}</p>
                     <p className="text-xs text-muted-foreground">
-                      {format(due, "EEE dd MMM, h:mm a")}
+                      {format(istWallClock(due), "EEE dd MMM, h:mm a")}
                       {t.assigneeName && <> · {t.assigneeName}</>}
                     </p>
                   </div>

@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { INDIA_TZ } from "@/lib/india-time";
 import { RefreshCwIcon, PhoneIncoming } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -52,6 +53,7 @@ function formatWhen(iso: string): string {
       month: "short",
       hour: "2-digit",
       minute: "2-digit",
+      timeZone: INDIA_TZ,
     });
   } catch {
     return iso;

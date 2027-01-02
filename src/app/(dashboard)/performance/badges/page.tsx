@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/card";
 import { BADGE_TYPE_LABELS } from "@/lib/constants";
 import { LOOK_BUTTON } from "@/lib/ui/workspace-look";
+import { INDIA_TZ } from "@/lib/india-time";
 
 export const metadata: Metadata = {
   title: "Badges & Recognition",
@@ -145,6 +146,7 @@ export default async function BadgesPage() {
                           day: "numeric",
                           month: "short",
                           year: "numeric",
+                          timeZone: INDIA_TZ,
                         })}
                       </span>
                     </div>

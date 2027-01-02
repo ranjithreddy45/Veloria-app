@@ -5,6 +5,7 @@ import { type ColumnDef } from "@tanstack/react-table";
 import { DataTable, DataTableColumnHeader } from "@/components/shared/data-table";
 import { Badge } from "@/components/ui/badge";
 import { formatINR } from "@/lib/utils";
+import { INDIA_TZ } from "@/lib/india-time";
 
 // ============================================================
 // ForecastEntry Type
@@ -97,6 +98,7 @@ const columns: ColumnDef<ForecastEntry>[] = [
             day: "2-digit",
             month: "short",
             year: "numeric",
+            timeZone: INDIA_TZ,
           })}
         </span>
       );

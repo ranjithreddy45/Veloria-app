@@ -18,6 +18,7 @@ import { StatusPill } from "@/components/shared/status-pill";
 import { ClaimTrailDialog } from "@/components/hr/claim-trail-dialog";
 import { CLAIM_STATUS_HUE, CLAIM_STATUS_LABEL } from "@/lib/hr/claim-labels";
 import { PAYMENT_MODES, PAYMENT_MODE_LABEL, todayIst } from "@/lib/hr/claim-payment";
+import { INDIA_TZ } from "@/lib/india-time";
 import {
   markReimbursementPaid,
   scheduleReimbursementPayment,
@@ -30,7 +31,7 @@ const inr = (n: number) =>
   new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(n);
 const MONTHS = ["", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const when = (d: string | Date | null) =>
-  d ? new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short" }) : null;
+  d ? new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: INDIA_TZ }) : null;
 
 function fyOptions(): string[] {
   const now = new Date();
@@ -140,7 +141,7 @@ export function FinanceReimbursementsTable({ rows, canPay }: { rows: Row[]; canP
                   </TableCell>
                   <TableCell className="max-w-[240px] whitespace-normal">
                     <div className="text-body text-foreground">{r.title}</div>
-                    <div className="text-detail text-muted-foreground">{r.category} · {new Date(r.claimDate).toLocaleDateString("en-IN")}</div>
+                    <div className="text-detail text-muted-foreground">{r.category} · {new Date(r.claimDate).toLocaleDateString("en-IN", { timeZone: INDIA_TZ })}</div>
                   </TableCell>
                   <TableCell className="text-right font-semibold tabular-nums text-foreground">
                     {inr(r.amount)}

@@ -28,6 +28,7 @@ import { Badge } from "@/components/ui/badge";
 import { MetricStrip } from "@/components/ui/metric-strip";
 import { ListBody, ListCard, ListTab, ListTabs } from "@/components/ui/list-card";
 import { LOOK_LINK, LOOK_ROW_NAME, LOOK_ROW_SUB } from "@/lib/ui/workspace-look";
+import { INDIA_TZ } from "@/lib/india-time";
 import {
   Table,
   TableHeader,
@@ -68,7 +69,7 @@ const TYPE_LABEL: Record<string, string> = {
 
 function fmtDate(iso: string): string {
   const d = new Date(iso);
-  return d.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+  return d.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric", timeZone: INDIA_TZ });
 }
 
 interface Props {

@@ -10,6 +10,7 @@
 import { formatEventDay } from "@/lib/finance/event-day";
 import * as React from "react";
 import { format } from "date-fns";
+import { istWallClock } from "@/lib/india-time";
 import { FacetFilterRail, type FacetDef } from "@/components/shared/facet-filter-rail";
 import { ListTab, ListTabs } from "@/components/ui/list-card";
 import { InvoicesTable, type InvoiceRow, type InvoiceRowActions } from "./invoices-table";
@@ -62,7 +63,7 @@ export function InvoicesView({ data, actions }: { data: InvoiceRow[]; actions?: 
         key: "month",
         label: "Month",
         get: (inv) =>
-          inv.issueDate ? format(new Date(inv.issueDate), "MMM yyyy") : null,
+          inv.issueDate ? format(istWallClock(inv.issueDate), "MMM yyyy") : null,
         max: 8,
       },
       {

@@ -20,6 +20,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { StatusPill } from "@/components/shared/status-pill";
 import { formatINR } from "@/lib/utils";
 import type { TaxSummary } from "@/actions/finance-tax.actions";
+import { INDIA_TZ } from "@/lib/india-time";
 
 const STATUS_HUE: Record<string, "emerald" | "amber" | "blue" | "rose" | "slate"> = {
   PAID: "emerald",
@@ -132,7 +133,7 @@ export function TaxWorkspace({ summary, fiscalYears }: { summary: TaxSummary; fi
                             <span className="font-medium">{inv.invoiceNumber}</span>
                             <StatusPill label={statusWord(inv.status)} hue={STATUS_HUE[inv.status] ?? "slate"} size="sm" />
                           </div>
-                          <span className="text-meta text-muted-foreground">{new Date(inv.issueDate).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}</span>
+                          <span className="text-meta text-muted-foreground">{new Date(inv.issueDate).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric", timeZone: INDIA_TZ })}</span>
                         </TableCell>
                         <TableCell className="text-sm">
                           <div className="numeric">{inv.gstin ?? <span className="text-muted-foreground">Unregistered</span>}</div>

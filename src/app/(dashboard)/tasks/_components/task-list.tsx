@@ -4,6 +4,7 @@ import React from "react";
 import { useRouter } from "next/navigation";
 import { type ColumnDef } from "@tanstack/react-table";
 import { format } from "date-fns";
+import { istWallClock } from "@/lib/india-time";
 import {
   MoreHorizontalIcon,
   PencilIcon,
@@ -126,7 +127,7 @@ function getColumns(
 
         return (
           <span className={cn("numeric", isOverdue && "font-medium text-destructive")}>
-            {format(new Date(date), "dd MMM yyyy")}
+            {format(istWallClock(date), "dd MMM yyyy")}
           </span>
         );
       },

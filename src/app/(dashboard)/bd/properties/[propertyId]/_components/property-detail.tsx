@@ -39,6 +39,7 @@ import {
 } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { acqCan } from "@/lib/acq/rbac";
+import { INDIA_TZ } from "@/lib/india-time";
 
 // ============================================================
 // Types — matches getAcqProperty() serialized shape
@@ -134,6 +135,7 @@ function formatDate(value: string | null): string {
     year: "numeric",
     month: "short",
     day: "numeric",
+    timeZone: INDIA_TZ,
   });
 }
 

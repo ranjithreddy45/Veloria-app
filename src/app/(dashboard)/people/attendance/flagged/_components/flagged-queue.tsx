@@ -15,6 +15,7 @@ import {
 import { StatusPill, type Hue } from "@/components/shared/status-pill";
 import { EmptyState } from "@/components/ui/empty-state";
 import { cn } from "@/lib/utils";
+import { istWallClock } from "@/lib/india-time";
 import { PunchPhoto } from "../../_components/punch-details";
 import { reviewPunch, type FlaggedPunch, type AttendanceDecisionRow } from "@/actions/hr-attendance.actions";
 import { LOOK_CARD, LOOK_THEAD_ROW } from "@/lib/ui/workspace-look";
@@ -262,7 +263,7 @@ export function DecisionLog({ rows, byDecider }: { rows: AttendanceDecisionRow[]
           <tbody>
             {rows.slice(0, 100).map((r, i) => (
               <tr key={i} className={cn("border-t border-border", r.own && "bg-destructive/5")}>
-                <td className="whitespace-nowrap px-4 py-2.5 text-muted-foreground">{format(new Date(r.at), "d MMM, h:mm a")}</td>
+                <td className="whitespace-nowrap px-4 py-2.5 text-muted-foreground">{format(istWallClock(r.at), "d MMM, h:mm a")}</td>
                 <td className="px-4 py-2.5">{r.decider}</td>
                 <td className="px-4 py-2.5">{r.kind}</td>
                 <td className="px-4 py-2.5">{r.subject} <span className="text-muted-foreground">· {fmtUtcDate(r.date)}</span>{r.own && <span className="ml-1 font-medium text-destructive">(own)</span>}</td>

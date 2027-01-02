@@ -16,6 +16,7 @@ import {
 import { PageHeader } from "@/components/layout/page-header";
 import { PageHelp } from "@/lib/page-help";
 import { formatINR } from "@/lib/utils";
+import { istWallClock } from "@/lib/india-time";
 import { StatTile } from "@/components/ui/stat-tile";
 import { GenerateForecastButton } from "./_components/generate-forecast-button";
 import { ForecastDashboard } from "./_components/forecast-dashboard";
@@ -48,7 +49,7 @@ export default async function ForecastPage() {
   const venues = venuesResult.success ? venuesResult.data : [];
 
   // Find the next month forecast (first future entry)
-  const now = new Date();
+  const now = istWallClock(new Date());
   const currentMonthStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
 
   const futureEntries = entries.filter(
@@ -128,7 +129,8 @@ export default async function ForecastPage() {
         entries={entries}
         heatmapData={heatmapData}
         venues={venues}
-        currentYear={now.getFullYear()}
+        // The server's own year: the heatmap above was loaded for it, so the label must name it.
+        currentYear={new Date().getFullYear()}
       />
     </div>
   );

@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/table";
 import { LOOK_LINK, type LookTone } from "@/lib/ui/workspace-look";
 import { formatINR } from "@/lib/utils";
+import { INDIA_TZ } from "@/lib/india-time";
 
 export const metadata: Metadata = { title: "Public Quotes — Veloria Grand" };
 
@@ -42,6 +43,7 @@ function fmtDate(iso: string | null): string {
     day: "2-digit",
     month: "short",
     year: "numeric",
+    timeZone: INDIA_TZ,
   });
 }
 

@@ -12,6 +12,7 @@ import { Face, ListBody, ListCard, ListFooter, ListTab, ListTabs } from "@/compo
 import { ClaimDecisionDialog, type ClaimDecisionMode, type ClaimDecisionTarget } from "@/components/hr/claim-decision-dialog";
 import { ClaimTrailDialog } from "@/components/hr/claim-trail-dialog";
 import { CLAIM_STATUS_HUE, CLAIM_STATUS_LABEL } from "@/lib/hr/claim-labels";
+import { INDIA_TZ } from "@/lib/india-time";
 import { useRememberedState } from "@/hooks/use-remembered-state";
 import type { listReimbursements } from "@/actions/hr-reimbursement.actions";
 
@@ -124,7 +125,7 @@ export function ReimbursementsTable({ rows }: { rows: ReimbursementRow[] }) {
                     </TableCell>
                     <TableCell className="text-right tabular-nums"><b>{inr(r.amount)}</b></TableCell>
                     <TableCell className="text-detail text-muted-foreground">
-                      {new Date(r.claimDate).toLocaleDateString("en-IN")}
+                      {new Date(r.claimDate).toLocaleDateString("en-IN", { timeZone: INDIA_TZ })}
                     </TableCell>
                     <TableCell className="text-detail">
                       {awaiting ? (

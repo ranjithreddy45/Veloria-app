@@ -43,6 +43,7 @@ import type {
   ProfitabilityVenueOption,
 } from "@/actions/finance-profitability.actions";
 import { CARD_LOOK } from "@/app/(dashboard)/finance/_lib/look";
+import { istWallClock } from "@/lib/india-time";
 
 // ---------- helpers ----------
 
@@ -65,7 +66,8 @@ const PRESETS: { value: PresetKey; label: string }[] = [
   { value: "custom", label: "Custom range" },
 ];
 
-function presetRange(key: PresetKey, now = new Date()): { from: string; to: string } | null {
+// "Now" is India's, so the server and the browser pick the same preset.
+function presetRange(key: PresetKey, now = istWallClock(new Date())): { from: string; to: string } | null {
   const y = now.getFullYear();
   const m = now.getMonth();
   const fyStart = m >= 3 ? y : y - 1; // Indian FY: Apr → Mar

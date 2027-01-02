@@ -11,6 +11,7 @@ import { StatusPill } from "@/components/shared/status-pill";
 import { cn } from "@/lib/utils";
 import { getClaimAttachment, getClaimDetail, getClaimLegacyBill } from "@/actions/hr-reimbursement.actions";
 import { CLAIM_EVENT_LABEL, CLAIM_STATUS_HUE, CLAIM_STATUS_LABEL } from "@/lib/hr/claim-labels";
+import { INDIA_TZ } from "@/lib/india-time";
 
 // ============================================================
 // One claim, fully explained: the supporting bills (open in a new tab) and
@@ -24,7 +25,7 @@ const inr = (n: number) =>
   new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(n);
 
 const when = (d: string | Date) =>
-  new Date(d).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
+  new Date(d).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: INDIA_TZ });
 
 function openDataUrl(dataUrl: string, fileName: string) {
   try {
@@ -145,7 +146,7 @@ export function ClaimTrailDialog({
                 <div className="min-w-0">
                   <div className="text-body font-medium">{detail.title}</div>
                   <div className="text-detail text-muted-foreground">
-                    Claim date {new Date(detail.claimDate).toLocaleDateString("en-IN")}
+                    Claim date {new Date(detail.claimDate).toLocaleDateString("en-IN", { timeZone: INDIA_TZ })}
                     {detail.note ? ` · ${detail.note}` : ""}
                   </div>
                 </div>

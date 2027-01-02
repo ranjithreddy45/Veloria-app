@@ -15,6 +15,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { cn } from "@/lib/utils";
 import { LOOK_TOOL } from "@/lib/ui/workspace-look";
 import { format } from "date-fns";
+import { istWallClock } from "@/lib/india-time";
 
 // ── Range options ────────────────────────────────────────────────────────────
 const RANGE_OPTIONS = [
@@ -27,7 +28,7 @@ const RANGE_OPTIONS = [
 
 /** Derive a short period suffix like "· Sep 2026" to show inside the pill */
 function periodSuffix(rangeKey: string, from: string, to: string): string {
-  const now = new Date();
+  const now = istWallClock(new Date());
   if (rangeKey === "day")    return `· ${format(now, "d MMM yyyy")}`;
   if (rangeKey === "week")   return `· ${format(now, "MMM yyyy")}`;
   if (rangeKey === "month")  return `· ${format(now, "MMM yyyy")}`;
@@ -37,8 +38,8 @@ function periodSuffix(rangeKey: string, from: string, to: string): string {
   }
   if (rangeKey === "custom" && from) {
     try {
-      const f = format(new Date(from), "d MMM");
-      const t = to ? format(new Date(to), "d MMM") : "…";
+      const f = format(istWallClock(from), "d MMM");
+      const t = to ? format(istWallClock(to), "d MMM") : "…";
       return `· ${f} – ${t}`;
     } catch { return ""; }
   }

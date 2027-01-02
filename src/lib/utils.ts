@@ -48,12 +48,18 @@ export function serialize<T>(data: T): Serialized<T> {
   )) as Serialized<T>;
 }
 
+// India's day and time, whatever machine formats it: the server runs on UTC,
+// so without a fixed zone it named the day before for anything saved at India
+// midnight, and the browser then changed the text (src/lib/india-time.ts).
+const INDIA_TZ = "Asia/Kolkata";
+
 export function formatDate(date: Date | string | null | undefined): string {
   if (!date) return "--";
   return new Intl.DateTimeFormat("en-IN", {
     day: "2-digit",
     month: "short",
     year: "numeric",
+    timeZone: INDIA_TZ,
   }).format(new Date(date));
 }
 
@@ -68,5 +74,6 @@ export function formatDateTime(date: Date | string | null | undefined): string {
     hour: "numeric",
     minute: "2-digit",
     hour12: true,
+    timeZone: INDIA_TZ,
   }).format(new Date(date));
 }

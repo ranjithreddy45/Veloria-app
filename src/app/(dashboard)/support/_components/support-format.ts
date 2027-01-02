@@ -1,4 +1,5 @@
 import type { Hue } from "@/components/shared/status-pill";
+import { INDIA_TZ } from "@/lib/india-time";
 
 export const STATUS_LABEL: Record<string, string> = {
   OPEN: "Open",
@@ -45,6 +46,7 @@ export function fmtDateTime(iso: string): string {
     day: "numeric",
     hour: "numeric",
     minute: "2-digit",
+    timeZone: INDIA_TZ,
   });
 }
 
@@ -56,5 +58,5 @@ export function fmtRelative(iso: string): string {
   if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
   if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
   if (diff < 604800) return `${Math.floor(diff / 86400)}d ago`;
-  return new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  return new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: INDIA_TZ });
 }

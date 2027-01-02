@@ -50,6 +50,7 @@ import {
 } from "@/actions/yield-pricing.actions";
 import { BOOKABLE_SLOTS, SLOT_LABEL } from "@/lib/sales/slot";
 import type { TimeSlotEnum } from "@/lib/sales/slot";
+import { istWallClock } from "@/lib/india-time";
 import { listToolClass } from "@/components/ui/list-card";
 
 // ============================================================
@@ -331,7 +332,7 @@ export function DemandSignalsTable({ data, venues, tabs }: DemandSignalsTablePro
       ),
       cell: ({ row }) => (
         <span className="text-sm">
-          {format(new Date(row.original.date), "dd MMM yyyy")}
+          {format(istWallClock(row.original.date), "dd MMM yyyy")}
         </span>
       ),
     },

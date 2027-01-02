@@ -44,6 +44,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { INDIA_TZ } from "@/lib/india-time";
 
 export interface TwoFactorInitialStatus {
   enabled: boolean;
@@ -70,6 +71,7 @@ function formatDate(iso: string | null): string {
     year: "numeric",
     hour: "2-digit",
     minute: "2-digit",
+    timeZone: INDIA_TZ,
   });
 }
 
@@ -265,7 +267,7 @@ export function TwoFactorSettings({
     const body = [
       "Veloria Grand — two-factor recovery codes",
       `Account: ${accountEmail}`,
-      `Generated: ${new Date().toLocaleString("en-IN")}`,
+      `Generated: ${new Date().toLocaleString("en-IN", { timeZone: INDIA_TZ })}`,
       "",
       "Each code works once. Keep this file somewhere safe and private.",
       "",

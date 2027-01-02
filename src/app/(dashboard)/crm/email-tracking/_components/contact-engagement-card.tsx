@@ -6,6 +6,7 @@ import { Face } from "@/components/ui/list-card";
 import { Progress } from "@/components/ui/progress";
 import { LOOK_LINE, LOOK_ROW_NAME, LOOK_ROW_SUB } from "@/lib/ui/workspace-look";
 import { cn } from "@/lib/utils";
+import { INDIA_TZ } from "@/lib/india-time";
 import type { TopEngagedContact } from "@/schemas/email-tracking.schema";
 
 // ============================================================
@@ -35,6 +36,7 @@ function timeAgo(dateStr: string | null): string {
   return new Intl.DateTimeFormat("en-IN", {
     day: "2-digit",
     month: "short",
+    timeZone: INDIA_TZ,
   }).format(date);
 }
 

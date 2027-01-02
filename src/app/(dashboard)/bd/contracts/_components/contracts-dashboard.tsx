@@ -39,6 +39,7 @@ import {
 } from "@/lib/acq/constants";
 import { createAcqContract } from "@/actions/acq-contract.actions";
 import { parseRupeeAmount } from "@/lib/bd/parse-amount";
+import { INDIA_TZ, istWallClock } from "@/lib/india-time";
 
 export interface ContractRow {
   id: string;
@@ -89,7 +90,7 @@ function inr(n: number): string {
 function fmtDate(iso?: string | null): string {
   if (!iso) return "—";
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? "—" : d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+  return Number.isNaN(d.getTime()) ? "—" : d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric", timeZone: INDIA_TZ });
 }
 
 export function ContractsDashboard({
@@ -266,7 +267,7 @@ export function ContractsDashboard({
 }
 
 function MonthCalendar({ signings }: { signings: { id: string; title: string; signByDate: string }[] }) {
-  const now = new Date();
+  const now = istWallClock(new Date());
   const year = now.getFullYear();
   const month = now.getMonth();
   const first = new Date(year, month, 1);
@@ -277,7 +278,7 @@ function MonthCalendar({ signings }: { signings: { id: string; title: string; si
   // Map day-of-month → signing count (only for the current month).
   const byDay = new Map<number, number>();
   for (const s of signings) {
-    const d = new Date(s.signByDate);
+    const d = istWallClock(s.signByDate);
     if (d.getFullYear() === year && d.getMonth() === month) {
       byDay.set(d.getDate(), (byDay.get(d.getDate()) ?? 0) + 1);
     }

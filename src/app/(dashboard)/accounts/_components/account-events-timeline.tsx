@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { format } from "date-fns";
+import { istWallClock } from "@/lib/india-time";
 import { CalendarCheckIcon, CalendarClockIcon, MapPinIcon } from "lucide-react";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -45,7 +46,7 @@ function EventRow({ ev }: { ev: AccountEvent }) {
         </Link>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
           <span>{ev.eventType}</span>
-          <span>{format(new Date(ev.date), "dd MMM yyyy")}</span>
+          <span>{format(istWallClock(ev.date), "dd MMM yyyy")}</span>
           <span>{ev.timeSlot}</span>
           {ev.venue && (
             <span className="inline-flex items-center gap-0.5">

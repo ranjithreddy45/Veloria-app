@@ -30,6 +30,7 @@ import {
 import { markAttendanceManually } from "@/actions/hr-attendance.actions";
 import { PunchDetailsDialog, type PunchDay } from "../../_components/punch-details";
 import { MAX_MUSTER_RANGE_DAYS, musterRangeDays } from "@/lib/hr/muster-range";
+import { istWallClock } from "@/lib/india-time";
 import { EmptyState } from "@/components/ui/empty-state";
 import {
   Face, ListBody, ListCard, ListFooter, ListSearch, ListTab, ListTabs, ListToolbar, listToolClass,
@@ -54,7 +55,7 @@ const STATUS_META: Record<MusterStatus, { label: string; hue: Hue; code: string;
 };
 
 function fyOptions(): string[] {
-  const now = new Date();
+  const now = istWallClock(new Date());
   const y = now.getFullYear();
   const start = now.getMonth() + 1 >= 4 ? y : y - 1;
   const out: string[] = [];

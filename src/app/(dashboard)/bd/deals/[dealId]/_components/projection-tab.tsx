@@ -48,6 +48,7 @@ import {
 } from "@/actions/acq-projection.actions";
 
 import { StatusPill } from "@/components/shared/status-pill";
+import { INDIA_TZ } from "@/lib/india-time";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -134,7 +135,7 @@ function fmtDate(iso: string | null): string {
   const d = new Date(iso);
   return Number.isNaN(d.getTime())
     ? ""
-    : d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+    : d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric", timeZone: INDIA_TZ });
 }
 
 function canApprove(role?: string): boolean {

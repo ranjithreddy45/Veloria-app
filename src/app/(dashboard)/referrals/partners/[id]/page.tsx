@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/table";
 import { PartnerQr } from "@/components/referral-portal/partner-qr";
 import { getReferralPartnerById } from "@/actions/referral-portal.actions";
+import { INDIA_TZ } from "@/lib/india-time";
 
 export const metadata: Metadata = {
   title: "Referral Partner",
@@ -60,6 +61,7 @@ function fmtDate(iso: string | null): string {
     day: "numeric",
     month: "short",
     year: "numeric",
+    timeZone: INDIA_TZ,
   });
 }
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { format } from "date-fns";
+import { istWallClock } from "@/lib/india-time";
 import {
   CheckCircle2Icon,
   XCircleIcon,
@@ -206,7 +207,7 @@ export function ApprovalDetailCard({ request }: ApprovalDetailCardProps) {
                             {decision.decidedBy?.name ?? decision.decidedBy?.email ?? "Unknown"}
                           </span>
                           <span>
-                            {format(new Date(decision.decidedAt), "dd MMM yyyy, HH:mm")}
+                            {format(istWallClock(decision.decidedAt), "dd MMM yyyy, HH:mm")}
                           </span>
                         </div>
                         {decision.comment && (

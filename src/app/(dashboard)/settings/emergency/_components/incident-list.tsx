@@ -32,6 +32,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { resolveIncident } from "@/actions/emergency.actions";
+import { INDIA_TZ } from "@/lib/india-time";
 import {
   EMERGENCY_TYPE_LABELS,
   EMERGENCY_SEVERITY_COLORS,
@@ -124,6 +125,7 @@ export function IncidentList({ incidents, protocols }: IncidentListProps) {
       year: "numeric",
       hour: "2-digit",
       minute: "2-digit",
+      timeZone: INDIA_TZ,
     });
   }
 

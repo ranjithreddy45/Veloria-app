@@ -5,6 +5,7 @@ import { StatTile } from "@/components/ui/stat-tile";
 import { EmptyState } from "@/components/ui/empty-state";
 import { StatusPill } from "@/components/shared/status-pill";
 import { toCSV, downloadCSV } from "@/lib/csv-export";
+import { istTodayKey } from "@/lib/india-time";
 import type { GratuityRow } from "@/app/(dashboard)/people/gratuity/_lib/gratuity-types";
 import {
   formatInr,
@@ -59,7 +60,7 @@ export function GratuityReportView({ rows }: { rows: GratuityRow[] }) {
         gap ?? "",
       ];
     });
-    const stamp = new Date().toISOString().slice(0, 10);
+    const stamp = istTodayKey();
     downloadCSV(`gratuity-accrual-report-${stamp}.csv`, toCSV(headers, data));
   }
 

@@ -10,6 +10,7 @@ import { StatTile } from "@/components/ui/stat-tile";
 import { StatusPill, type Hue } from "@/components/shared/status-pill";
 import type { BeoListItem } from "@/actions/beo.actions";
 import { useRememberedState } from "@/hooks/use-remembered-state";
+import { INDIA_TZ } from "@/lib/india-time";
 
 export const STATUS_HUE: Record<string, Hue> = {
   DRAFT: "slate",
@@ -25,7 +26,7 @@ export const STATUS_LABEL: Record<string, string> = {
 function fmtDate(iso?: string | null): string {
   if (!iso) return "—";
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? "—" : d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+  return Number.isNaN(d.getTime()) ? "—" : d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric", timeZone: INDIA_TZ });
 }
 
 // The "New function sheet" create action lives in the page header's action

@@ -5,6 +5,8 @@
 // All dates crossing the boundary are ISO strings (UTC).
 // ============================================================
 
+import { istTodayKey } from "@/lib/india-time";
+
 /** Round to 2 decimals; leave days are Floats (half-days etc.). */
 export function round2(n: number): number {
   return Math.round((n + Number.EPSILON) * 100) / 100;
@@ -23,9 +25,9 @@ export function fmtUtc(iso: string | null | undefined): string {
   });
 }
 
-/** Filename date stamp (today, UTC). */
+/** Filename date stamp (India's today). */
 export function stamp(): string {
-  return new Date().toISOString().slice(0, 10);
+  return istTodayKey();
 }
 
 export interface LeaveTypeLite {

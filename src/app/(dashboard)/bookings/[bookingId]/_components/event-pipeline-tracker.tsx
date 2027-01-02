@@ -1,6 +1,7 @@
 import { format } from "date-fns";
 import { CheckCircle2, Circle, Loader2, ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { istWallClock } from "@/lib/india-time";
 import { LOOK_CARD } from "@/lib/ui/workspace-look";
 
 // ============================================================
@@ -105,7 +106,7 @@ export function EventPipelineTracker({ stages }: { stages: PipelineStage[] }) {
                 {s.detail && <p>{s.detail}</p>}
                 <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-meta">
                   {s.who && <span>Owner: <span className="text-foreground/70">{s.who}</span></span>}
-                  {s.at && <span>Updated: <span className="text-foreground/70">{format(new Date(s.at), "d MMM yyyy, h:mm a")}</span></span>}
+                  {s.at && <span>Updated: <span className="text-foreground/70">{format(istWallClock(s.at), "d MMM yyyy, h:mm a")}</span></span>}
                 </div>
               </div>
             </details>

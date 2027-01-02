@@ -20,6 +20,7 @@ import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import { dayKeyToDate, istDayKey } from "@/lib/crm/ist-month";
 import { formatINR } from "@/lib/utils";
+import { INDIA_TZ } from "@/lib/india-time";
 import {
   computeReallocationRun,
   getReallocationPreview,
@@ -57,6 +58,7 @@ function fmtDateTime(iso: string): string {
     year: "numeric",
     hour: "2-digit",
     minute: "2-digit",
+    timeZone: INDIA_TZ,
   });
 }
 

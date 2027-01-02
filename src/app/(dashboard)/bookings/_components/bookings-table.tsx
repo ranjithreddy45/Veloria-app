@@ -44,6 +44,7 @@ import { cancelBooking } from "@/actions/booking.actions";
 import { exportBookings } from "@/actions/export.actions";
 import { toCSV, downloadCSV } from "@/lib/csv-export";
 import { formatINR } from "@/lib/utils";
+import { istWallClock } from "@/lib/india-time";
 
 // ============================================================
 // Types
@@ -94,7 +95,7 @@ function titleCase(value: string): string {
 // Stable YYYY-MM key + human label for the Month facet, ordered most-recent
 // first via the leading sort key embedded in the value.
 function monthKey(date: Date | string): string | null {
-  const d = new Date(date);
+  const d = istWallClock(date);
   if (Number.isNaN(d.getTime())) return null;
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 }
@@ -196,7 +197,7 @@ export function BookingsTable({ data, tabs }: BookingsTableProps) {
       ),
       cell: ({ row }) => (
         <span className="block leading-[1.4]">
-          <b className="numeric block">{format(new Date(row.original.date), "dd MMM yyyy")}</b>
+          <b className="numeric block">{format(istWallClock(row.original.date), "dd MMM yyyy")}</b>
           <span className="mt-[3px] block text-[12px] text-muted-foreground">
             {TIME_SLOT_LABELS[row.original.timeSlot]?.split("(")[0]?.trim() ||
               row.original.timeSlot}

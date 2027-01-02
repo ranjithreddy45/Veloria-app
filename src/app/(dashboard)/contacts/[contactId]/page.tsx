@@ -16,6 +16,7 @@ import {
 import { getContact } from "@/actions/contact.actions";
 import { auth } from "@/../auth";
 import { hasPermission } from "@/lib/permissions";
+import { istWallClock } from "@/lib/india-time";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { PageHeader } from "@/components/layout/page-header";
 import { Badge } from "@/components/ui/badge";
@@ -109,7 +110,7 @@ export default async function ContactDetailPage({
         eyebrow={
           contact.enquiryStatusAt ? (
             <span className="numeric">
-              Updated {format(new Date(contact.enquiryStatusAt), "dd MMM yyyy")}
+              Updated {format(istWallClock(contact.enquiryStatusAt), "dd MMM yyyy")}
             </span>
           ) : undefined
         }
@@ -293,7 +294,7 @@ export default async function ContactDetailPage({
                   <div>
                     <p className={LOOK_LABEL}>Created</p>
                     <p className="numeric text-sm">
-                      {format(new Date(contact.createdAt), "dd MMM yyyy")}
+                      {format(istWallClock(contact.createdAt), "dd MMM yyyy")}
                     </p>
                   </div>
                 </div>
@@ -389,7 +390,7 @@ export default async function ContactDetailPage({
                           {lead.eventType && <span>{lead.eventType}</span>}
                           {lead.eventDate && (
                             <span className="numeric">
-                              {format(new Date(lead.eventDate), "dd MMM yyyy")}
+                              {format(istWallClock(lead.eventDate), "dd MMM yyyy")}
                             </span>
                           )}
                           {lead.assignedTo && (
@@ -454,7 +455,7 @@ export default async function ContactDetailPage({
                         <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-body text-muted-foreground">
                           <span>{booking.eventType}</span>
                           <span className="numeric">
-                            {format(new Date(booking.date), "dd MMM yyyy")}
+                            {format(istWallClock(booking.date), "dd MMM yyyy")}
                           </span>
                           <span>{booking.venue.name}</span>
                           <span className="numeric">{booking.guestCount} guests</span>
@@ -502,9 +503,9 @@ export default async function ContactDetailPage({
                       <div className="min-w-0">
                         <p className="numeric text-sm font-semibold tracking-[-0.01em]">{invoice.invoiceNumber}</p>
                         <div className="mt-1 text-body text-muted-foreground">
-                          <span className="numeric">Issued {format(new Date(invoice.issueDate), "dd MMM yyyy")}</span>
+                          <span className="numeric">Issued {format(istWallClock(invoice.issueDate), "dd MMM yyyy")}</span>
                           {" · "}
-                          <span className="numeric">Due {format(new Date(invoice.dueDate), "dd MMM yyyy")}</span>
+                          <span className="numeric">Due {format(istWallClock(invoice.dueDate), "dd MMM yyyy")}</span>
                         </div>
                       </div>
                       <div className="flex shrink-0 items-center gap-3">

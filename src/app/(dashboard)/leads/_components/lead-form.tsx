@@ -18,6 +18,7 @@ import { LOOK_CARDS_INSIDE } from "@/app/(dashboard)/quotations/_components/look
 import { getDaySlotAvailability } from "@/actions/quotation-booking.actions";
 import { EVENT_TYPES, LEAD_SOURCE_LABELS } from "@/lib/constants";
 import { cn } from "@/lib/utils";
+import { istWallClock } from "@/lib/india-time";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -374,7 +375,7 @@ export function LeadForm({ contacts, venues = [], users = [], lead }: LeadFormPr
                         >
                           <CalendarIcon className="mr-2 size-4" />
                           {field.value
-                            ? format(new Date(field.value), "dd MMM yyyy")
+                            ? format(istWallClock(field.value), "dd MMM yyyy")
                             : "Pick a date"}
                         </Button>
                       </FormControl>

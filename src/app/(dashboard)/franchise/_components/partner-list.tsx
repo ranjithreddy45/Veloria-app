@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { format } from "date-fns";
+import { istWallClock } from "@/lib/india-time";
 import { type ColumnDef } from "@tanstack/react-table";
 import { PlusIcon } from "lucide-react";
 
@@ -94,7 +95,7 @@ export function PartnerList({ data }: PartnerListProps) {
       cell: ({ row }) => (
         <span className="text-muted-foreground">
           {row.original.createdAt
-            ? format(new Date(row.original.createdAt), "dd MMM yyyy")
+            ? format(istWallClock(row.original.createdAt), "dd MMM yyyy")
             : "—"}
         </span>
       ),

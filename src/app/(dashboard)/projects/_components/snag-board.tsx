@@ -14,6 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { cn } from "@/lib/utils";
+import { INDIA_TZ } from "@/lib/india-time";
 
 interface Photo { id: string; kind: string; url: string; caption: string | null }
 interface Snag {
@@ -35,7 +36,7 @@ const STATUS_LABEL: Record<string, string> = {
 const SEV_ACCENT: Record<string, string> = {
   CRITICAL: "border-l-rose-500", MAJOR: "border-l-amber-500", MINOR: "border-l-slate-300 dark:border-l-slate-600",
 };
-const fmtDate = (d?: string | null) => (d ? new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short" }) : null);
+const fmtDate = (d?: string | null) => (d ? new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: INDIA_TZ }) : null);
 
 // Summary tiles double as filters. `null` = all.
 type SevFilter = "CRITICAL" | "MAJOR" | "MINOR" | null;

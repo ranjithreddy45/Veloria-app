@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { type ColumnDef } from "@tanstack/react-table";
 import { format } from "date-fns";
+import { istWallClock } from "@/lib/india-time";
 import {
   FileSignatureIcon,
   MoreHorizontalIcon,
@@ -160,7 +161,7 @@ function useColumns(): ColumnDef<ContractRow, unknown>[] {
         <DataTableColumnHeader column={column} title="Created" />
       ),
       cell: ({ row }) =>
-        format(new Date(row.original.createdAt), "dd MMM yyyy"),
+        format(istWallClock(row.original.createdAt), "dd MMM yyyy"),
     },
     {
       accessorKey: "expiresAt",
@@ -171,7 +172,7 @@ function useColumns(): ColumnDef<ContractRow, unknown>[] {
         const isExpired = new Date(d) < new Date();
         return (
           <span className={isExpired ? "text-red-600 font-medium" : ""}>
-            {format(new Date(d), "dd MMM yyyy")}
+            {format(istWallClock(d), "dd MMM yyyy")}
           </span>
         );
       },

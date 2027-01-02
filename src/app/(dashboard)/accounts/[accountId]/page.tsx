@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { format } from "date-fns";
+import { istWallClock } from "@/lib/india-time";
 import {
   ChevronRightIcon,
   Building2Icon,
@@ -152,7 +153,7 @@ export default async function AccountDetailPage({
           </p>
           <p className="numeric mt-1 text-sm">
             {account.nextReengageAt
-              ? format(new Date(account.nextReengageAt), "dd MMM yyyy")
+              ? format(istWallClock(account.nextReengageAt), "dd MMM yyyy")
               : "—"}
           </p>
         </div>
@@ -173,7 +174,7 @@ export default async function AccountDetailPage({
           icon={<CalendarCheckIcon />}
           sub={
             account.lastEventDate
-              ? `Last: ${format(new Date(account.lastEventDate), "dd MMM yyyy")}`
+              ? `Last: ${format(istWallClock(account.lastEventDate), "dd MMM yyyy")}`
               : "No events yet"
           }
         />

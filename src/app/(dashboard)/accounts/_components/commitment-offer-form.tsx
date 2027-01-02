@@ -3,6 +3,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { format } from "date-fns";
+import { istWallClock } from "@/lib/india-time";
 import { toast } from "sonner";
 import { LockIcon, SaveIcon, PencilIcon } from "lucide-react";
 
@@ -120,13 +121,13 @@ export function CommitmentOfferForm({
               <div>
                 <dt className="text-muted-foreground">From</dt>
                 <dd className="font-medium">
-                  {commitmentStart ? format(new Date(commitmentStart), "dd MMM yyyy") : "—"}
+                  {commitmentStart ? format(istWallClock(commitmentStart), "dd MMM yyyy") : "—"}
                 </dd>
               </div>
               <div>
                 <dt className="text-muted-foreground">To</dt>
                 <dd className="font-medium">
-                  {commitmentEnd ? format(new Date(commitmentEnd), "dd MMM yyyy") : "—"}
+                  {commitmentEnd ? format(istWallClock(commitmentEnd), "dd MMM yyyy") : "—"}
                 </dd>
               </div>
               <p className="col-span-2 mt-1 text-xs text-muted-foreground">

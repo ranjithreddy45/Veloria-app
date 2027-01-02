@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/table";
 
 import { getWinbackStats, getWinbackTargets } from "@/actions/winback.actions";
+import { INDIA_TZ } from "@/lib/india-time";
 import type { WinbackStatus } from "@prisma/client";
 import { WinbackRowActions } from "./_components/winback-row-actions";
 
@@ -190,6 +191,7 @@ export default async function WinbackPage() {
                             day: "numeric",
                             month: "short",
                             year: "numeric",
+                            timeZone: INDIA_TZ,
                           })
                         : "—"}
                     </TableCell>
@@ -198,6 +200,7 @@ export default async function WinbackPage() {
                       {new Date(t.createdAt).toLocaleDateString("en-IN", {
                         day: "numeric",
                         month: "short",
+                        timeZone: INDIA_TZ,
                       })}
                     </TableCell>
                     <TableCell className="text-right">

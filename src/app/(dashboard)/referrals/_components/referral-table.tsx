@@ -27,6 +27,7 @@ import {
 import { StatusBadge } from "@/components/shared/status-badge";
 import { REFERRAL_STATUS_COLORS } from "@/lib/constants";
 import { useRememberedState } from "@/hooks/use-remembered-state";
+import { istWallClock } from "@/lib/india-time";
 
 // ============================================================
 // Types
@@ -173,7 +174,7 @@ const columns: ColumnDef<ReferralRow, unknown>[] = [
     ),
     cell: ({ row }) => (
       <span className="text-sm">
-        {format(new Date(row.original.createdAt), "dd MMM yyyy")}
+        {format(istWallClock(row.original.createdAt), "dd MMM yyyy")}
       </span>
     ),
   },

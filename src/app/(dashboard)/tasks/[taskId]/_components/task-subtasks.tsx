@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { INDIA_TZ } from "@/lib/india-time";
 import { TASK_PRIORITY_COLORS } from "@/lib/constants";
 
 // ============================================================
@@ -167,6 +168,7 @@ export function TaskSubtasks({ taskId, subtasks }: TaskSubtasksProps) {
                       {new Intl.DateTimeFormat("en-IN", {
                         day: "numeric",
                         month: "short",
+                        timeZone: INDIA_TZ,
                       }).format(new Date(subtask.dueDate))}
                     </span>
                   )}

@@ -109,6 +109,7 @@ import { leadDisplay } from "../_components/lead-display-title";
 import { isHrOpsFlagOn } from "@/lib/hr-ops/server/flags";
 import { areaLabel } from "@/lib/crm/areas";
 import { effectiveDue } from "@/lib/crm/follow-up-time";
+import { istWallClock } from "@/lib/india-time";
 import { deskMoney, deskOverdue, deskQueuePlace, deskTabFrom } from "@/lib/crm/lead-desk";
 import { myDueFollowUps } from "@/lib/crm/lead-desk.server";
 import { leadViewer } from "@/lib/crm/lead-viewer";
@@ -370,7 +371,7 @@ export default async function LeadDetailPage({ params, searchParams }: LeadDetai
   keyFacts.push({
     key: "created",
     icon: CalendarPlusIcon,
-    text: `Created ${format(new Date(lead.createdAt), "dd MMM yyyy")}${createdBy ? ` by ${createdBy}` : ""}`,
+    text: `Created ${format(istWallClock(lead.createdAt), "dd MMM yyyy")}${createdBy ? ` by ${createdBy}` : ""}`,
   });
 
   // ---- The page's sections, each built once. The long page and the sales desk
@@ -855,7 +856,7 @@ export default async function LeadDetailPage({ params, searchParams }: LeadDetai
                         )}
                       </p>
                       <p className="text-body text-muted-foreground numeric">
-                        {format(new Date(q.createdAt), "dd MMM yyyy")}
+                        {format(istWallClock(q.createdAt), "dd MMM yyyy")}
                       </p>
                       {(isLive || superseded || meta?.tierLabel || !inScope) && (
                         <div className="mt-1 flex flex-wrap items-center gap-1">
@@ -1130,11 +1131,11 @@ export default async function LeadDetailPage({ params, searchParams }: LeadDetai
                 <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
                   <div className="min-w-0">
                     <dt className="text-detail text-muted-foreground">Created</dt>
-                    <dd className="numeric">{format(new Date(lead.createdAt), "dd MMM yyyy")}</dd>
+                    <dd className="numeric">{format(istWallClock(lead.createdAt), "dd MMM yyyy")}</dd>
                   </div>
                   <div className="min-w-0">
                     <dt className="text-detail text-muted-foreground">Last updated</dt>
-                    <dd className="numeric">{format(new Date(lead.updatedAt), "dd MMM yyyy")}</dd>
+                    <dd className="numeric">{format(istWallClock(lead.updatedAt), "dd MMM yyyy")}</dd>
                   </div>
                   {lead.followUpDate && (
                     <div className="min-w-0">

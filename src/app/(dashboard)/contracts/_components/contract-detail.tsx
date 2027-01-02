@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { format } from "date-fns";
+import { istWallClock } from "@/lib/india-time";
 import {
   SendIcon,
   PenToolIcon,
@@ -145,7 +146,7 @@ export function ContractDetail({ contract }: ContractDetailProps) {
               <p className="mt-1 text-sm text-green-700 dark:text-green-300">
                 Signed on{" "}
                 {contract.signedAt
-                  ? format(new Date(contract.signedAt), "dd MMM yyyy 'at' h:mm a")
+                  ? format(istWallClock(contract.signedAt), "dd MMM yyyy 'at' h:mm a")
                   : "N/A"}
                 {contract.signedViaEsign && " (via e-sign)"}
               </p>
@@ -253,7 +254,7 @@ export function ContractDetail({ contract }: ContractDetailProps) {
               <CalendarIcon className="size-4 text-muted-foreground" />
               <span>
                 Created{" "}
-                {format(new Date(contract.createdAt), "dd MMM yyyy")}
+                {format(istWallClock(contract.createdAt), "dd MMM yyyy")}
               </span>
             </div>
 
@@ -262,7 +263,7 @@ export function ContractDetail({ contract }: ContractDetailProps) {
                 <SendIcon className="size-4 text-muted-foreground" />
                 <span>
                   Sent{" "}
-                  {format(new Date(contract.sentAt), "dd MMM yyyy")}
+                  {format(istWallClock(contract.sentAt), "dd MMM yyyy")}
                 </span>
               </div>
             )}
@@ -272,7 +273,7 @@ export function ContractDetail({ contract }: ContractDetailProps) {
                 <PenToolIcon className="size-4 text-muted-foreground" />
                 <span>
                   Signed{" "}
-                  {format(new Date(contract.signedAt), "dd MMM yyyy")}
+                  {format(istWallClock(contract.signedAt), "dd MMM yyyy")}
                 </span>
               </div>
             )}
@@ -296,7 +297,7 @@ export function ContractDetail({ contract }: ContractDetailProps) {
                   {new Date(contract.expiresAt) < new Date()
                     ? "Expired "
                     : "Expires "}
-                  {format(new Date(contract.expiresAt), "dd MMM yyyy")}
+                  {format(istWallClock(contract.expiresAt), "dd MMM yyyy")}
                 </span>
               </div>
             )}
@@ -333,7 +334,7 @@ export function ContractDetail({ contract }: ContractDetailProps) {
                   )}
                   <div className="text-xs text-muted-foreground">
                     {format(
-                      new Date(contract.booking.date),
+                      istWallClock(contract.booking.date),
                       "dd MMM yyyy"
                     )}
                   </div>

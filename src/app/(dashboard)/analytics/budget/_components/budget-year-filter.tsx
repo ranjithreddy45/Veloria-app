@@ -9,6 +9,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { istWallClock } from "@/lib/india-time";
 
 // ============================================================
 // BudgetYearFilter Component
@@ -17,10 +18,10 @@ import {
 export function BudgetYearFilter() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const currentYear = searchParams.get("year") || String(new Date().getFullYear());
+  const currentYear = searchParams.get("year") || String(istWallClock(new Date()).getFullYear());
 
   const years = Array.from({ length: 10 }, (_, i) => {
-    const year = new Date().getFullYear() - 3 + i;
+    const year = istWallClock(new Date()).getFullYear() - 3 + i;
     return String(year);
   });
 

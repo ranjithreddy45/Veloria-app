@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
+import { istWallClock } from "@/lib/india-time";
 import {
   listChannels,
   getChatMessages,
@@ -339,7 +340,7 @@ export function ChatClient({
                         m.mine ? "text-violet-200" : "text-muted-foreground"
                       )}
                     >
-                      {format(new Date(m.createdAt), "HH:mm")}
+                      {format(istWallClock(m.createdAt), "HH:mm")}
                     </div>
                   </div>
                 </div>

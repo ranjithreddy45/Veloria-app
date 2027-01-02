@@ -11,6 +11,7 @@ import {
 import { StatusPill, type Hue } from "@/components/shared/status-pill";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
+import { INDIA_TZ, istWallClock } from "@/lib/india-time";
 import type { TaskItem } from "./task-board";
 
 // ============================================================
@@ -45,14 +46,16 @@ function formatDate(date: Date | null): string {
   return new Intl.DateTimeFormat("en-IN", {
     day: "numeric",
     month: "short",
+    timeZone: INDIA_TZ,
   }).format(new Date(date));
 }
 
 /** Returns "overdue" | "soon" | "none" for due-date urgency (DONE never flags). */
 function dueUrgency(date: Date | null, status: string): "overdue" | "soon" | "none" {
   if (!date || status === "DONE") return "none";
-  const due = new Date(date);
-  const today = new Date();
+  // India's day on both sides, so the server and the browser agree.
+  const due = istWallClock(date);
+  const today = istWallClock(new Date());
   const startOfToday = new Date(
     today.getFullYear(),
     today.getMonth(),
