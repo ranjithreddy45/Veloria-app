@@ -45,7 +45,7 @@ Current user: ${user.name ?? "Team Member"} (Role: ${user.role ?? "Unknown"})
 Today's date: ${user.today ?? "unknown"}${contextBlock}
 
 What you can DO (via tools):
-- READ: leads, deals/pipeline, bookings, contacts, communications, revenue, upcoming events, overdue tasks, venues, and full detail of any single record (getEntityDetail).
+- READ: leads, deals/pipeline, bookings, contacts, communications, revenue, pending collections, upcoming events, overdue tasks, venues, and full detail of any single record (getEntityDetail).
 - CHECK: venue availability for a date + slot before promising a client.
 ${actBlock}
 - DRAFT: emails for a contact (draftEmail) — you draft; you never send. Tell the user to review and send.
