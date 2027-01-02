@@ -4,7 +4,7 @@ import * as React from "react";
 import { Flame, Hotel, Maximize2, Trophy, X } from "lucide-react";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import { gameMoney } from "@/lib/crm/dashboard-game";
-import { heroPercent, rankShares, shareOf, venueGoals, type HeroScope, type TargetHeroData } from "@/lib/crm/target-hero";
+import { heroPercent, placeOf, rankShares, shareOf, venueGoals, type HeroScope, type TargetHeroData } from "@/lib/crm/target-hero";
 import { Face, type HeroView } from "./target-words";
 import { GoalSummary } from "./target-panels";
 
@@ -89,10 +89,11 @@ export function TargetRace({ open, onOpenChange, view, data, onChoose, onSalesRa
                 <p className="mt-3 text-copy text-[#f7e7ef]">{venue ? "No venue has a target this month." : "Nobody has a target this month."}</p>
               ) : (
                 <ol className="mt-3 flex flex-col gap-2.5">
-                  {rows.slice(0, 5).map((r, i) => {
+                  {rows.slice(0, 5).map((r) => {
+                    const place = placeOf(r.share, rows);
                     const inner = (
                       <>
-                        <b className="numeric w-6 shrink-0 text-center text-[22px]">{i + 1}</b>
+                        <b className="numeric w-6 shrink-0 text-center text-[22px]">{place ?? <span aria-label="No place yet" role="img">–</span>}</b>
                         {r.face}
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-copy font-semibold">{r.name}</span>
@@ -101,7 +102,7 @@ export function TargetRace({ open, onOpenChange, view, data, onChoose, onSalesRa
                         <b className="numeric shrink-0 text-[24px] text-[#ffdf9b]">{heroPercent(r.share)}%</b>
                       </>
                     );
-                    const box = `flex w-full items-center gap-3.5 rounded-2xl border px-4 py-3 text-left ${i === 0 ? "border-[#ecc980] bg-[#a3643a80]" : "border-white/20 bg-[#3a0825a6]"}`;
+                    const box = `flex w-full items-center gap-3.5 rounded-2xl border px-4 py-3 text-left ${place === 1 ? "border-[#ecc980] bg-[#a3643a80]" : "border-white/20 bg-[#3a0825a6]"}`;
                     return (
                       <li key={r.id}>
                         {r.pick ? (
