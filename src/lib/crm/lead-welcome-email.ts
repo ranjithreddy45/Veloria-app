@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { sendEmail, isEmailConfigured } from "@/lib/email";
+import { INDIA_TZ } from "@/lib/india-time";
 
 export interface LeadWelcomeEmailResult {
   sent: boolean;
@@ -32,6 +33,7 @@ export function buildLeadWelcomeHtml(data: LeadWelcomeEmailData): string {
           day: "numeric",
           month: "long",
           year: "numeric",
+          timeZone: INDIA_TZ,
         })
     : "To be confirmed";
   const guestCount = data.guestCount ? `${data.guestCount} guests` : "Flexible";

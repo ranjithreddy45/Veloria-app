@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { format } from "date-fns";
-import { istWallClock } from "@/lib/india-time";
+import { istDayHasPassed, istWallClock } from "@/lib/india-time";
 import {
   SendIcon,
   PenToolIcon,
@@ -282,19 +282,19 @@ export function ContractDetail({ contract }: ContractDetailProps) {
               <div className="flex items-center gap-2">
                 <ClockIcon
                   className={`size-4 ${
-                    new Date(contract.expiresAt) < new Date()
+                    istDayHasPassed(contract.expiresAt)
                       ? "text-red-500"
                       : "text-muted-foreground"
                   }`}
                 />
                 <span
                   className={
-                    new Date(contract.expiresAt) < new Date()
+                    istDayHasPassed(contract.expiresAt)
                       ? "text-red-600 font-medium"
                       : ""
                   }
                 >
-                  {new Date(contract.expiresAt) < new Date()
+                  {istDayHasPassed(contract.expiresAt)
                     ? "Expired "
                     : "Expires "}
                   {format(istWallClock(contract.expiresAt), "dd MMM yyyy")}

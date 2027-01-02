@@ -1,6 +1,7 @@
 import type React from "react";
 import Link from "next/link";
 import { Gem } from "lucide-react";
+import { istWallClock } from "@/lib/india-time";
 
 // Standalone premium shell for the PUBLIC careers site.
 // No app sidebar — this renders top-level, outside the dashboard.
@@ -34,7 +35,7 @@ export function CareersShell({ children }: { children: React.ReactNode }) {
 
       <footer className="relative z-10 mx-auto max-w-5xl px-6 py-10">
         <p className="text-center text-meta text-muted-foreground/70">
-          &copy; {new Date().getFullYear()} Veloria Grand. All rights reserved. &middot;{" "}
+          &copy; {istWallClock(new Date()).getFullYear()} Veloria Grand. All rights reserved. &middot;{" "}
           <Link href="/privacy" className="underline-offset-2 hover:text-foreground hover:underline">
             Privacy Policy
           </Link>

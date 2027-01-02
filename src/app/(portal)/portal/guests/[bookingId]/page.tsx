@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { getPortalGuestList } from "@/actions/portal-guest.actions";
 import { getPortalBooking } from "@/actions/portal.actions";
 import { bookingInviteRefusal } from "@/lib/guests/invitation-send";
+import { INDIA_TZ } from "@/lib/india-time";
 import { PortalGuestManager, type PortalGuest } from "../_components/portal-guest-manager";
 
 export const metadata: Metadata = { title: "Guest List" };
@@ -28,7 +29,7 @@ export default async function PortalGuestBookingPage({ params }: { params: Promi
     guests: PortalGuest[];
     stats: { total: number; invited: number; accepted: number; declined: number; pending: number; sent: number };
   };
-  const when = new Date(booking.date).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" });
+  const when = new Date(booking.date).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric", timeZone: INDIA_TZ });
   // The send path refuses a booking that isn't committed (HOLD, CANCELLED, COMPLETED), so the manager
   // gives the server's own reason instead of offering Send. A status that can't be read hides Send too.
   const invitesBlockedReason = bookingInviteRefusal(ownBooking?.status ?? "");

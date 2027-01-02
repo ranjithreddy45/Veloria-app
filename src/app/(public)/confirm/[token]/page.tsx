@@ -16,6 +16,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { getGuestConfirmationByToken } from "@/actions/guest-confirm.actions";
+import { INDIA_TZ } from "@/lib/india-time";
 import { GuestConfirmForm } from "./_components/guest-confirm-form";
 
 // ============================================================
@@ -38,11 +39,20 @@ const dateFmt = new Intl.DateTimeFormat("en-IN", {
   timeZone: "UTC",
 });
 
-function fmtDate(d: string | Date | null | undefined): string {
+// For a real moment (when the guest confirmed): India's day, not the UTC day.
+const momentFmt = new Intl.DateTimeFormat("en-IN", {
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+  timeZone: INDIA_TZ,
+});
+
+function fmtDate(d: string | Date | null | undefined, fmt: Intl.DateTimeFormat = dateFmt): string {
   if (!d) return "—";
   const date = typeof d === "string" ? new Date(d) : d;
   if (Number.isNaN(date.getTime())) return "—";
-  return dateFmt.format(date);
+  return fmt.format(date);
 }
 
 type PkgSnapshot = {
@@ -305,7 +315,7 @@ export default async function GuestConfirmPage({
             Thank you — everything is set
           </p>
           <p className="text-sm text-success/85">
-            Confirmed on {fmtDate(data.guestConfirmedAt)}
+            Confirmed on {fmtDate(data.guestConfirmedAt, momentFmt)}
             {data.guestConfirmedName ? ` by ${data.guestConfirmedName}` : ""}.
           </p>
           <p className="text-xs text-success/75">

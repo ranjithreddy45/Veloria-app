@@ -17,6 +17,7 @@ import {
 } from "@/actions/public-hold.actions";
 import { ConsentCheckbox } from "@/components/public/consent-checkbox";
 import { SLOT_LABEL, type TimeSlotEnum } from "@/lib/sales/slot";
+import { istTodayKey } from "@/lib/india-time";
 
 // ============================================================
 // PUBLIC availability + hold widget (no auth).
@@ -42,9 +43,10 @@ function pad(n: number): string {
   return String(n).padStart(2, "0");
 }
 
+// India's today, so the server's first draw and the browser agree.
 function todayParts() {
-  const d = new Date();
-  return { year: d.getFullYear(), month: d.getMonth() + 1, day: d.getDate() };
+  const [year, month, day] = istTodayKey().split("-").map(Number);
+  return { year, month, day };
 }
 
 export function AvailabilityCalendar({ venues }: { venues: VenueLite[] }) {

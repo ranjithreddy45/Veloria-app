@@ -9,6 +9,7 @@ import { getGuestPeakDates } from "@/actions/guest-public.actions";
 import { TermsConsent } from "@/components/customer-app/terms-consent";
 import type { HoldTermsDoc } from "@/lib/holds/hold-terms";
 import { TIME_SLOTS, type TimeSlotEnum } from "@/lib/sales/slot";
+import { istTodayKey } from "@/lib/india-time";
 import { PrimaryButton, KeyValue } from "../../../_components/ui";
 import { hallPriceText, inr, toISODateLocal, SLOT_SHORT, slotShortText } from "../../../_components/format";
 
@@ -40,7 +41,8 @@ export function ReserveStepper({ venues, prices, terms, holdTerms, initial, pref
   prefill: { name: string; email: string };
 }) {
   const router = useRouter();
-  const today = React.useMemo(() => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; }, []);
+  // India's today, so the server (UTC) and the phone draw the same strip.
+  const today = React.useMemo(() => { const [y, m, d] = istTodayKey().split("-").map(Number); return new Date(y, m - 1, d); }, []);
   const startVenue = venues.find((v) => v.id === initial.venueId) ?? venues[0];
   const [step, setStep] = React.useState(initial.date ? 1 : initial.occasion ? 1 : 0);
   const [occasion, setOccasion] = React.useState(initial.occasion || "Wedding");

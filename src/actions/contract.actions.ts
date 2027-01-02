@@ -22,6 +22,7 @@ import { contractSentEmail } from "@/lib/email-templates/contract-sent";
 import { requestSignature } from "@/lib/esign";
 import { getVerifiedContactIds } from "@/lib/portal-identity";
 import { format } from "date-fns";
+import { istDayHasPassed, istWallClock } from "@/lib/india-time";
 
 // ============================================================
 // Get Contracts (Paginated + Filtered)
@@ -258,7 +259,7 @@ export async function createContract(data: ContractInput) {
             ? `${contact.firstName} ${contact.lastName}`
             : "",
           eventDate: booking
-            ? format(new Date(booking.date), "dd MMM yyyy")
+            ? format(istWallClock(booking.date), "dd MMM yyyy")
             : "",
           venueName: booking?.venue?.name ?? "",
           totalAmount: booking
@@ -499,7 +500,8 @@ export async function sendContract(id: string) {
 
     // Server-side expiry guard: never send a contract whose expiry is already
     // in the past — the client could only ever sign an expired document.
-    if (existing.expiresAt && new Date(existing.expiresAt) <= new Date()) {
+    // The expiry day itself still counts (it lasts until midnight in India).
+    if (existing.expiresAt && istDayHasPassed(existing.expiresAt)) {
       return {
         success: false as const,
         error: "Contract has expired — update the expiry date before sending",
@@ -561,7 +563,7 @@ export async function sendContract(id: string) {
             contractTitle: contract.title,
             signerName: contract.signerName ?? undefined,
             expiresAt: contract.expiresAt
-              ? format(new Date(contract.expiresAt), "dd MMM yyyy")
+              ? format(istWallClock(contract.expiresAt), "dd MMM yyyy")
               : undefined,
           }),
         });
@@ -647,7 +649,7 @@ export async function markContractSigned(
     const manualMark = !signatureData;
     const auditStamp = `Marked signed by ${
       session.user.name || session.user.email || session.user.id
-    } on ${format(new Date(), "dd MMM yyyy HH:mm")}`;
+    } on ${format(istWallClock(new Date()), "dd MMM yyyy HH:mm")}`;
 
     // Atomic SENT/VIEWED -> SIGNED transition so a portal sign happening
     // concurrently cannot be clobbered or double-processed (TOCTOU).
@@ -1252,7 +1254,8 @@ export async function portalSignContract(
 
     // Check expiry — transition to EXPIRED only while still signable so a
     // concurrent sign cannot be clobbered by this guard (atomic conditional).
-    if (contract.expiresAt && new Date(contract.expiresAt) < new Date()) {
+    // The contract can be signed through the end of its expiry day in India.
+    if (contract.expiresAt && istDayHasPassed(contract.expiresAt)) {
       await prisma.contract.updateMany({
         where: { id: contractId, status: { in: ["SENT", "VIEWED"] } },
         data: { status: "EXPIRED" },

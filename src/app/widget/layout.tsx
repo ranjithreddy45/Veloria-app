@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { APP_NAME } from "@/lib/constants";
+import { istWallClock } from "@/lib/india-time";
 
 export const metadata: Metadata = {
   title: `Book Your Event | ${APP_NAME}`,
@@ -37,7 +38,7 @@ export default function WidgetLayout({
       {/* Minimal Footer */}
       <footer className="border-t bg-card px-6 py-4">
         <div className="mx-auto max-w-2xl text-center text-sm text-muted-foreground/60">
-          &copy; {new Date().getFullYear()} {APP_NAME}. All rights reserved.
+          &copy; {istWallClock(new Date()).getFullYear()} {APP_NAME}. All rights reserved.
         </div>
       </footer>
     </div>

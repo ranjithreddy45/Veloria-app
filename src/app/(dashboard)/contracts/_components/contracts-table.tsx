@@ -4,7 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { type ColumnDef } from "@tanstack/react-table";
 import { format } from "date-fns";
-import { istWallClock } from "@/lib/india-time";
+import { istDayHasPassed, istWallClock } from "@/lib/india-time";
 import {
   FileSignatureIcon,
   MoreHorizontalIcon,
@@ -169,7 +169,8 @@ function useColumns(): ColumnDef<ContractRow, unknown>[] {
       cell: ({ row }) => {
         const d = row.original.expiresAt;
         if (!d) return <span className="text-muted-foreground">—</span>;
-        const isExpired = new Date(d) < new Date();
+        // Same rule as signing: the expiry day lasts until midnight in India.
+        const isExpired = istDayHasPassed(d);
         return (
           <span className={isExpired ? "text-red-600 font-medium" : ""}>
             {format(istWallClock(d), "dd MMM yyyy")}

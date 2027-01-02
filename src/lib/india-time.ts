@@ -60,6 +60,14 @@ export function isSameIstDay(a: DateInput, b: DateInput): boolean {
   return istDateKey(a) === istDateKey(b);
 }
 
+/**
+ * True once the India day of `value` is over. For "expires on" and "due on"
+ * days, which last through the end of the day they name.
+ */
+export function istDayHasPassed(value: DateInput): boolean {
+  return istDateKey(value) < istTodayKey();
+}
+
 const TIME_FMT = new Intl.DateTimeFormat("en-IN", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: INDIA_TZ });
 
 /** "8:27 pm" on the India clock. */

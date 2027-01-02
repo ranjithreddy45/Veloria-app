@@ -4,6 +4,7 @@ import { sendWhatsApp } from "@/lib/integrations/whatsapp";
 import { formatWhatsAppFailure } from "@/lib/whatsapp/failure-reason";
 import { sendSms, isSmsConfigured } from "@/lib/integrations/sms";
 import { getDefaultTemplate, buildReminderMessage } from "@/lib/reminder-templates";
+import { INDIA_TZ, istDateKey, istTodayKey } from "@/lib/india-time";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -145,23 +146,19 @@ export async function processReminder(reminderId: string): Promise<"sent" | "fai
   const template = customTemplate?.messageTemplate
     || getDefaultTemplate(reminder.stage).messageTemplate;
 
-  // Calculate daysUntil in calendar days, on the same server-local clock
-  // scheduleReminders uses: the reminder now goes out early on its day, and an
-  // hour-based count would say 8 days on the "7 days to go" morning.
+  // Calculate daysUntil in calendar days, from India's today to the event's
+  // India day: the reminder goes out early on its day, and an hour-based count
+  // would say 8 days on the "7 days to go" morning.
   const eventDate = new Date(reminder.booking.date);
-  const eventDay = new Date(eventDate);
-  eventDay.setHours(0, 0, 0, 0);
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const daysUntil = Math.max(0, Math.round((eventDay.getTime() - today.getTime()) / DAY_MS));
+  const daysUntil = Math.max(0, Math.round((Date.parse(istDateKey(eventDate)) - Date.parse(istTodayKey())) / DAY_MS));
 
   // Build message with params
   const message = buildReminderMessage(template, {
     guestName: reminder.guest.name,
     eventName: reminder.booking.eventName,
-    eventDate: eventDate.toLocaleDateString("en-IN", { weekday: "long", year: "numeric", month: "long", day: "numeric" }),
+    eventDate: eventDate.toLocaleDateString("en-IN", { weekday: "long", year: "numeric", month: "long", day: "numeric", timeZone: INDIA_TZ }),
     eventTime: reminder.booking.startTime
-      ? new Date(reminder.booking.startTime).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })
+      ? new Date(reminder.booking.startTime).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", timeZone: INDIA_TZ })
       : "TBD",
     venueName: reminder.booking.venue.name,
     hostName: `${reminder.booking.contact.firstName} ${reminder.booking.contact.lastName}`,

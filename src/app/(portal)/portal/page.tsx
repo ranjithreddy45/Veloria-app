@@ -33,6 +33,7 @@ import {
   TIME_SLOT_LABELS,
 } from "@/lib/constants";
 import { formatINR } from "@/lib/utils";
+import { INDIA_TZ, istDateKey, istTodayKey } from "@/lib/india-time";
 
 export const metadata: Metadata = { title: "Client Portal" };
 
@@ -45,11 +46,8 @@ const PORTAL_EMPTY = "[&_p:first-of-type]:font-editorial [&_p:first-of-type]:tex
 // ============================================================
 
 function daysUntil(date: Date | string): number {
-  const now = new Date();
-  now.setHours(0, 0, 0, 0);
-  const target = new Date(date);
-  target.setHours(0, 0, 0, 0);
-  return Math.ceil((target.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
+  // Calendar days from India's today to the event's India day.
+  return Math.round((Date.parse(istDateKey(date)) - Date.parse(istTodayKey())) / (1000 * 60 * 60 * 24));
 }
 
 // ============================================================
@@ -72,7 +70,7 @@ export default async function PortalPage() {
       title: "Upcoming bookings",
       value: String(data.upcomingBookings),
       description: data.nextEvent
-        ? `Next on ${new Date(data.nextEvent.date).toLocaleDateString("en-IN", { month: "short", day: "numeric" })}`
+        ? `Next on ${new Date(data.nextEvent.date).toLocaleDateString("en-IN", { month: "short", day: "numeric", timeZone: INDIA_TZ })}`
         : "Nothing on the calendar yet",
       icon: CalendarCheck,
       color: "text-primary",
@@ -134,6 +132,7 @@ export default async function PortalPage() {
                   month: "long",
                   day: "numeric",
                   year: "numeric",
+                  timeZone: INDIA_TZ,
                 })}
               </p>
             </div>
@@ -228,6 +227,7 @@ export default async function PortalPage() {
                           month: "short",
                           day: "numeric",
                           year: "numeric",
+                          timeZone: INDIA_TZ,
                         })}
                         {" "}&middot;{" "}
                         {TIME_SLOT_LABELS[data.nextEvent.timeSlot] || data.nextEvent.timeSlot}
@@ -306,6 +306,7 @@ export default async function PortalPage() {
                             month: "short",
                             day: "numeric",
                             year: "numeric",
+                            timeZone: INDIA_TZ,
                           })}
                         </span>
                         <span className="text-muted-foreground/40">&middot;</span>

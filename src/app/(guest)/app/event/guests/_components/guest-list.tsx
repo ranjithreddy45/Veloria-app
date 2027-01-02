@@ -15,6 +15,7 @@ import {
 import { RSVP_STATUS_LABEL, customerLabel } from "@/lib/customer-app/status-labels";
 import { GUEST_CATEGORY_LABELS } from "@/lib/constants";
 import { buildInvitationMessage } from "@/lib/invitation-message-builder";
+import { INDIA_TZ } from "@/lib/india-time";
 import { guestCounts } from "../../_components/event-view";
 import {
   GUEST_INVITE_STATE_LABEL,
@@ -61,7 +62,7 @@ const PRIMARY_BTN =
   "flex h-10 items-center justify-center gap-2 rounded-[12px] bg-[#6d1b52] px-3.5 text-detail font-semibold text-[#fdf5f3] disabled:opacity-60";
 
 function shortDate(iso: string): string {
-  return new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+  return new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: INDIA_TZ });
 }
 
 function count(n: number, one: string, many: string): string {

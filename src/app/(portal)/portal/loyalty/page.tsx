@@ -15,6 +15,7 @@ import {
 
 import { auth } from "@/../auth";
 import { getPortalLoyalty } from "@/actions/loyalty.actions";
+import { istWallClock } from "@/lib/india-time";
 import {
   Card,
   CardContent,
@@ -348,7 +349,7 @@ export default async function PortalLoyaltyPage() {
                       </Badge>
                     </div>
                     <p className="numeric text-muted-foreground mt-0.5 text-xs">
-                      {format(new Date(tx.createdAt), "dd MMM yyyy, hh:mm a")}
+                      {format(istWallClock(tx.createdAt), "dd MMM yyyy, hh:mm a")}
                     </p>
                   </div>
                   <div

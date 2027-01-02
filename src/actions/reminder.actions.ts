@@ -4,6 +4,7 @@ import { auth } from "@/../auth";
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { serialize } from "@/lib/utils";
+import { INDIA_TZ, istDateKey, istTodayKey } from "@/lib/india-time";
 import { hasPermission } from "@/lib/permissions";
 // CRM venue scope: a no-op for every role except CUSTOMER_RELATIONSHIP_MANAGER.
 import { bookingInScope, venueScopeFor } from "@/lib/crm-venue/scope";
@@ -377,11 +378,12 @@ export async function previewReminderMessage(
     }
 
     const eventDate = new Date(booking.date);
-    const now = new Date();
+    // India calendar days, the same count the message guests receive uses.
     const daysUntil = Math.max(
       0,
-      Math.ceil(
-        (eventDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24)
+      Math.round(
+        (Date.parse(istDateKey(eventDate)) - Date.parse(istTodayKey())) /
+          (1000 * 60 * 60 * 24)
       )
     );
 
@@ -393,11 +395,13 @@ export async function previewReminderMessage(
         year: "numeric",
         month: "long",
         day: "numeric",
+        timeZone: INDIA_TZ,
       }),
       eventTime: booking.startTime
         ? new Date(booking.startTime).toLocaleTimeString("en-IN", {
             hour: "2-digit",
             minute: "2-digit",
+            timeZone: INDIA_TZ,
           })
         : "TBD",
       venueName: booking.venue.name,

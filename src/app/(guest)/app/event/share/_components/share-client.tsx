@@ -11,6 +11,7 @@ import {
 } from "@/actions/guest-collaborators.actions";
 import { COLLABORATOR_ROLE_LABEL, COLLABORATOR_STATUS_LABEL, customerLabel } from "@/lib/customer-app/status-labels";
 import { COLLABORATOR_ROLES, COLLABORATOR_ROLE_DESCRIPTION, type CollaboratorRole } from "@/lib/customer-app/collaborator-permissions";
+import { INDIA_TZ } from "@/lib/india-time";
 import { collaboratorInviteText } from "../_lib/invite-text";
 import { Screen, ScreenHeader, Card, Avatar, Pill, SectionTitle, type Tone } from "../../../../_components/ui";
 import { initials } from "../../../../_components/format";
@@ -37,7 +38,7 @@ const roleLabel = (role: string) => customerLabel(COLLABORATOR_ROLE_LABEL, role)
 const statusLabel = (status: string) => customerLabel(COLLABORATOR_STATUS_LABEL, status);
 
 function shortDate(iso: string): string {
-  return new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+  return new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: INDIA_TZ });
 }
 
 function dateLine(r: ShareCollaboratorRow): string {

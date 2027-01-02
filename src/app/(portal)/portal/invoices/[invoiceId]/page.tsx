@@ -28,6 +28,7 @@ import { PortalPdfButton } from "../_components/portal-pdf-button";
 import { invoiceBalance, portalPayState } from "../_components/invoice-balance";
 import { bookingStatusByInvoice } from "../invoice-booking-status";
 import { formatINR } from "@/lib/utils";
+import { INDIA_TZ, istDayHasPassed } from "@/lib/india-time";
 
 // ============================================================
 // Helpers
@@ -46,6 +47,7 @@ function shortDate(value: Date | string): string {
     month: "short",
     day: "numeric",
     year: "numeric",
+    timeZone: INDIA_TZ,
   });
 }
 
@@ -582,8 +584,8 @@ export default async function PortalInvoiceDetailPage({
                 <div className="space-y-3">
                   {invoice.installments.map((inst, idx) => {
                     const isPaid = inst.status === "COMPLETED";
-                    const isOverdue =
-                      !isPaid && new Date(inst.dueDate) < new Date();
+                    // Overdue only once the due day shown to the customer is over.
+                    const isOverdue = !isPaid && istDayHasPassed(inst.dueDate);
                     return (
                       <div
                         key={inst.id}
@@ -634,7 +636,7 @@ export default async function PortalInvoiceDetailPage({
                                 <span className="numeric">
                                   {new Date(inst.paidAt).toLocaleDateString(
                                     "en-IN",
-                                    { month: "short", day: "numeric" }
+                                    { month: "short", day: "numeric", timeZone: INDIA_TZ }
                                   )}
                                 </span>
                               )}

@@ -48,6 +48,7 @@ import { requestApprovalIfNeeded } from "@/lib/approval-engine";
 import { awardVelos } from "@/lib/velos/award";
 import { after } from "next/server";
 import { format } from "date-fns";
+import { INDIA_TZ, istWallClock } from "@/lib/india-time";
 
 // Booking numbers come from src/lib/sales/booking-number.ts — plain server
 // code, so the generator is not itself a callable server action.
@@ -637,7 +638,7 @@ export async function createBooking(data: BookingInput) {
               bookingNumber: booking.bookingNumber,
               eventName: bookingData.eventName,
               eventType: bookingData.eventType,
-              date: format(bookingDate, "dd MMM yyyy"),
+              date: format(istWallClock(bookingDate), "dd MMM yyyy"),
               timeSlot: bookingData.timeSlot,
               venueName,
               guestCount: bookingData.guestCount,
@@ -654,7 +655,7 @@ export async function createBooking(data: BookingInput) {
   <h2 style="font-size:20px;font-weight:600;margin:0 0 8px;">We've received your booking request</h2>
   <p style="color:#52525b;font-size:14px;line-height:1.6;margin:0 0 16px;">
     Dear ${contactName},<br/>
-    Your booking <strong>${booking.bookingNumber}</strong> for <strong>${bookingData.eventName}</strong> on <strong>${format(bookingDate, "dd MMM yyyy")}</strong> at <strong>${venueName}</strong> is currently on a tentative hold.
+    Your booking <strong>${booking.bookingNumber}</strong> for <strong>${bookingData.eventName}</strong> on <strong>${format(istWallClock(bookingDate), "dd MMM yyyy")}</strong> at <strong>${venueName}</strong> is currently on a tentative hold.
   </p>
   <p style="color:#52525b;font-size:14px;line-height:1.6;margin:0 0 16px;">
     The slot is <strong>not yet confirmed</strong>. To lock it in your name, please pay the advance. We'll send a confirmation as soon as your advance clears.
@@ -1133,6 +1134,7 @@ export async function confirmBooking(id: string) {
         day: "numeric",
         month: "long",
         year: "numeric",
+        timeZone: INDIA_TZ,
       });
       const slot = SLOT_LABEL[booking.timeSlot];
       const name = `${booking.contact?.firstName ?? "Guest"} ${booking.contact?.lastName ?? ""}`.trim();
