@@ -122,6 +122,11 @@ export function rankShares<T extends { share: number; name: string }>(rows: read
   return [...rows].sort((a, b) => b.share - a.share || a.name.localeCompare(b.name));
 }
 
+/** Someone's place in the standings; level shares share a place. Null = nothing towards their target yet, so no place to hold. */
+export function placeOf(share: number, rows: readonly { share: number }[]): number | null {
+  return share > 0 ? 1 + rows.filter((r) => r.share > share).length : null;
+}
+
 /** What the saved view may open: a person or venue that is gone falls back to the first. */
 export function pickView(data: TargetHeroData, saved: { scope?: unknown; person?: unknown; venue?: unknown } | null): { scope: HeroScope; person: HeroPerson | null; venue: HeroVenue | null } {
   const mine = data.people.find((p) => p.id === data.viewerId) ?? null;

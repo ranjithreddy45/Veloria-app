@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bookingsNeeded, heroPercent, leftOf, levelsReached, pickView, shareOf, sideGoal, venueGoals, type Goal, type HeroPerson, type HeroSide, type HeroVenue, type TargetHeroData } from "./target-hero";
+import { bookingsNeeded, heroPercent, leftOf, levelsReached, pickView, placeOf, shareOf, sideGoal, venueGoals, type Goal, type HeroPerson, type HeroSide, type HeroVenue, type TargetHeroData } from "./target-hero";
 
 const side = (over: Partial<HeroSide> = {}): HeroSide => ({ sales: { achieved: 300, target: 1000 }, margin: { achieved: 90, target: null }, closed: 6, costed: 3, ...over });
 const person = (id: string): HeroPerson => ({ ...side(), id, name: id, image: null });
@@ -69,5 +69,17 @@ describe("the view that opens", () => {
   });
   it("venues open on the first one with a target", () => {
     expect(pickView(data(), { scope: "venue" }).venue?.id).toBe("v2");
+  });
+});
+
+describe("places in the race", () => {
+  it("nobody holds a place before their first sale", () => {
+    const start = [{ share: 0 }, { share: 0 }];
+    expect(start.map((r) => placeOf(r.share, start))).toEqual([null, null]);
+    expect(placeOf(-0.2, [{ share: -0.2 }])).toBeNull();
+  });
+  it("counts from the front, and level shares share a place", () => {
+    const rows = [{ share: 0.6 }, { share: 0.3 }, { share: 0.3 }, { share: 0.1 }, { share: 0 }];
+    expect(rows.map((r) => placeOf(r.share, rows))).toEqual([1, 2, 2, 4, null]);
   });
 });

@@ -59,7 +59,7 @@ export function KpiCards({ data, collections, margin, canOpen, className }: { da
       href: canOpen.payments ? `/payments?from=${days.monthStart}&to=${days.today}` : null,
       change: kpis.cashCollected.changePercent,
       line: half.map((m) => m.collected),
-      foot: `vs ${before}`,
+      foot: kpis.cashCollected.changePercent === null ? `Nothing in ${before}` : `vs ${before}`,
     },
     // Each booking once, in the month of its first advance, without GST: the 7 PM report's "closed" rule.
     {
