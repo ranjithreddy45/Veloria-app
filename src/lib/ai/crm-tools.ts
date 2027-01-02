@@ -118,7 +118,7 @@ export const CRM_TOOLS: OpenAI.Chat.Completions.ChatCompletionTool[] = [
           status: {
             type: "string",
             enum: ["NEW", "CONTACTED", "QUALIFIED", "PROPOSAL_SENT", "NEGOTIATION", "WON", "LOST"],
-            description: "Filter by lead status",
+            description: "Filter by where the lead stands now. 'New leads' in a period means every lead that came in then: leave status out for that. NEW is only for leads nobody has contacted yet.",
           },
           dateRange: {
             type: "string",

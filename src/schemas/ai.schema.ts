@@ -13,7 +13,12 @@ export const pageContextSchema = z.object({
 });
 
 export const chatRequestSchema = z.object({
-  messages: z.array(chatMessageSchema).min(1),
+  // A reply that came back empty stays in an open chat's history. Leave blank
+  // messages out instead of refusing every question asked after one.
+  messages: z
+    .array(chatMessageSchema.extend({ content: z.string() }))
+    .transform((list) => list.filter((m) => m.content.trim()))
+    .pipe(z.array(chatMessageSchema).min(1)),
   context: pageContextSchema.optional(),
 });
 
