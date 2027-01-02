@@ -27,6 +27,7 @@ import {
   type CreateSignatureRequestInput,
 } from "@/schemas/signature.schema";
 import { format } from "date-fns";
+import { istWallClock } from "@/lib/india-time";
 import { bookingOutOfScope } from "@/lib/crm/venue-scope";
 
 function appBaseUrl(): string {
@@ -109,7 +110,7 @@ export async function createSignatureRequest(
       bookingNumber: booking.bookingNumber,
       eventName: booking.eventName,
       eventType: booking.eventType,
-      date: format(booking.date, "EEEE, d MMMM yyyy"),
+      date: format(istWallClock(booking.date), "EEEE, d MMMM yyyy"),
       timeSlot: booking.timeSlot,
       venueName: booking.venue.name,
       guestCount: booking.guestCount,

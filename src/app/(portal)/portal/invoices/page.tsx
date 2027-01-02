@@ -16,6 +16,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { INVOICE_STATUS_COLORS } from "@/lib/constants";
 import { isCollectibleInvoice } from "@/lib/finance/issued-invoices";
 import { formatINR } from "@/lib/utils";
+import { INDIA_TZ } from "@/lib/india-time";
 import { invoiceBalance, portalPayState } from "./_components/invoice-balance";
 import { bookingStatusByInvoice } from "./invoice-booking-status";
 
@@ -186,6 +187,7 @@ function InvoiceRow({ invoice, bookingStatus = null, showPayButton }: InvoiceRow
                     month: "short",
                     day: "numeric",
                     year: "numeric",
+                    timeZone: INDIA_TZ,
                   })}
                 </p>
               </div>
@@ -243,6 +245,7 @@ function InvoiceRow({ invoice, bookingStatus = null, showPayButton }: InvoiceRow
                   month: "short",
                   day: "numeric",
                   year: "numeric",
+                  timeZone: INDIA_TZ,
                 })}
               </span>
             </span>

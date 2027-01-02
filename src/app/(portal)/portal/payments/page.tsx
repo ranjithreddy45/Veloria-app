@@ -20,6 +20,7 @@ import { auth } from "@/../auth";
 import { getPortalPayments } from "@/actions/portal.actions";
 import { getHostSplitTargets } from "@/actions/payment-split.actions";
 import { SplitPaymentsPanel } from "@/components/payments/split-payments-panel";
+import { INDIA_TZ } from "@/lib/india-time";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { PageHeader } from "@/components/layout/page-header";
 import { PAYMENT_STATUS_COLORS } from "@/lib/constants";
@@ -232,6 +233,7 @@ export default async function PortalPaymentsPage() {
                                   month: "short",
                                   day: "numeric",
                                   year: "numeric",
+                                  timeZone: INDIA_TZ,
                                 }
                               )
                             : new Date(payment.createdAt).toLocaleDateString(
@@ -240,6 +242,7 @@ export default async function PortalPaymentsPage() {
                                   month: "short",
                                   day: "numeric",
                                   year: "numeric",
+                                  timeZone: INDIA_TZ,
                                 }
                               )}
                         </td>
@@ -351,6 +354,7 @@ export default async function PortalPaymentsPage() {
                               {
                                 month: "short",
                                 day: "numeric",
+                                timeZone: INDIA_TZ,
                               }
                             )
                           : new Date(payment.createdAt).toLocaleDateString(
@@ -358,6 +362,7 @@ export default async function PortalPaymentsPage() {
                               {
                                 month: "short",
                                 day: "numeric",
+                                timeZone: INDIA_TZ,
                               }
                             )}
                       </span>

@@ -17,6 +17,7 @@ import { auth } from "@/../auth";
 import { getPortalGallery } from "@/actions/gallery.actions";
 import { PageHeader } from "@/components/layout/page-header";
 import { MEDIA_TYPE_LABELS } from "@/lib/constants";
+import { INDIA_TZ } from "@/lib/india-time";
 
 export const metadata: Metadata = { title: "My Gallery" };
 
@@ -177,6 +178,7 @@ export default async function PortalGalleryPage() {
                                 day: "2-digit",
                                 month: "short",
                                 year: "numeric",
+                                timeZone: INDIA_TZ,
                               }
                             )}
                           </p>
@@ -277,6 +279,7 @@ export default async function PortalGalleryPage() {
                                 day: "2-digit",
                                 month: "short",
                                 year: "numeric",
+                                timeZone: INDIA_TZ,
                               }
                             )}
                           </p>

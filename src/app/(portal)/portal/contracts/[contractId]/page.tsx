@@ -11,6 +11,7 @@ import { auth } from "@/../auth";
 import { getPortalContract } from "@/actions/contract.actions";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { CONTRACT_STATUS_COLORS } from "@/lib/constants";
+import { INDIA_TZ, istDayHasPassed } from "@/lib/india-time";
 import { PortalSignForm } from "./_components/portal-sign-form";
 
 // ============================================================
@@ -32,9 +33,11 @@ export default async function PortalContractDetailPage({
 
   const canSign =
     contract.status === "VIEWED" &&
-    (!contract.expiresAt || new Date(contract.expiresAt) > new Date());
+    (!contract.expiresAt || !istDayHasPassed(contract.expiresAt));
+  // Same rule as signing: the expiry day lasts until midnight in India.
   const isExpired =
-    contract.expiresAt && new Date(contract.expiresAt) < new Date();
+    contract.status === "EXPIRED" ||
+    (contract.expiresAt && istDayHasPassed(contract.expiresAt));
 
   return (
     <div className="space-y-10">
@@ -95,6 +98,7 @@ export default async function PortalContractDetailPage({
                         month: "short",
                         day: "numeric",
                         year: "numeric",
+                        timeZone: INDIA_TZ,
                       })
                     : "—"}
                 </p>
@@ -113,6 +117,7 @@ export default async function PortalContractDetailPage({
                       month: "short",
                       day: "numeric",
                       year: "numeric",
+                      timeZone: INDIA_TZ,
                     })}
                   </p>
                 </div>
@@ -205,6 +210,7 @@ export default async function PortalContractDetailPage({
                           month: "short",
                           day: "numeric",
                           year: "numeric",
+                          timeZone: INDIA_TZ,
                         })
                       : "—"}
                   </span>
@@ -265,6 +271,7 @@ export default async function PortalContractDetailPage({
                             month: "short",
                             day: "numeric",
                             year: "numeric",
+                            timeZone: INDIA_TZ,
                           }
                         )}
                       </span>

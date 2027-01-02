@@ -25,6 +25,7 @@ import {
 import { auth } from "@/../auth";
 import { getPortalBooking, getPortalEventProgress } from "@/actions/portal.actions";
 import { StatusBadge } from "@/components/shared/status-badge";
+import { INDIA_TZ, istDateKey, istTodayKey } from "@/lib/india-time";
 import { EventProgressCard } from "./_components/event-progress-card";
 import { PhaseProgressList } from "./_components/phase-progress-list";
 import { VendorReadinessCard } from "./_components/vendor-readiness-card";
@@ -60,11 +61,8 @@ function InvoiceBalanceLine({ invoice }: { invoice: { status: string; balanceDue
 }
 
 function daysUntil(date: Date | string): number {
-  const now = new Date();
-  now.setHours(0, 0, 0, 0);
-  const target = new Date(date);
-  target.setHours(0, 0, 0, 0);
-  return Math.ceil((target.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
+  // Calendar days from India's today to the event's India day.
+  return Math.round((Date.parse(istDateKey(date)) - Date.parse(istTodayKey())) / (1000 * 60 * 60 * 24));
 }
 
 // Booking progress steps
@@ -236,6 +234,7 @@ export default async function PortalBookingDetailPage({
                       day: "numeric",
                       month: "long",
                       year: "numeric",
+                      timeZone: INDIA_TZ,
                     })}
                   </p>
                 </div>
@@ -380,6 +379,7 @@ export default async function PortalBookingDetailPage({
                                   month: "short",
                                   day: "numeric",
                                   year: "numeric",
+                                  timeZone: INDIA_TZ,
                                 }
                               )}
                             </span>
@@ -567,6 +567,7 @@ export default async function PortalBookingDetailPage({
                       month: "short",
                       day: "numeric",
                       year: "numeric",
+                      timeZone: INDIA_TZ,
                     })}
                   </span>
                 </div>

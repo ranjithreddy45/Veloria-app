@@ -4,6 +4,7 @@ import { auth } from "@/../auth";
 import { prisma } from "@/lib/prisma";
 import { hasPermission } from "@/lib/permissions";
 import { offerLetterDraftReason } from "@/lib/hr-ops/server/recruit-hooks";
+import { INDIA_TZ } from "@/lib/india-time";
 
 // ============================================================
 // Recruitment — Offer-letter generation.
@@ -34,6 +35,7 @@ const dateFmt = new Intl.DateTimeFormat("en-IN", {
   day: "2-digit",
   month: "long",
   year: "numeric",
+  timeZone: INDIA_TZ,
 });
 const fmtDate = (d: Date | null | undefined) => (d ? dateFmt.format(d) : "—");
 

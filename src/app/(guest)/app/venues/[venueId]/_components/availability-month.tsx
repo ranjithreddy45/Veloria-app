@@ -5,6 +5,7 @@ import { NavLink } from "../../../../_components/nav-transition";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { getPublicAvailabilityMonth } from "@/actions/public-hold.actions";
 import { getGuestPeakDates } from "@/actions/guest-public.actions";
+import { istTodayKey } from "@/lib/india-time";
 import { toISODateLocal } from "../../../../_components/format";
 
 // Month grid: booked days grey + struck, auspicious days carry a gold dot,
@@ -26,7 +27,8 @@ export function AvailabilityMonth({ venueId, venueName, priceLabel, title = "Ava
   title?: string;
   onPick?: (dateISO: string | null) => void;
 }) {
-  const today = React.useMemo(() => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; }, []);
+  // India's today, so the server (UTC) and the phone draw the same month and past days.
+  const today = React.useMemo(() => { const [ty, tm, td] = istTodayKey().split("-").map(Number); return new Date(ty, tm - 1, td); }, []);
   const [offset, setOffset] = React.useState(0);
   const [busy, setBusy] = React.useState<Record<string, "busy" | "full">>({});
   const [peak, setPeak] = React.useState<Record<string, string>>({});

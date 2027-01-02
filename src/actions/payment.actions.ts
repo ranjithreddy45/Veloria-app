@@ -17,6 +17,7 @@ import { after } from "next/server";
 import { sendEmail } from "@/lib/email";
 import { paymentReceivedEmail } from "@/lib/email-templates/payment-received";
 import { format } from "date-fns";
+import { istWallClock } from "@/lib/india-time";
 import { hasPermission } from "@/lib/permissions";
 import { maybeConfirmBookingOnPayment } from "@/lib/sales/confirm-booking";
 import { isSafeReceiptUrl } from "@/lib/sales/receipt";
@@ -568,7 +569,7 @@ export async function rejectPaymentProof(paymentId: string, reason: string) {
       return { success: false as const, error: "Only a pending payment proof can be rejected" };
     }
 
-    const stamp = format(new Date(), "d MMM yyyy");
+    const stamp = format(istWallClock(new Date()), "d MMM yyyy");
     const line = `Proof rejected on ${stamp} by ${session.user.name ?? "staff"}: ${why}`;
     // Winner-gated: a proof verified (or rejected) in another tab meanwhile is left alone.
     const flip = await prisma.payment.updateMany({

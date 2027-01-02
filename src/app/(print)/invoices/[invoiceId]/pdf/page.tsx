@@ -3,6 +3,7 @@ import { formatEventDay } from "@/lib/finance/event-day";
 import { format } from "date-fns";
 import { getInvoice } from "@/actions/invoice.actions";
 import { formatINR } from "@/lib/utils";
+import { istWallClock } from "@/lib/india-time";
 import { invoicePresentation } from "@/lib/finance/invoice-presentation";
 import { COMPANY_ADDRESS, COMPANY_GSTIN, COMPANY_LEGAL_LINE, LEGACY_INVOICE_TERMS } from "@/lib/constants";
 import { PAYMENT_TERMS_LINES } from "@/lib/sales/quotation-calc";
@@ -214,11 +215,11 @@ export default async function InvoicePdfPage({ params }: InvoicePdfPageProps) {
               <div className="dates">
                 <div>
                   <span>Issue Date:</span>{" "}
-                  {format(new Date(invoice.issueDate), "dd MMM yyyy")}
+                  {format(istWallClock(invoice.issueDate), "dd MMM yyyy")}
                 </div>
                 <div>
                   <span>Due Date:</span>{" "}
-                  {format(new Date(invoice.dueDate), "dd MMM yyyy")}
+                  {format(istWallClock(invoice.dueDate), "dd MMM yyyy")}
                 </div>
                 {formatEventDay(invoice.eventDate) && (
                   <div>
@@ -296,7 +297,7 @@ export default async function InvoicePdfPage({ params }: InvoicePdfPageProps) {
                   <div className="detail-row">
                     <span className="label">Date: </span>
                     <span className="value">
-                      {format(new Date(invoice.booking.date), "dd MMM yyyy")}
+                      {format(istWallClock(invoice.booking.date), "dd MMM yyyy")}
                     </span>
                   </div>
                   {invoice.booking.venue && (

@@ -1,7 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { format } from "date-fns";
 
-import { formatIndiaTime, isSameIstDay, istDateKey, istWallClock } from "./india-time";
+import { formatIndiaTime, isSameIstDay, istDateKey, istDayHasPassed, istWallClock } from "./india-time";
 import { formatDate, formatDateTime } from "./utils";
 
 // 14 Nov 2026 at India midnight: how an event day picked in a form is saved.
@@ -41,5 +41,33 @@ describe("India time for what is shown", () => {
     expect(istDateKey(UTC_MIDNIGHT)).toBe("2026-11-14");
     expect(isSameIstDay(INDIA_MIDNIGHT, UTC_MIDNIGHT)).toBe(true);
     expect(isSameIstDay(AFTER_MIDNIGHT, "2027-01-01T10:00:00.000Z")).toBe(false);
+  });
+});
+
+describe("istDayHasPassed: an expiry or due day lasts until midnight in India", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  // Staff pick 15 Jan 2027 as the day; the form saves India midnight.
+  const pickedDay = new Date("2027-01-14T18:30:00.000Z");
+  // The same day saved the other way, at UTC midnight.
+  const utcDay = new Date("2027-01-15T00:00:00.000Z");
+
+  it("is still open at any hour of the day itself", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2027-01-14T18:31:00.000Z")); // 15 Jan, 12:01 am India
+    expect(istDayHasPassed(pickedDay)).toBe(false);
+    expect(istDayHasPassed(utcDay)).toBe(false);
+    vi.setSystemTime(new Date("2027-01-15T18:29:00.000Z")); // 15 Jan, 11:59 pm India
+    expect(istDayHasPassed(pickedDay)).toBe(false);
+    expect(istDayHasPassed(utcDay)).toBe(false);
+  });
+
+  it("is over from midnight in India on the next day", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2027-01-15T18:30:00.000Z")); // 16 Jan, 12:00 am India
+    expect(istDayHasPassed(pickedDay)).toBe(true);
+    expect(istDayHasPassed(utcDay)).toBe(true);
   });
 });

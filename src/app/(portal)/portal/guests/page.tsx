@@ -6,6 +6,7 @@ import { auth } from "@/../auth";
 import { Card, CardContent } from "@/components/ui/card";
 import { PageHeader } from "@/components/layout/page-header";
 import { getPortalGuestBookings } from "@/actions/portal-guest.actions";
+import { INDIA_TZ, istWallClock } from "@/lib/india-time";
 
 export const metadata: Metadata = { title: "Guest List" };
 
@@ -53,10 +54,10 @@ export default async function PortalGuestsPage() {
                     <div className="bg-primary/[0.05] flex items-center gap-4 px-5 py-4">
                       <div className="text-center">
                         <p className="numeric text-primary text-h2 font-semibold leading-none">
-                          {eventDate.getDate()}
+                          {istWallClock(eventDate).getDate()}
                         </p>
                         <p className="text-primary/70 mt-1 text-meta font-semibold uppercase tracking-[0.12em]">
-                          {eventDate.toLocaleDateString("en-IN", { month: "short" })}
+                          {eventDate.toLocaleDateString("en-IN", { month: "short", timeZone: INDIA_TZ })}
                         </p>
                       </div>
                       <div className="bg-border h-9 w-px" />

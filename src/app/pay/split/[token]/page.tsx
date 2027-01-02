@@ -4,6 +4,7 @@ import { CheckCircle2, ShieldCheck, Users, AlertTriangle, Clock, Ban, CalendarX 
 import { getPublicSplitForPayment } from "@/actions/payment-split.actions";
 import { formatPaise } from "@/lib/payments/split-format";
 import { COMPANY_LEGAL_LINE } from "@/lib/constants";
+import { INDIA_TZ } from "@/lib/india-time";
 import { prisma } from "@/lib/prisma";
 import { HOLD_FACTS_SELECT } from "@/lib/holds/lapsed-hold";
 import { getPublicContact, type PublicContact } from "@/lib/public/business-contact";
@@ -18,7 +19,7 @@ export const metadata: Metadata = {
 };
 
 function longDate(iso: string): string {
-  return new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" });
+  return new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric", timeZone: INDIA_TZ });
 }
 
 /** A terminal-state card (paid / cancelled / lapsed / expired / not payable), with the business's contact buttons. */

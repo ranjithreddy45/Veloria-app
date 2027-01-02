@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { CheckCircle2, Clock, Loader2, Sparkles } from "lucide-react";
 import { submitBookingInquiry } from "@/actions/storefront.actions";
 import type { PublicContact } from "@/lib/public/business-contact";
+import { istTodayKey } from "@/lib/india-time";
 import { ContactLinks } from "../../../_components/contact-links";
 import { BackButton } from "../../../_components/nav-transition";
 
@@ -29,14 +30,12 @@ interface VenueOption {
 }
 
 /**
- * Local-time "YYYY-MM-DD" for a date input's `min`. NOT toISOString(): that is
- * UTC, and the browser reads `min` as local wall-clock — in IST (UTC+5:30) a
- * UTC-derived min lets guests pick a date that is already past.
+ * India's today as "YYYY-MM-DD" for a date input's `min`. NOT toISOString() or
+ * the machine's own clock: the server runs on UTC, and a UTC-derived min lets
+ * guests pick a date that is already past in India.
  */
 function todayLocal(): string {
-  const d = new Date();
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  return istTodayKey();
 }
 
 /**

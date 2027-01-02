@@ -17,6 +17,7 @@ import { getPortalContracts } from "@/actions/contract.actions";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { PageHeader } from "@/components/layout/page-header";
 import { CONTRACT_STATUS_COLORS } from "@/lib/constants";
+import { INDIA_TZ } from "@/lib/india-time";
 
 export const metadata: Metadata = { title: "My Contracts" };
 
@@ -192,6 +193,7 @@ function ContractRow({ contract, showSignButton }: ContractRowProps) {
                           month: "short",
                           day: "numeric",
                           year: "numeric",
+                          timeZone: INDIA_TZ,
                         })
                       : "—"}
                   </span>
@@ -242,6 +244,7 @@ function ContractRow({ contract, showSignButton }: ContractRowProps) {
                       month: "short",
                       day: "numeric",
                       year: "numeric",
+                      timeZone: INDIA_TZ,
                     })}
                   </span>
                 </>
@@ -256,6 +259,7 @@ function ContractRow({ contract, showSignButton }: ContractRowProps) {
                     month: "short",
                     day: "numeric",
                     year: "numeric",
+                    timeZone: INDIA_TZ,
                   })}
                 </span>
               </span>

@@ -31,6 +31,7 @@ import { COLLECTIBLE_INVOICE_STATUSES, NOT_ISSUED_INVOICE_STATUSES } from "@/lib
 import { sendEmail } from "@/lib/email";
 import { invoiceSentEmail } from "@/lib/email-templates/invoice-sent";
 import { format } from "date-fns";
+import { INDIA_TZ, istWallClock } from "@/lib/india-time";
 import { maybeConfirmBookingOnPayment } from "@/lib/sales/confirm-booking";
 import { draftInvoiceRights, mayDeleteDraft, mayEditDraft } from "@/lib/payments/draft-invoice-access";
 import { invoiceStatusForAmounts } from "@/lib/finance/quote-invoice-figures";
@@ -620,8 +621,8 @@ export async function sendInvoice(id: string) {
         html: invoiceSentEmail({
           contactName: `${invoice.contact.firstName} ${invoice.contact.lastName}`,
           invoiceNumber: invoice.invoiceNumber,
-          issueDate: format(new Date(invoice.issueDate), "dd MMM yyyy"),
-          dueDate: format(new Date(invoice.dueDate), "dd MMM yyyy"),
+          issueDate: format(istWallClock(invoice.issueDate), "dd MMM yyyy"),
+          dueDate: format(istWallClock(invoice.dueDate), "dd MMM yyyy"),
           totalAmount: formatINR(invoice.totalAmount),
           lineItems: invoice.lineItems.map((item) => ({
             description: item.description,
@@ -1029,7 +1030,7 @@ export async function adjustInvoiceAmounts(
     // with the quotation-revision invoice sync so both follow one rule.
     const nextStatus = invoiceStatusForAmounts(inv.status, newTotal, newPaid);
 
-    const stamp = new Date().toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+    const stamp = new Date().toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: INDIA_TZ });
     const auditLine = `Amounts corrected on ${stamp} by ${session.user.name ?? "staff"}: total ₹${Number(inv.totalAmount)} → ₹${newTotal}, paid ₹${Number(inv.paidAmount)} → ₹${newPaid}. Reason: ${reason}`;
 
     await prisma.invoice.update({

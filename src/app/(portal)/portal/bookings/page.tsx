@@ -20,6 +20,7 @@ import {
   TIME_SLOT_LABELS,
 } from "@/lib/constants";
 import { formatINR } from "@/lib/utils";
+import { INDIA_TZ, istDateKey, istTodayKey, istWallClock } from "@/lib/india-time";
 
 export const metadata: Metadata = { title: "My Bookings" };
 
@@ -33,14 +34,14 @@ export default async function PortalBookingsPage() {
 
   const bookings = await getPortalBookings(session.user.id);
 
-  const now = new Date();
-  now.setHours(0, 0, 0, 0);
+  // India's day decides upcoming or past.
+  const todayKey = istTodayKey();
 
   const upcomingBookings = bookings.filter(
-    (b) => new Date(b.date) >= now && b.status !== "CANCELLED" && b.status !== "COMPLETED"
+    (b) => istDateKey(b.date) >= todayKey && b.status !== "CANCELLED" && b.status !== "COMPLETED"
   );
   const pastBookings = bookings.filter(
-    (b) => new Date(b.date) < now || b.status === "COMPLETED" || b.status === "CANCELLED"
+    (b) => istDateKey(b.date) < todayKey || b.status === "COMPLETED" || b.status === "CANCELLED"
   );
 
   return (
@@ -146,12 +147,12 @@ function BookingCard({ booking, isPast }: BookingCardProps) {
               <p
                 className={`numeric text-h2 font-semibold leading-none ${isPast ? "text-muted-foreground/60" : "text-primary"}`}
               >
-                {eventDate.getDate()}
+                {istWallClock(eventDate).getDate()}
               </p>
               <p
                 className={`mt-1 text-meta font-semibold uppercase tracking-[0.12em] ${isPast ? "text-muted-foreground/60" : "text-primary/70"}`}
               >
-                {eventDate.toLocaleDateString("en-IN", { month: "short" })}
+                {eventDate.toLocaleDateString("en-IN", { month: "short", timeZone: INDIA_TZ })}
               </p>
             </div>
             <div className="bg-border h-9 w-px" />

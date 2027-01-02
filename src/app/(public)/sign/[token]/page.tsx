@@ -3,6 +3,7 @@ import { CheckCircle2, FileWarning } from "lucide-react";
 import { format } from "date-fns";
 
 import { getPublicSignatureRequest } from "@/actions/signature-public.actions";
+import { istWallClock } from "@/lib/india-time";
 import { SignPad } from "./_components/sign-pad";
 
 export const metadata: Metadata = {
@@ -65,7 +66,7 @@ export default async function SignPage({
           <p className="text-sm leading-relaxed text-success/85">
             {doc.signerName ? `Signed by ${doc.signerName}` : "Signed"}
             {doc.signedAt
-              ? ` on ${format(new Date(doc.signedAt), "d MMM yyyy, h:mm a")}`
+              ? ` on ${format(istWallClock(doc.signedAt), "d MMM yyyy, h:mm a")}`
               : ""}
             . Thank you — nothing further is needed from you.
           </p>

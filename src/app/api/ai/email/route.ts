@@ -9,6 +9,7 @@ import { aiEmailSchema } from "@/schemas/ai.schema";
 import { prisma } from "@/lib/prisma";
 import { checkRateLimit, rateLimitResponse } from "@/lib/rate-limit";
 import { clientIpOfHeaders } from "@/lib/hr/geo";
+import { INDIA_TZ } from "@/lib/india-time";
 
 export const runtime = "nodejs";
 export const maxDuration = 30;
@@ -169,7 +170,7 @@ export async function POST(req: NextRequest) {
           userPrompt += `- "${lead.title}" (Status: ${lead.status}, Source: ${lead.source ?? "Direct"})`;
           if (lead.eventType) userPrompt += ` | Event: ${lead.eventType}`;
           if (lead.eventDate) {
-            userPrompt += ` | Date: ${new Date(lead.eventDate).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}`;
+            userPrompt += ` | Date: ${new Date(lead.eventDate).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric", timeZone: INDIA_TZ })}`;
           }
           if (lead.guestCount) userPrompt += ` | Guests: ${lead.guestCount}`;
           if (lead.estimatedValue)
@@ -185,7 +186,7 @@ export async function POST(req: NextRequest) {
         for (const booking of recentBookings) {
           userPrompt += `- ${booking.eventType} (${booking.status})`;
           if (booking.date)
-            userPrompt += ` | ${new Date(booking.date).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}`;
+            userPrompt += ` | ${new Date(booking.date).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric", timeZone: INDIA_TZ })}`;
           if (booking.guestCount)
             userPrompt += ` | ${booking.guestCount} guests`;
           if (booking.venue?.name) userPrompt += ` | Venue: ${booking.venue.name}`;
@@ -199,6 +200,7 @@ export async function POST(req: NextRequest) {
           const date = new Date(comm.createdAt).toLocaleDateString("en-IN", {
             day: "2-digit",
             month: "short",
+            timeZone: INDIA_TZ,
           });
           const snippet = comm.content
             ? comm.content.replace(/<[^>]*>/g, "").slice(0, 100)
@@ -298,7 +300,7 @@ export async function POST(req: NextRequest) {
         );
       } else if (tone === "urgent") {
         parts.push(
-          `<p>I'm reaching out because we have limited availability for your preferred ${eventDate ? `date of ${new Date(eventDate).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" })}` : "dates"}, and I wanted to ensure we can accommodate your ${eventType}.</p>`
+          `<p>I'm reaching out because we have limited availability for your preferred ${eventDate ? `date of ${new Date(eventDate).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric", timeZone: INDIA_TZ })}` : "dates"}, and I wanted to ensure we can accommodate your ${eventType}.</p>`
         );
       } else {
         parts.push(
@@ -313,7 +315,7 @@ export async function POST(req: NextRequest) {
         if (guestCount) details.push(`${guestCount} guests`);
         if (eventDate)
           details.push(
-            `date: ${new Date(eventDate).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" })}`
+            `date: ${new Date(eventDate).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric", timeZone: INDIA_TZ })}`
           );
         if (budget) details.push(`budget: ${budget}`);
         if (details.length > 0) detailLine += ` (${details.join(", ")})`;
