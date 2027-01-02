@@ -2,6 +2,7 @@
 
 import { auth } from "@/../auth";
 import { prisma } from "@/lib/prisma";
+import { istDateKey, istWallClock } from "@/lib/india-time";
 import { serialize } from "@/lib/utils";
 import { addMonths, subDays, subMonths, format, startOfMonth, endOfMonth } from "date-fns";
 import { hasPermission } from "@/lib/permissions";
@@ -1014,14 +1015,14 @@ export async function getClientLedger(contactId: string) {
         number: inv.invoiceNumber,
         amount: Number(inv.totalAmount),
         status: inv.status,
-        date: format(new Date(inv.issueDate), "yyyy-MM-dd"),
+        date: istDateKey(inv.issueDate),
       }));
 
     const paymentList = payments.map((p) => ({
       id: p.id,
       amount: Number(p.amount),
       method: p.method,
-      date: p.paidAt ? format(new Date(p.paidAt), "yyyy-MM-dd") : "",
+      date: p.paidAt ? istDateKey(p.paidAt) : "",
     }));
 
     const totalInvoiced = invoiceList.reduce((sum, inv) => sum + inv.amount, 0);
@@ -1458,7 +1459,7 @@ export async function getDailyOperationsSummary(date: Date) {
     const upcomingEvents = bookings.map((b) => ({
       name: b.eventName,
       venue: b.venue.name,
-      time: b.startTime ? format(new Date(b.startTime), "HH:mm") : b.timeSlot,
+      time: b.startTime ? format(istWallClock(b.startTime), "HH:mm") : b.timeSlot,
     }));
 
     return serialize({

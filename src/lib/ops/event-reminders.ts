@@ -15,6 +15,7 @@
 // ============================================================
 
 import { prisma } from "@/lib/prisma";
+import { INDIA_TZ } from "@/lib/india-time";
 import { notifyAwait } from "@/lib/notify";
 
 // Tuning thresholds (named so ops can adjust in review).
@@ -31,6 +32,7 @@ function formatStartTime(d: Date): string {
   return d.toLocaleTimeString("en-IN", {
     hour: "2-digit",
     minute: "2-digit",
+    timeZone: INDIA_TZ,
   });
 }
 

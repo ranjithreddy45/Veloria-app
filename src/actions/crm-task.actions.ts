@@ -10,6 +10,7 @@
 
 import { auth } from "@/../auth";
 import { prisma } from "@/lib/prisma";
+import { INDIA_TZ } from "@/lib/india-time";
 import { hasPermission } from "@/lib/permissions";
 import { INTERNAL_ROLES } from "@/lib/roles";
 import { notifyAwait } from "@/lib/notify";
@@ -100,7 +101,7 @@ export async function scheduleCrmTask(input: {
     select: { id: true },
   });
 
-  const whenStr = due.toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const whenStr = due.toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: INDIA_TZ });
   // Notifications are AWAITED, not fire-and-forget: on serverless the function
   // can be frozen the moment this action returns, silently dropping an
   // un-awaited notify() — and "notify the assignee/tagged team" is the whole

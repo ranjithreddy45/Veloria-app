@@ -12,6 +12,7 @@
 // No database access: server/integrity-scan.ts feeds it (DECISIONS D100).
 // ============================================================
 
+import { formatDateTime } from "@/lib/utils";
 import { istDayKey, workingDaysBetween, type WorkCalendar } from "./calendar";
 import { DUPLICATE_SIMILARITY, titleSimilarity } from "./duplicates";
 import type { IntegrityInput, Ref } from "./scorecard";
@@ -204,7 +205,7 @@ export function detectBulkUpdates(events: ChangeEvent[], now: Date, s: Integrity
           subjectEmployeeId: null,
           companyId: burst[0].companyId ?? null,
           title: `Needs review: ${records.length} records changed within ${minutes} minute(s)`,
-          detail: `One person changed ${records.length} different records between ${burst[0].at.toISOString()} and ${last.at.toISOString()} (threshold ${s.bulkRecords} in ${s.bulkMinutes} minutes). This can be routine clean-up; the reviewer checks the changes.`,
+          detail: `One person changed ${records.length} different records between ${formatDateTime(burst[0].at)} and ${formatDateTime(last.at)} (threshold ${s.bulkRecords} in ${s.bulkMinutes} minutes). This can be routine clean-up; the reviewer checks the changes.`,
           evidence: [...burst.map((e) => e.ref), ...records],
           recordIds: records.map((r) => r.id),
         });
@@ -341,7 +342,7 @@ export function detectStalledRecruitment(reqs: RequisitionActivity[], now: Date,
       subjectEmployeeId: null,
       companyId: r.companyId,
       title: `Needs review: ${r.ref.label ?? r.ref.id} has had no candidate progress for ${days} working days`,
-      detail: `No candidate added, moved, interviewed or offered since ${r.lastActivityAt.toISOString()} (threshold ${s.inactivityWorkingDays} working days). Notes and edits don't count as progress.`,
+      detail: `No candidate added, moved, interviewed or offered since ${formatDateTime(r.lastActivityAt)} (threshold ${s.inactivityWorkingDays} working days). Notes and edits don't count as progress.`,
       evidence: [r.ref, ...(r.lastActivity ? [r.lastActivity] : []), ...(r.openDelayFlags ?? [])],
       recordIds: [r.ref.id],
     });

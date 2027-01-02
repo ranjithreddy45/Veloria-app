@@ -13,6 +13,7 @@ import { areaLabel } from "@/lib/crm/areas";
 import { hasPermission } from "@/lib/permissions";
 import { isCollectibleInvoice } from "@/lib/finance/issued-invoices";
 import { prisma } from "@/lib/prisma";
+import { istDateKey } from "@/lib/india-time";
 import { serialize } from "@/lib/utils";
 import { ENQUIRY_STATUS_LABEL, type EnquiryStatus } from "@/lib/enquiry-status";
 import { enquirySourceLabel } from "@/lib/enquiry-source";
@@ -32,7 +33,7 @@ import {
 
 /** yyyy-mm-dd for a timeline entry (kept short so CSV cells stay readable). */
 function d(dt: Date | null | undefined): string {
-  return dt ? dt.toISOString().split("T")[0] : "";
+  return dt ? istDateKey(dt) : "";
 }
 
 /** Human label for a Contact-side enquiry status (null = untouched "New"). */
@@ -227,7 +228,7 @@ export async function exportContacts() {
         t.notes,
         t.calls,
         t.meetings,
-        c.createdAt.toISOString().split("T")[0],
+        istDateKey(c.createdAt),
       ];
     });
 
@@ -417,13 +418,13 @@ export async function exportLeads(filters?: LeadListFilters & { ids?: string[] }
         l.eventType || "",
         // ISO yyyy-mm-dd: unambiguous in a spreadsheet, and sorts correctly as
         // text. A localised "12/08/2026" is read as December by half of Excel.
-        l.eventDate ? l.eventDate.toISOString().split("T")[0] : "",
+        l.eventDate ? istDateKey(l.eventDate) : "",
         l.estimatedValue ? Number(l.estimatedValue) : "",
         l.assignedTo?.name || "",
         t.notes,
         t.calls,
         t.meetings,
-        l.createdAt.toISOString().split("T")[0],
+        istDateKey(l.createdAt),
         closed.has(l.id) ? istDayKey(closed.get(l.id)!.at) : "",
       ];
     });
@@ -476,7 +477,7 @@ export async function exportBookings() {
       b.eventName,
       b.eventType,
       b.status,
-      b.date.toISOString().split("T")[0],
+      istDateKey(b.date),
       b.timeSlot,
       b.venue.name,
       `${b.contact.firstName} ${b.contact.lastName}`,
@@ -547,8 +548,8 @@ export async function exportInvoices() {
       `${inv.contact.firstName} ${inv.contact.lastName}`,
       inv.status,
       eventDays.get(inv.id) ?? "",
-      inv.issueDate.toISOString().split("T")[0],
-      inv.dueDate.toISOString().split("T")[0],
+      istDateKey(inv.issueDate),
+      istDateKey(inv.dueDate),
       Number(inv.subtotal),
       Number(inv.cgstAmount) + Number(inv.sgstAmount) + Number(inv.igstAmount),
       Number(inv.totalAmount),
@@ -604,11 +605,11 @@ export async function exportQuotes() {
       q.title,
       `${q.contact.firstName} ${q.contact.lastName}`,
       q.status,
-      q.validUntil.toISOString().split("T")[0],
+      istDateKey(q.validUntil),
       Number(q.subtotal),
       Number(q.taxAmount),
       Number(q.totalAmount),
-      q.createdAt.toISOString().split("T")[0],
+      istDateKey(q.createdAt),
     ]);
 
     return serialize({ success: true as const, data: { headers, rows } });
@@ -711,7 +712,7 @@ export async function exportPayments() {
       p.method,
       p.status,
       p.transactionId || "",
-      p.paidAt ? p.paidAt.toISOString().split("T")[0] : "",
+      p.paidAt ? istDateKey(p.paidAt) : "",
     ]);
 
     return serialize({ success: true as const, data: { headers, rows } });

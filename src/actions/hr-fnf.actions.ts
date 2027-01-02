@@ -2,6 +2,7 @@
 
 import { auth } from "@/../auth";
 import { prisma } from "@/lib/prisma";
+import { istDateKey } from "@/lib/india-time";
 import { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { hasPermission } from "@/lib/permissions";
@@ -100,7 +101,7 @@ export async function listFnfEmployees() {
     lastName: e.lastName,
     status: e.status as string,
     dateOfJoining: e.dateOfJoining ? e.dateOfJoining.toISOString().slice(0, 10) : null,
-    dateOfExit: e.dateOfExit ? e.dateOfExit.toISOString().slice(0, 10) : null,
+    dateOfExit: e.dateOfExit ? istDateKey(e.dateOfExit) : null,
   }));
 }
 

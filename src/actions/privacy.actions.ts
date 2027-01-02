@@ -13,6 +13,7 @@ import { EMAIL_CHANGE_PREFIX } from "@/app/(guest)/app/account/_lib/account-rule
 
 import { auth } from "@/../auth";
 import { prisma } from "@/lib/prisma";
+import { istTodayKey } from "@/lib/india-time";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import type { Prisma } from "@prisma/client";
@@ -440,7 +441,7 @@ export async function anonymiseContact(
       return { success: false, error: "This contact has already been anonymised." };
     }
 
-    const stamp = new Date().toISOString().slice(0, 10);
+    const stamp = istTodayKey();
     const placeholderNote = `Personal details removed on ${stamp} under privacy request ${
       requestId ?? "(manual)"
     } — DPDP erasure. Financial records retained for statutory purposes.`;

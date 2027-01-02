@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { formatDateTime } from "@/lib/utils";
 
 // ============================================================
 // Is each integration actually configured?
@@ -246,7 +247,7 @@ export async function getIntegrationHealth(): Promise<IntegrationStatus[]> {
         ? "Credentials saved, but the hourly import is switched off."
         : !cvConfig?.lastSyncAt
           ? "Credentials saved and the import is on, but it has never completed a run."
-          : `Importing calls. Last run ${cvConfig.lastSyncAt.toISOString()}.`,
+          : `Importing calls. Last run ${formatDateTime(cvConfig.lastSyncAt)}.`,
     missing: !cvLive ? ["CallVibeConfig.email / password (saved in CallVibe settings, not env)"] : [],
     impact:
       "Calls, transcripts and call scores never reach the CRM, and an inbound call from an unknown number never becomes a lead.",

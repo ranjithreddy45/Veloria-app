@@ -13,6 +13,7 @@
 
 import { auth } from "@/../auth";
 import { prisma } from "@/lib/prisma";
+import { istDateKey } from "@/lib/india-time";
 import { Prisma, type EmployeeStatus } from "@prisma/client";
 import { hasPermission } from "@/lib/permissions";
 
@@ -326,7 +327,8 @@ export async function getExitReport(
       designation: r.designation?.name ?? "",
       branch: r.legalEntity?.shortCode || r.legalEntity?.name || "",
       dateOfJoining: utcDay(r.dateOfJoining),
-      dateOfExit: utcDay(r.dateOfExit),
+      // An archive with no exit date saves the moment itself, so read India's day.
+      dateOfExit: r.dateOfExit ? istDateKey(r.dateOfExit) : utcDay(r.dateOfExit),
       tenureAtExit: r.dateOfExit ? tenure(r.dateOfJoining, r.dateOfExit).label : "—",
     })),
   };
