@@ -4,6 +4,7 @@ import { Download } from "lucide-react";
 import { toast } from "sonner";
 import { LOOK_BUTTON } from "@/lib/ui/workspace-look";
 import { toCSV, downloadCSV } from "@/lib/csv-export";
+import { istTodayKey } from "@/lib/india-time";
 
 // A reusable "Export CSV" button for the employee reports. The parent (a server
 // component) has already computed every filtered row, so the button simply
@@ -23,7 +24,7 @@ export function ReportExportButton({
       return;
     }
     const csv = toCSV(headers, rows);
-    const stamp = new Date().toISOString().slice(0, 10);
+    const stamp = istTodayKey();
     downloadCSV(`${filename}-${stamp}.csv`, csv);
     toast.success(`Exported ${rows.length} row${rows.length === 1 ? "" : "s"}.`);
   }

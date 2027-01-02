@@ -14,6 +14,7 @@ import {
   upsertPayslipDocument, removePayslipDocument,
 } from "@/actions/hr-payslip-doc.actions";
 import { LOOK_CARD, LOOK_CARD_TITLE } from "@/lib/ui/workspace-look";
+import { istWallClock } from "@/lib/india-time";
 
 // ============================================================
 // Payslip documents, month by month.
@@ -42,7 +43,7 @@ const MONTHS = [
 
 /** Payslips are historical; offering 2000–2100 in a dropdown helps nobody. */
 function recentYears(): number[] {
-  const y = new Date().getFullYear();
+  const y = istWallClock(new Date()).getFullYear();
   return [y, y - 1, y - 2, y - 3];
 }
 
@@ -61,7 +62,7 @@ export function PayslipDocuments({
   docs: PayslipDocRow[];
   canManage: boolean;
 }) {
-  const now = new Date();
+  const now = istWallClock(new Date());
   const [year, setYear] = React.useState(String(now.getFullYear()));
   // Default to LAST month: payslips are uploaded after a month closes, so the
   // current month is almost never the one being filed.

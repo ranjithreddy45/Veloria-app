@@ -19,6 +19,7 @@ import {
   computePayrollRun, lockPayrollRun, markPayrollPaid, postHrPayrollToGL,
 } from "@/actions/hr-payroll-run.actions";
 import { LOOK_CARD, LOOK_CARD_TITLE } from "@/lib/ui/workspace-look";
+import { INDIA_TZ } from "@/lib/india-time";
 
 export interface PayslipRow {
   id: string;
@@ -103,7 +104,7 @@ export function RunDetail({ run }: { run: RunView }) {
       <PageHeader
         title={run.label}
         eyebrow={`FY ${run.fy} payroll`}
-        description={isLocked && run.lockedAt ? `Locked ${new Date(run.lockedAt).toLocaleDateString("en-IN")}.` : undefined}
+        description={isLocked && run.lockedAt ? `Locked ${new Date(run.lockedAt).toLocaleDateString("en-IN", { timeZone: INDIA_TZ })}.` : undefined}
       >
         <StatusPill label={run.status} hue={STATUS_HUE[run.status] ?? "slate"} />
         {isDraft && (

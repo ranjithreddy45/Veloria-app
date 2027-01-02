@@ -10,6 +10,7 @@ import { useRememberedState } from "@/hooks/use-remembered-state";
 import { ListSearch, ListToolbar, SectionCard, listToolClass } from "@/components/ui/list-card";
 import { TIME_SLOT_LABELS } from "@/lib/constants";
 import { istDateKey } from "@/lib/home/ist";
+import { INDIA_TZ, istWallClock } from "@/lib/india-time";
 import { LOOK_CARD, LOOK_CARD_TITLE } from "@/lib/ui/workspace-look";
 
 // ============================================================
@@ -86,7 +87,7 @@ export function AvailabilityBoard({ initialDate }: { initialDate: string }) {
   const [grid, setGrid] = useState<VenueRow[] | null>(null);
   const [loadingGrid, setLoadingGrid] = useState(false);
 
-  const d0 = new Date(initialDate);
+  const d0 = istWallClock(initialDate);
   const [year, setYear] = useRememberedState<number>("availability-board:year", d0.getFullYear(), {
     keep: "today",
     accept: (v) => Number.isInteger(v) && v >= 2000 && v <= 2100,
@@ -183,7 +184,7 @@ export function AvailabilityBoard({ initialDate }: { initialDate: string }) {
   // "today" than the browser did.
   const todayISO = istDateKey(new Date());
 
-  const pretty = new Date(dateISO).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  const pretty = new Date(dateISO).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: INDIA_TZ });
   const monthName = new Date(year, month - 1, 1).toLocaleDateString("en-IN", { month: "long", year: "numeric" });
   const stepClass = listToolClass(false, "size-10 px-0");
 

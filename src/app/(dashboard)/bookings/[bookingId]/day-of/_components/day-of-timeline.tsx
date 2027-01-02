@@ -47,6 +47,7 @@ import {
   TIMELINE_ITEM_STATUS_COLORS,
 } from "@/lib/constants";
 import { formatDate } from "@/lib/utils";
+import { INDIA_TZ } from "@/lib/india-time";
 import {
   addTimelineItem,
   updateTimelineItem,
@@ -140,6 +141,7 @@ export function DayOfTimeline({
       minute: "2-digit",
       second: "2-digit",
       hour12: true,
+      timeZone: INDIA_TZ,
     });
   }, [currentTime]);
 
@@ -149,6 +151,7 @@ export function DayOfTimeline({
       day: "2-digit",
       month: "short",
       year: "numeric",
+      timeZone: INDIA_TZ,
     });
   }, [currentTime]);
 
@@ -783,6 +786,7 @@ function TimelineItemCard({
                     hour: "2-digit",
                     minute: "2-digit",
                     hour12: true,
+                    timeZone: INDIA_TZ,
                   })}
                 </p>
               )}

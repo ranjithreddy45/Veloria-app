@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/table";
 import { Plus, ArrowLeft } from "lucide-react";
 import { getSocialPosts } from "@/actions/social.actions";
+import { INDIA_TZ } from "@/lib/india-time";
 import {
   SOCIAL_PLATFORM_LABELS,
   SOCIAL_POST_STATUS_COLORS,
@@ -118,6 +119,7 @@ export default async function SocialPostsPage() {
                                 year: "numeric",
                                 hour: "2-digit",
                                 minute: "2-digit",
+                                timeZone: INDIA_TZ,
                               }
                             )
                           : "--"}
@@ -132,6 +134,7 @@ export default async function SocialPostsPage() {
                                 year: "numeric",
                                 hour: "2-digit",
                                 minute: "2-digit",
+                                timeZone: INDIA_TZ,
                               }
                             )
                           : "--"}
@@ -141,6 +144,7 @@ export default async function SocialPostsPage() {
                           day: "numeric",
                           month: "short",
                           year: "numeric",
+                          timeZone: INDIA_TZ,
                         })}
                       </TableCell>
                     </TableRow>

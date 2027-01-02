@@ -68,6 +68,7 @@ import {
   VENDOR_CATEGORY_LABELS,
 } from "@/lib/constants";
 import { formatDate } from "@/lib/utils";
+import { istWallClock } from "@/lib/india-time";
 import type { RunOfShowItem } from "@/schemas/operations.schema";
 import { ListTabsList, ListTabsTrigger } from "@/components/ui/list-card";
 
@@ -738,9 +739,9 @@ function StaffTab({
                   </p>
                   <p className="text-muted-foreground text-xs">
                     Shift:{" "}
-                    {format(new Date(assignment.shiftStart), "dd MMM, hh:mm a")}{" "}
+                    {format(istWallClock(assignment.shiftStart), "dd MMM, hh:mm a")}{" "}
                     -{" "}
-                    {format(new Date(assignment.shiftEnd), "dd MMM, hh:mm a")}
+                    {format(istWallClock(assignment.shiftEnd), "dd MMM, hh:mm a")}
                   </p>
                   {assignment.notes && (
                     <p className="text-muted-foreground text-xs">

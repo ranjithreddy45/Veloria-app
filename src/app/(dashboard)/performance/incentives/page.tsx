@@ -20,6 +20,7 @@ import { StatTile } from "@/components/ui/stat-tile";
 
 import { AwardIncentiveButton } from "./_components/award-incentive-button";
 import { LOOK_BUTTON } from "@/lib/ui/workspace-look";
+import { INDIA_TZ } from "@/lib/india-time";
 
 export const metadata: Metadata = {
   title: "Incentives",
@@ -174,6 +175,7 @@ export default async function IncentivesPage() {
                           day: "numeric",
                           month: "short",
                           year: "numeric",
+                          timeZone: INDIA_TZ,
                         }
                       )}
                     </p>

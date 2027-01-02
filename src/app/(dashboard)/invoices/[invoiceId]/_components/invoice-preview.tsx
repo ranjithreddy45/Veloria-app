@@ -2,6 +2,7 @@
 
 import { formatEventDay } from "@/lib/finance/event-day";
 import { format } from "date-fns";
+import { istWallClock } from "@/lib/india-time";
 import { PrinterIcon } from "lucide-react";
 import { SectionCard } from "@/components/ui/list-card";
 import { LOOK_BUTTON, LOOK_THEAD_ROW } from "@/lib/ui/workspace-look";
@@ -204,13 +205,13 @@ export function InvoicePreview({ invoice }: InvoicePreviewProps) {
               <p className="sm:flex sm:justify-end sm:gap-3">
                 <span className="text-zinc-400">Issue date</span>
                 <span className="numeric">
-                  {format(new Date(invoice.issueDate), "dd MMM yyyy")}
+                  {format(istWallClock(invoice.issueDate), "dd MMM yyyy")}
                 </span>
               </p>
               <p className="sm:flex sm:justify-end sm:gap-3">
                 <span className="text-zinc-400">Due date</span>
                 <span className="numeric">
-                  {format(new Date(invoice.dueDate), "dd MMM yyyy")}
+                  {format(istWallClock(invoice.dueDate), "dd MMM yyyy")}
                 </span>
               </p>
               {formatEventDay(invoice.eventDate) && (
@@ -304,7 +305,7 @@ export function InvoicePreview({ invoice }: InvoicePreviewProps) {
                   <p>
                     <span className="text-zinc-500">Date:</span>{" "}
                     <span className="numeric font-medium">
-                      {format(new Date(invoice.booking.date), "dd MMM yyyy")}
+                      {format(istWallClock(invoice.booking.date), "dd MMM yyyy")}
                     </span>
                   </p>
                   {invoice.booking.venue && (
@@ -584,8 +585,8 @@ This is a Proforma Invoice for advance/part payment and is not a tax document. A
                   <div className="flex flex-wrap items-center gap-1.5 text-detail text-muted-foreground">
                     <span className="numeric">
                       {payment.paidAt
-                        ? format(new Date(payment.paidAt), "dd MMM yyyy")
-                        : format(new Date(payment.createdAt), "dd MMM yyyy")}
+                        ? format(istWallClock(payment.paidAt), "dd MMM yyyy")
+                        : format(istWallClock(payment.createdAt), "dd MMM yyyy")}
                     </span>
                     <Badge variant="outline" className="text-xs">
                       {payment.method.replace("_", " ")}
@@ -628,8 +629,8 @@ This is a Proforma Invoice for advance/part payment and is not a tax document. A
                       </td>
                       <td className="numeric px-5 py-2.5 text-muted-foreground">
                         {payment.paidAt
-                          ? format(new Date(payment.paidAt), "dd MMM yyyy")
-                          : format(new Date(payment.createdAt), "dd MMM yyyy")}
+                          ? format(istWallClock(payment.paidAt), "dd MMM yyyy")
+                          : format(istWallClock(payment.createdAt), "dd MMM yyyy")}
                       </td>
                       <td className="px-5 py-2.5">
                         <Badge variant="outline" className="text-xs">
@@ -677,7 +678,7 @@ This is a Proforma Invoice for advance/part payment and is not a tax document. A
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5 text-detail text-muted-foreground">
                     <span className="numeric">
-                      Due {format(new Date(inst.dueDate), "dd MMM yyyy")}
+                      Due {format(istWallClock(inst.dueDate), "dd MMM yyyy")}
                     </span>
                     <Badge
                       variant="outline"
@@ -707,7 +708,7 @@ This is a Proforma Invoice for advance/part payment and is not a tax document. A
                     >
                       <td className="px-5 py-2.5 font-medium">{inst.label}</td>
                       <td className="numeric px-5 py-2.5 text-muted-foreground">
-                        {format(new Date(inst.dueDate), "dd MMM yyyy")}
+                        {format(istWallClock(inst.dueDate), "dd MMM yyyy")}
                       </td>
                       <td className="numeric px-5 py-2.5 text-right font-semibold">
                         {formatINR(inst.amount)}

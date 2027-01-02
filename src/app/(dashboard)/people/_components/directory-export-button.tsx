@@ -8,6 +8,7 @@ import { listToolClass } from "@/components/ui/list-card";
 import { toCSV, downloadCSV } from "@/lib/csv-export";
 import { getEmployees } from "@/actions/hr-employee.actions";
 import { EMPLOYEE_STATUS_LABELS } from "@/lib/hr/constants";
+import { istTodayKey } from "@/lib/india-time";
 import type { EmployeeStatus } from "@prisma/client";
 
 // Columns exported, in order. Matches the directory grid's meaningful fields.
@@ -91,7 +92,7 @@ export function DirectoryExportButton() {
       ]);
 
       const csv = toCSV(HEADERS, rows);
-      downloadCSV(`people-directory-${new Date().toISOString().slice(0, 10)}.csv`, csv);
+      downloadCSV(`people-directory-${istTodayKey()}.csv`, csv);
       toast.success(`Exported ${all.length} employee${all.length === 1 ? "" : "s"}.`);
     } catch {
       toast.error("Could not export the directory. Please try again.");

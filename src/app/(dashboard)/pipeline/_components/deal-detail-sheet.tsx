@@ -54,6 +54,7 @@ import { MarkLostDialog, type LostAnswer } from "@/components/crm/mark-lost-dial
 import { MarkWonDialog } from "@/components/crm/mark-won-dialog";
 import { DealScoreCard } from "@/components/ai/deal-score-card";
 import { EntityActivityTimeline } from "@/components/shared/entity-activity-timeline";
+import { INDIA_TZ } from "@/lib/india-time";
 
 // ============================================================
 // Formatting
@@ -73,6 +74,7 @@ function formatFullDate(date: Date | string | null): string {
     day: "numeric",
     month: "long",
     year: "numeric",
+    timeZone: INDIA_TZ,
   }).format(new Date(date));
 }
 

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { format } from "date-fns";
+import { istWallClock } from "@/lib/india-time";
 import {
   CalendarIcon,
   CheckIcon,
@@ -195,7 +196,7 @@ export function ContractForm({
         ? `${contact.firstName} ${contact.lastName}`
         : "{{clientName}}",
       eventDate: booking
-        ? format(new Date(booking.date), "dd MMM yyyy")
+        ? format(istWallClock(booking.date), "dd MMM yyyy")
         : "{{eventDate}}",
       venueName: booking?.venue?.name ?? "{{venueName}}",
       totalAmount: booking

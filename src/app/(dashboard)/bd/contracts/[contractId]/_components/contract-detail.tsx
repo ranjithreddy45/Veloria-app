@@ -23,6 +23,7 @@ import {
 import { StatusPill } from "@/components/shared/status-pill";
 import { LOOK_TITLE } from "@/lib/ui/workspace-look";
 import { acqCan } from "@/lib/acq/rbac";
+import { INDIA_TZ } from "@/lib/india-time";
 import {
   ACQ_CONTRACT_PHASE,
   ACQ_CONTRACT_PHASE_LABEL,
@@ -92,7 +93,7 @@ function inr(v?: number | string | null): string {
 function fmtDate(iso?: string | null): string {
   if (!iso) return "—";
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? "—" : d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+  return Number.isNaN(d.getTime()) ? "—" : d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric", timeZone: INDIA_TZ });
 }
 
 export function ContractDetail({ contract, userRole }: { contract: ContractFull; userRole?: string }) {

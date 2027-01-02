@@ -2,6 +2,7 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { format } from "date-fns";
+import { istWallClock } from "@/lib/india-time";
 import {
   Table,
   TableBody,
@@ -280,7 +281,7 @@ export function CallsTable({ data, total, page, limit, outcomeCounts, allCount }
                       )}
                     </TableCell>
                     <TableCell className="whitespace-nowrap text-muted-foreground">
-                      {format(new Date(log.createdAt), "MMM d, h:mm a")}
+                      {format(istWallClock(log.createdAt), "MMM d, h:mm a")}
                     </TableCell>
                     <TableCell>
                       <AlertDialog>

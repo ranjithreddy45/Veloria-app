@@ -21,6 +21,7 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogTrigger,
 } from "@/components/ui/dialog";
 import { createCoachingNote, completeCoachingNote } from "@/actions/coaching.actions";
+import { INDIA_TZ } from "@/lib/india-time";
 
 interface Note {
   id: string;
@@ -36,7 +37,7 @@ interface Note {
 }
 
 const fmt = (iso: string | null) =>
-  iso ? new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "—";
+  iso ? new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: INDIA_TZ }) : "—";
 
 export function CoachingPanel({ userId, notes, canCoach }: { userId: string; notes: Note[]; canCoach: boolean }) {
   const router = useRouter();

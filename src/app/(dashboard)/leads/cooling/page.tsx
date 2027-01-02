@@ -7,6 +7,7 @@ import { SnowflakeIcon, SendIcon, TrophyIcon, FlameIcon } from "lucide-react";
 
 import { auth } from "@/../auth";
 import { hasPermission } from "@/lib/permissions";
+import { INDIA_TZ } from "@/lib/india-time";
 import { PageHeader } from "@/components/layout/page-header";
 import { StatTile } from "@/components/ui/stat-tile";
 import { Badge } from "@/components/ui/badge";
@@ -160,6 +161,7 @@ export default async function CoolingLeadsPage() {
                       {new Date(t.createdAt).toLocaleDateString("en-IN", {
                         day: "numeric",
                         month: "short",
+                        timeZone: INDIA_TZ,
                       })}
                     </TableCell>
                     <TableCell className="text-right">

@@ -29,6 +29,7 @@ import {
 } from "@/components/shared/facet-filter-rail";
 import { EmptyState } from "@/components/ui/empty-state";
 import { formatINR } from "@/lib/utils";
+import { istWallClock } from "@/lib/india-time";
 import {
   approveCommission,
   markCommissionPaid,
@@ -180,14 +181,14 @@ const columns: ColumnDef<CommissionEntryRow, unknown>[] = [
       <DataTableColumnHeader column={column} title="Date" />
     ),
     cell: ({ row }) =>
-      format(new Date(row.original.createdAt), "dd MMM yyyy"),
+      format(istWallClock(row.original.createdAt), "dd MMM yyyy"),
   },
   {
     accessorKey: "paidAt",
     header: "Paid at",
     cell: ({ row }) =>
       row.original.paidAt
-        ? format(new Date(row.original.paidAt), "dd MMM yyyy")
+        ? format(istWallClock(row.original.paidAt), "dd MMM yyyy")
         : "—",
   },
   {

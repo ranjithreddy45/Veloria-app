@@ -23,6 +23,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { usePermissions } from "@/hooks/use-permissions";
+import { istWallClock } from "@/lib/india-time";
 import {
   createSignatureRequest,
   getSignatureRequestsForBooking,
@@ -226,7 +227,7 @@ export function SignaturePanel({ bookingId, canRequest }: Props) {
                       </span>
                     </div>
                     <span className="text-xs text-muted-foreground">
-                      {format(new Date(r.createdAt), "d MMM yyyy")}
+                      {format(istWallClock(r.createdAt), "d MMM yyyy")}
                     </span>
                   </div>
 
@@ -234,7 +235,7 @@ export function SignaturePanel({ bookingId, canRequest }: Props) {
                     {r.status === "SIGNED" && r.signedAt ? (
                       <span className="inline-flex items-center gap-1 text-emerald-600">
                         <CheckCircle2Icon className="size-3.5" />
-                        Signed {format(new Date(r.signedAt), "d MMM, h:mm a")}
+                        Signed {format(istWallClock(r.signedAt), "d MMM, h:mm a")}
                         {r.signatureType
                           ? ` (${r.signatureType.toLowerCase()})`
                           : ""}
@@ -248,7 +249,7 @@ export function SignaturePanel({ bookingId, canRequest }: Props) {
                     ) : r.expiresAt ? (
                       <span className="inline-flex items-center gap-1">
                         <ClockIcon className="size-3.5" />
-                        Expires {format(new Date(r.expiresAt), "d MMM yyyy")}
+                        Expires {format(istWallClock(r.expiresAt), "d MMM yyyy")}
                       </span>
                     ) : null}
                   </div>

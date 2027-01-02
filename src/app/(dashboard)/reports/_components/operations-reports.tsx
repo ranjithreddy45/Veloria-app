@@ -40,6 +40,7 @@ import {
 } from "@/components/ui/chart";
 import { ReportExportButton } from "./report-export-button";
 import { useRememberedState } from "@/hooks/use-remembered-state";
+import { istWallClock } from "@/lib/india-time";
 
 // ============================================================
 // Helpers
@@ -68,8 +69,8 @@ interface OperationsReportsProps {
 }
 
 export function OperationsReports({ range }: OperationsReportsProps) {
-  // A day, so it is kept for the day only.
-  const [selectedDate, setSelectedDate] = useRememberedState<string>("operations-reports:date", formatDate(new Date()), {
+  // A day, so it is kept for the day only. It starts on India's today, on the server pass too.
+  const [selectedDate, setSelectedDate] = useRememberedState<string>("operations-reports:date", formatDate(istWallClock(new Date())), {
     keep: "today",
     accept: (v) => /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(new Date(v).getTime()),
   });

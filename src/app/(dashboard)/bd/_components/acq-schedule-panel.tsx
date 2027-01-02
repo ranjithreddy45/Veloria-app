@@ -44,6 +44,7 @@ import {
 import { StatusPill, type Hue } from "@/components/shared/status-pill";
 import { cn } from "@/lib/utils";
 import { acqCan } from "@/lib/acq/rbac";
+import { INDIA_TZ } from "@/lib/india-time";
 import {
   addAcqVisitNote,
   deleteAcqVisit,
@@ -96,7 +97,7 @@ function isoToLocalInputValue(iso: string): string {
   return Number.isNaN(d.getTime()) ? "" : toLocalInputValue(d);
 }
 
-/** Render a stored instant in the viewer's own zone. */
+/** Render a stored instant on the India clock, the same on the server and in the browser. */
 function fmtInstant(iso: string): string {
   const d = new Date(iso);
   return Number.isNaN(d.getTime())
@@ -107,13 +108,14 @@ function fmtInstant(iso: string): string {
         year: "numeric",
         hour: "numeric",
         minute: "2-digit",
+        timeZone: INDIA_TZ,
       });
 }
 
 function fmtRelative(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "—";
-  return d.toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+  return d.toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: INDIA_TZ });
 }
 
 // ============================================================

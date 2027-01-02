@@ -17,6 +17,7 @@ import { ImageIcon } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { FileUpload } from "@/components/ui/file-upload";
 import { createGalleryItem } from "@/actions/gallery.actions";
+import { INDIA_TZ } from "@/lib/india-time";
 
 type PhotoKind = "PRE_READINESS" | "POST_READINESS" | "DURING_EVENT";
 
@@ -48,6 +49,7 @@ function fmt(value: string | Date): string {
     day: "2-digit",
     month: "short",
     year: "numeric",
+    timeZone: INDIA_TZ,
   });
 }
 

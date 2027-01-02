@@ -35,6 +35,7 @@ import { Face, ListBody, ListCard, ListSearch, ListTab, ListTabs, ListToolbar } 
 import { MetricStrip } from "@/components/ui/metric-strip";
 import { RowTitle, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableRowChevron } from "@/components/ui/table";
 import { LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
+import { istTodayKey } from "@/lib/india-time";
 
 const FILTERS = [
   { value: "ALL", label: "All" },
@@ -56,8 +57,8 @@ export function SupportList({
   });
   const [query, setQuery] = useRememberedState<string>("support-list:search", "");
 
-  const now = new Date();
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
+  // India's month start, so the server and the browser count the same tickets.
+  const monthStart = new Date(`${istTodayKey().slice(0, 7)}-01T00:00:00+05:30`).toISOString();
 
   const open = tickets.filter((t) => t.status === "OPEN").length;
   const inProgress = tickets.filter((t) => t.status === "IN_PROGRESS").length;

@@ -13,6 +13,7 @@ import {
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import { INDIA_TZ, isSameIstDay } from "@/lib/india-time";
 import { TASK_PRIORITY_COLORS } from "@/lib/constants";
 import type { TaskItem } from "./task-board";
 
@@ -25,12 +26,13 @@ function formatDate(date: Date | null): string {
   return new Intl.DateTimeFormat("en-IN", {
     day: "numeric",
     month: "short",
+    timeZone: INDIA_TZ,
   }).format(new Date(date));
 }
 
 function isOverdue(date: Date | null): boolean {
   if (!date) return false;
-  return new Date(date) < new Date() && new Date(date).toDateString() !== new Date().toDateString();
+  return new Date(date) < new Date() && !isSameIstDay(date, new Date());
 }
 
 function getInitials(name: string | null): string {

@@ -8,6 +8,7 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { toast } from "sonner";
+import { INDIA_TZ } from "@/lib/india-time";
 import { StickyNote, Phone, Pencil, Trash2, Check, X, Plus, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -30,7 +31,7 @@ const timeAgo = (iso: string) => {
   if (mins < 60) return `${mins}m ago`;
   const h = Math.round(mins / 60);
   if (h < 24) return `${h}h ago`;
-  return new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+  return new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: INDIA_TZ });
 };
 
 /** Editable notes + call log for an enquiry. Multiple notes; author edits/deletes own. */

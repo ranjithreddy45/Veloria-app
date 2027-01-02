@@ -1,5 +1,6 @@
 import type { Hue } from "@/components/shared/status-pill";
 import type { PRStatus } from "@/actions/procurement.actions";
+import { INDIA_TZ } from "@/lib/india-time";
 
 export const PR_STATUS_LABEL: Record<PRStatus, string> = {
   PENDING: "Pending",
@@ -32,5 +33,6 @@ export function fmtDate(iso: string | null): string {
     day: "2-digit",
     month: "short",
     year: "numeric",
+    timeZone: INDIA_TZ,
   });
 }

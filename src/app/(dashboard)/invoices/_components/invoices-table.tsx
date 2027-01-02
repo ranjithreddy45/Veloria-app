@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { type ColumnDef } from "@tanstack/react-table";
 import { format } from "date-fns";
+import { istTodayKey, istWallClock } from "@/lib/india-time";
 import {
   MoreHorizontalIcon,
   EyeIcon,
@@ -195,7 +196,7 @@ function useColumns({ rights, canSend }: InvoiceRowActions): ColumnDef<InvoiceRo
       cell: ({ row }) => (
         <span className="numeric whitespace-nowrap">
           {row.original.issueDate
-            ? format(new Date(row.original.issueDate), "dd MMM yyyy")
+            ? format(istWallClock(row.original.issueDate), "dd MMM yyyy")
             : "—"}
         </span>
       ),
@@ -208,7 +209,7 @@ function useColumns({ rights, canSend }: InvoiceRowActions): ColumnDef<InvoiceRo
       cell: ({ row }) => (
         <span className="numeric whitespace-nowrap">
           {row.original.dueDate
-            ? format(new Date(row.original.dueDate), "dd MMM yyyy")
+            ? format(istWallClock(row.original.dueDate), "dd MMM yyyy")
             : "—"}
         </span>
       ),
@@ -360,7 +361,7 @@ function ExportButton() {
       const result = await exportInvoices();
       if (result.success) {
         const csv = toCSV(result.data.headers, result.data.rows);
-        downloadCSV(`invoices-${new Date().toISOString().split("T")[0]}.csv`, csv);
+        downloadCSV(`invoices-${istTodayKey()}.csv`, csv);
         toast.success("Invoices exported successfully");
       } else {
         toast.error(result.error);

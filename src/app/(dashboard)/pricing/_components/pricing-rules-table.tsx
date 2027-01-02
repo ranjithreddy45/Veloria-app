@@ -36,6 +36,7 @@ import {
 } from "@/lib/constants";
 import { deletePricingRule } from "@/actions/pricing.actions";
 import { formatINR } from "@/lib/utils";
+import { istWallClock } from "@/lib/india-time";
 
 // ============================================================
 // Types
@@ -92,7 +93,7 @@ export function PricingRulesTable({ data, tabs }: PricingRulesTableProps) {
     switch (row.ruleType) {
       case "SEASONAL":
         if (row.startDate && row.endDate) {
-          return `${format(new Date(row.startDate), "dd MMM")} - ${format(new Date(row.endDate), "dd MMM")}`;
+          return `${format(istWallClock(row.startDate), "dd MMM")} - ${format(istWallClock(row.endDate), "dd MMM")}`;
         }
         return "All dates";
       case "DAY_OF_WEEK":

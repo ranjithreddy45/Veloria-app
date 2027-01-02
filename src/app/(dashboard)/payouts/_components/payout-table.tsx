@@ -23,6 +23,7 @@ import { RowTitle } from "@/components/ui/table";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PAYOUT_TYPE_LABELS } from "@/lib/constants";
 import { formatINR } from "@/lib/utils";
+import { istWallClock } from "@/lib/india-time";
 
 // ============================================================
 // Types
@@ -153,7 +154,7 @@ const columns: ColumnDef<PayoutRow, unknown>[] = [
       if (!paidAt) return <span className="text-muted-foreground">—</span>;
       return (
         <span className="numeric text-detail text-muted-foreground">
-          {format(new Date(paidAt), "dd MMM yyyy")}
+          {format(istWallClock(paidAt), "dd MMM yyyy")}
         </span>
       );
     },

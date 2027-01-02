@@ -6,6 +6,7 @@ import { FEATURES } from "@/config/features";
 import { PageHeader } from "@/components/layout/page-header";
 import { getRoster, getMyShifts, getSwapQueue } from "@/actions/hr-shifts.actions";
 import { getHrLookups } from "@/actions/hr-employee.actions";
+import { istTodayKey } from "@/lib/india-time";
 import { ShiftsHome } from "./_components/shifts-home";
 
 export const metadata: Metadata = { title: "Shifts" };
@@ -30,7 +31,8 @@ export default async function ShiftsPage({ searchParams }: PageProps) {
   const canAdmin = hasPermission(role, "hr:admin");
 
   const sp = await searchParams;
-  const base = sp.week ? new Date(sp.week + "T00:00:00.000Z") : new Date();
+  // No week picked: this week is the one India's today falls in.
+  const base = new Date((sp.week || istTodayKey()) + "T00:00:00.000Z");
   const monday = mondayOf(base);
   const weekStart = monday.toISOString().slice(0, 10);
   const weekDays = Array.from({ length: 7 }, (_, i) => {

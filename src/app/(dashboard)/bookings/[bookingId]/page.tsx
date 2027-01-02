@@ -68,6 +68,7 @@ import { ConsentPanel } from "@/components/customer-app/consent-panel";
 import { getBookingCollaboratorsForTeam } from "@/actions/guest-collaborators.actions";
 import { hasPermission } from "@/lib/permissions";
 import { formatINR, cn } from "@/lib/utils";
+import { istWallClock } from "@/lib/india-time";
 
 export const metadata: Metadata = { title: "Booking Details" };
 
@@ -268,7 +269,7 @@ export default async function BookingDetailPage({
       <PageHeader
         title={booking.eventName}
         eyebrow={`Booking ${booking.bookingNumber} · ${titleCase(booking.eventType)}`}
-        description={`${format(new Date(booking.date), "EEEE, d MMMM yyyy")} · ${
+        description={`${format(istWallClock(booking.date), "EEEE, d MMMM yyyy")} · ${
           TIME_SLOT_LABELS[booking.timeSlot] || booking.timeSlot
         } · ${booking.venue.name}`}
       >
@@ -294,8 +295,8 @@ export default async function BookingDetailPage({
           <Fact
             label="Date"
             numeric
-            value={format(new Date(booking.date), "d MMM yyyy")}
-            sub={format(new Date(booking.date), "EEEE")}
+            value={format(istWallClock(booking.date), "d MMM yyyy")}
+            sub={format(istWallClock(booking.date), "EEEE")}
           />
           <Fact
             label="Time slot"
@@ -411,7 +412,7 @@ export default async function BookingDetailPage({
                 <div className="mt-3">
                   <div className="flex items-center justify-between text-detail text-muted-foreground">
                     <span className="tabular-nums">{pct}% collected</span>
-                    {nextDue && pending > 0 && <span>Next due {format(nextDue, "d MMM yyyy")}</span>}
+                    {nextDue && pending > 0 && <span>Next due {format(istWallClock(nextDue), "d MMM yyyy")}</span>}
                   </div>
                   <div className="mt-1 h-2 w-full overflow-hidden rounded-full bg-muted">
                     <div
@@ -609,7 +610,7 @@ export default async function BookingDetailPage({
                   <div>
                     <p className="text-muted-foreground text-xs">Date</p>
                     <p className="text-sm font-medium">
-                      {format(new Date(booking.date), "EEEE, dd MMMM yyyy")}
+                      {format(istWallClock(booking.date), "EEEE, dd MMMM yyyy")}
                     </p>
                   </div>
                 </div>
@@ -636,11 +637,11 @@ export default async function BookingDetailPage({
                       <p className="text-muted-foreground text-xs">Event window</p>
                       <p className="text-sm font-medium">
                         {booking.startTime
-                          ? format(new Date(booking.startTime), "dd MMM, h:mm a")
+                          ? format(istWallClock(booking.startTime), "dd MMM, h:mm a")
                           : "—"}
                         {" – "}
                         {booking.endTime
-                          ? format(new Date(booking.endTime), "h:mm a")
+                          ? format(istWallClock(booking.endTime), "h:mm a")
                           : "—"}
                       </p>
                     </div>
@@ -861,13 +862,13 @@ export default async function BookingDetailPage({
                 <div>
                   <p className="text-muted-foreground text-xs">Created at</p>
                   <p className="text-sm">
-                    {format(new Date(booking.createdAt), "dd MMM yyyy, hh:mm a")}
+                    {format(istWallClock(booking.createdAt), "dd MMM yyyy, hh:mm a")}
                   </p>
                 </div>
                 <div>
                   <p className="text-muted-foreground text-xs">Last updated</p>
                   <p className="text-sm">
-                    {format(new Date(booking.updatedAt), "dd MMM yyyy, hh:mm a")}
+                    {format(istWallClock(booking.updatedAt), "dd MMM yyyy, hh:mm a")}
                   </p>
                 </div>
               </CardContent>
@@ -939,11 +940,11 @@ export default async function BookingDetailPage({
                           <div className="mt-1 text-body text-muted-foreground">
                             Issued{" "}
                             <span className="numeric">
-                              {format(new Date(invoice.issueDate), "dd MMM yyyy")}
+                              {format(istWallClock(invoice.issueDate), "dd MMM yyyy")}
                             </span>{" "}
                             · Due{" "}
                             <span className="numeric">
-                              {format(new Date(invoice.dueDate), "dd MMM yyyy")}
+                              {format(istWallClock(invoice.dueDate), "dd MMM yyyy")}
                             </span>
                           </div>
                         </div>
@@ -1023,7 +1024,7 @@ export default async function BookingDetailPage({
                               <span>
                                 Due{" "}
                                 <span className="numeric">
-                                  {format(new Date(task.dueDate), "dd MMM yyyy")}
+                                  {format(istWallClock(task.dueDate), "dd MMM yyyy")}
                                 </span>
                               </span>
                             )}

@@ -37,6 +37,7 @@ import { toast } from "sonner";
 import { deleteDocument } from "@/actions/document.actions";
 import { DOCUMENT_CATEGORIES } from "@/schemas/document.schema";
 import { useRememberedState } from "@/hooks/use-remembered-state";
+import { INDIA_TZ } from "@/lib/india-time";
 import { UploadDocumentDialog } from "./upload-document-dialog";
 import { PageHeader } from "@/components/layout/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -169,7 +170,7 @@ function categoryLabel(category: string): string {
 }
 
 function formatAdded(iso: string): string {
-  return new Date(iso).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+  return new Date(iso).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric", timeZone: INDIA_TZ });
 }
 
 function getFileTypeLabel(mimeType: string): string {

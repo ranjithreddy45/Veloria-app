@@ -24,6 +24,7 @@ import {
 import Link from "next/link";
 import { requiresBdHeadApproval, LEGAL_TRANSITIONS, computeEvaluation } from "@/lib/acq/domain";
 import { acqCan } from "@/lib/acq/rbac";
+import { INDIA_TZ } from "@/lib/india-time";
 import { cn } from "@/lib/utils";
 import { DEAL_CONTRACT_TAB_ENABLED, DEAL_PROJECTION_TAB_ENABLED , PROJECTS_MODULE_ENABLED } from "@/config/feature-flags";
 
@@ -322,7 +323,7 @@ function fmtDate(iso: string): string {
   const d = new Date(iso);
   return Number.isNaN(d.getTime())
     ? ""
-    : d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+    : d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric", timeZone: INDIA_TZ });
 }
 
 // ISO string → value for an <input type="date"> ("YYYY-MM-DD"), local time.
@@ -351,6 +352,7 @@ function fmtDateTime(iso: string): string {
         year: "numeric",
         hour: "numeric",
         minute: "2-digit",
+        timeZone: INDIA_TZ,
       });
 }
 const INR = new Intl.NumberFormat("en-IN", {

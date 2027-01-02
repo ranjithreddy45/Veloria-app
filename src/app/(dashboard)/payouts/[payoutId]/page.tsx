@@ -29,6 +29,7 @@ import { PayoutActions } from "./_components/payout-actions";
 import { ViewProofButton } from "../_components/payment-details-fields";
 import { VENDOR_PAYMENT_MODE_LABEL as PAYMENT_MODE_LABEL } from "@/lib/finance/vendor-payables-plan";
 import { CARD_LOOK, HEAD_BUTTONS } from "@/app/(dashboard)/finance/_lib/look";
+import { istWallClock } from "@/lib/india-time";
 
 export const metadata: Metadata = { title: "Payout details" };
 
@@ -161,7 +162,7 @@ export default async function PayoutDetailPage({
               <div>
                 <p className="text-meta font-medium text-muted-foreground">Created at</p>
                 <p className="numeric text-body">
-                  {format(new Date(payout.createdAt), "dd MMM yyyy, hh:mm a")}
+                  {format(istWallClock(payout.createdAt), "dd MMM yyyy, hh:mm a")}
                 </p>
               </div>
             </div>
@@ -170,7 +171,7 @@ export default async function PayoutDetailPage({
               <div>
                 <p className="text-meta font-medium text-muted-foreground">Last updated</p>
                 <p className="numeric text-body">
-                  {format(new Date(payout.updatedAt), "dd MMM yyyy, hh:mm a")}
+                  {format(istWallClock(payout.updatedAt), "dd MMM yyyy, hh:mm a")}
                 </p>
               </div>
             </div>
@@ -180,7 +181,7 @@ export default async function PayoutDetailPage({
                 <div>
                   <p className="text-meta font-medium text-muted-foreground">Paid at</p>
                   <p className="numeric text-body font-medium text-success">
-                    {format(new Date(payout.paidAt), "dd MMM yyyy, hh:mm a")}
+                    {format(istWallClock(payout.paidAt), "dd MMM yyyy, hh:mm a")}
                   </p>
                 </div>
               </div>
@@ -265,7 +266,7 @@ export default async function PayoutDetailPage({
                 <div>
                   <p className="text-meta font-medium text-muted-foreground">Event date</p>
                   <p className="numeric text-body">
-                    {format(new Date(payout.booking.date), "dd MMM yyyy")}
+                    {format(istWallClock(payout.booking.date), "dd MMM yyyy")}
                   </p>
                 </div>
               )}

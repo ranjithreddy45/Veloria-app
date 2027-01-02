@@ -22,6 +22,7 @@ import {
 } from "@/components/shared/data-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { istWallClock } from "@/lib/india-time";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -130,7 +131,7 @@ function InquiryDetailDialog({ inquiry }: { inquiry: InquiryData }) {
       <DialogHeader>
         <DialogTitle>Inquiry from {inquiry.name}</DialogTitle>
         <DialogDescription>
-          Submitted {format(new Date(inquiry.createdAt), "dd MMM yyyy, hh:mm a")}
+          Submitted {format(istWallClock(inquiry.createdAt), "dd MMM yyyy, hh:mm a")}
         </DialogDescription>
       </DialogHeader>
       <div className="space-y-4">
@@ -154,7 +155,7 @@ function InquiryDetailDialog({ inquiry }: { inquiry: InquiryData }) {
           {inquiry.eventDate && (
             <div className="flex items-center gap-2 text-sm">
               <CalendarIcon className="size-4 text-muted-foreground" />
-              <span>{format(new Date(inquiry.eventDate), "dd MMM yyyy")}</span>
+              <span>{format(istWallClock(inquiry.eventDate), "dd MMM yyyy")}</span>
             </div>
           )}
           {inquiry.guestCount && (
@@ -344,7 +345,7 @@ const columns: ColumnDef<InquiryData>[] = [
     cell: ({ row }) => {
       const date = row.getValue("eventDate");
       return date
-        ? format(new Date(date as string), "dd MMM yyyy")
+        ? format(istWallClock(date as string), "dd MMM yyyy")
         : "--";
     },
   },
@@ -386,7 +387,7 @@ const columns: ColumnDef<InquiryData>[] = [
       <DataTableColumnHeader column={column} title="Submitted" />
     ),
     cell: ({ row }) =>
-      format(new Date(row.getValue("createdAt") as string), "dd MMM yyyy"),
+      format(istWallClock(row.getValue("createdAt") as string), "dd MMM yyyy"),
   },
   {
     id: "actions",

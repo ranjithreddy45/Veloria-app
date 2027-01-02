@@ -34,6 +34,7 @@ import {
   ESCALATION_LEVEL_LABELS,
   ESCALATION_STATUS_COLORS,
 } from "@/lib/constants";
+import { INDIA_TZ } from "@/lib/india-time";
 
 interface ControlDashboardProps {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -137,6 +138,7 @@ export function ControlDashboard({
     return new Date(dateStr).toLocaleTimeString("en-IN", {
       hour: "2-digit",
       minute: "2-digit",
+      timeZone: INDIA_TZ,
     });
   }
 
@@ -528,6 +530,7 @@ export function ControlDashboard({
                             {new Date(task.slaStartBy).toLocaleTimeString("en-IN", {
                               hour: "2-digit",
                               minute: "2-digit",
+                              timeZone: INDIA_TZ,
                             })}
                           </p>
                         )}

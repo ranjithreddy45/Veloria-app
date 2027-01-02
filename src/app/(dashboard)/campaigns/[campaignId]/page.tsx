@@ -8,6 +8,7 @@ import { getCampaignById } from "@/actions/campaign.actions";
 import { PageHeader } from "@/components/layout/page-header";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { CAMPAIGN_STATUS_COLORS } from "@/lib/constants";
+import { istWallClock } from "@/lib/india-time";
 import { CampaignPerformance } from "../_components/campaign-stats";
 import { CampaignActions } from "./_components/campaign-actions";
 
@@ -105,7 +106,7 @@ export default async function CampaignDetailPage({
                   Created
                 </dt>
                 <dd className="numeric mt-1 text-sm">
-                  {format(new Date(campaign.createdAt), "dd MMM yyyy")}
+                  {format(istWallClock(campaign.createdAt), "dd MMM yyyy")}
                 </dd>
               </div>
               {campaign.scheduledAt && (
@@ -114,6 +115,7 @@ export default async function CampaignDetailPage({
                     Scheduled for
                   </dt>
                   <dd className="numeric mt-1 text-sm">
+                    {/* Saved as the typed clock read as UTC, so the server's own clock shows what was typed. */}
                     {format(new Date(campaign.scheduledAt), "dd MMM yyyy, hh:mm a")}
                   </dd>
                 </div>
@@ -124,7 +126,7 @@ export default async function CampaignDetailPage({
                     Sent at
                   </dt>
                   <dd className="numeric mt-1 text-sm">
-                    {format(new Date(campaign.sentAt), "dd MMM yyyy, hh:mm a")}
+                    {format(istWallClock(campaign.sentAt), "dd MMM yyyy, hh:mm a")}
                   </dd>
                 </div>
               )}

@@ -20,9 +20,10 @@ import { StatusPill } from "@/components/shared/status-pill";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { healthBarClass, healthHue } from "@/lib/projects/ui";
 import { generateHandover, launchProject, acknowledgeHandover } from "@/actions/projects.actions";
+import { INDIA_TZ } from "@/lib/india-time";
 
 const fmtDate = (d?: string | null) =>
-  d ? new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "—";
+  d ? new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: INDIA_TZ }) : "—";
 
 interface Gate {
   key: string;

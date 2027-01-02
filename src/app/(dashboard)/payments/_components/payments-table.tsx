@@ -22,6 +22,7 @@ import { ListTab, ListTabs } from "@/components/ui/list-card";
 import { ReceiptIcon } from "lucide-react";
 import { RowTitle } from "@/components/ui/table";
 import { formatINR } from "@/lib/utils";
+import { istWallClock } from "@/lib/india-time";
 import { exportPayments } from "@/actions/export.actions";
 import { toCSV, downloadCSV } from "@/lib/csv-export";
 import { PaymentRowActions } from "./payment-row-actions";
@@ -147,7 +148,7 @@ function makeColumns(perms: {
       const date = row.original.paidAt || row.original.createdAt;
       return (
         <span className="numeric whitespace-nowrap">
-          {format(new Date(date), "dd MMM yyyy")}
+          {format(istWallClock(date), "dd MMM yyyy")}
         </span>
       );
     },

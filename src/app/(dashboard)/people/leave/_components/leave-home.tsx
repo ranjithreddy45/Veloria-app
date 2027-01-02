@@ -26,6 +26,7 @@ import { IconTile, ListRow, SectionCard } from "@/components/ui/list-card";
 import { LEAVE_APPLY_EVENT } from "./leave-apply-button";
 import { LOOK_BUTTON_MAIN, LOOK_SWITCH, LOOK_SWITCH_ITEM, LOOK_SWITCH_ON } from "@/lib/ui/workspace-look";
 import { cn } from "@/lib/utils";
+import { INDIA_TZ } from "@/lib/india-time";
 
 interface LeaveType { id: string; name: string; code: string; color: string; allowHalfDay: boolean }
 interface Balance {
@@ -145,7 +146,7 @@ export function LeaveHome({
                 key={h.id}
                 lead={<IconTile tone="gold"><PartyPopper /></IconTile>}
                 title={h.name}
-                sub={new Date(h.date).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric" })}
+                sub={new Date(h.date).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: INDIA_TZ })}
               />
             ))
           )}

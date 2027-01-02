@@ -7,6 +7,7 @@ import { getHandbookMeta } from "@/actions/handbook.actions";
 import { PageHeader } from "@/components/layout/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SectionCard } from "@/components/ui/list-card";
+import { INDIA_TZ } from "@/lib/india-time";
 import { HandbookAdmin } from "./_components/handbook-admin";
 import { LOOK_BUTTON, LOOK_BUTTON_MAIN, LOOK_CARD } from "@/lib/ui/workspace-look";
 
@@ -50,7 +51,7 @@ export default async function EmployeeHandbookPage() {
           title={doc.name}
           action={
             <span className="text-[12.5px] text-muted-foreground">
-              Human Resources · Updated {new Date(doc.updatedAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}
+              Human Resources · Updated {new Date(doc.updatedAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: INDIA_TZ })}
             </span>
           }
           flush

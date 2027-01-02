@@ -19,6 +19,7 @@ import { ListSearch, ListToolbar, SectionCard } from "@/components/ui/list-card"
 import { ViewTabs } from "@/components/ui/view-tabs";
 import { RowTitle, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableRowChevron } from "@/components/ui/table";
 import { LOOK_LINE, LOOK_ROW_NAME, LOOK_ROW_SUB } from "@/lib/ui/workspace-look";
+import { INDIA_TZ, istWallClock } from "@/lib/india-time";
 import type { WorkqueueData, WorkqueueTask } from "@/actions/workqueue.actions";
 
 const PRIORITY_HUE: Record<string, Hue> = { URGENT: "rose", HIGH: "amber", MEDIUM: "blue", LOW: "slate" };
@@ -30,14 +31,16 @@ const DAY = 86_400_000;
 function dueDisplay(due: string | null): { text: string; tone: "late" | "today" | "soon" | "none" } {
   if (!due) return { text: "No due date", tone: "none" };
   const d = new Date(due);
-  const now = new Date();
+  // India's day for both, so the server and the browser agree.
+  const now = istWallClock(new Date());
+  const ist = istWallClock(d);
   const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const dueDay = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const dueDay = new Date(ist.getFullYear(), ist.getMonth(), ist.getDate());
   const diffDays = Math.round((dueDay.getTime() - startToday.getTime()) / DAY);
   if (diffDays < 0) return { text: `Late by ${Math.abs(diffDays)} day${Math.abs(diffDays) === 1 ? "" : "s"}`, tone: "late" };
   if (diffDays === 0) return { text: "Due today", tone: "today" };
   if (diffDays === 1) return { text: "Due tomorrow", tone: "soon" };
-  return { text: d.toLocaleDateString("en-IN", { day: "numeric", month: "short" }), tone: "soon" };
+  return { text: d.toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: INDIA_TZ }), tone: "soon" };
 }
 
 type Show = "open" | "today" | "overdue";

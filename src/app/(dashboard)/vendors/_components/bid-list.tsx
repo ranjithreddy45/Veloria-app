@@ -4,6 +4,7 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { format } from "date-fns";
+import { istWallClock } from "@/lib/india-time";
 import {
   CheckIcon,
   XIcon,
@@ -173,15 +174,15 @@ export function BidList({
               </span>
               {showBooking && (
                 <span>
-                  Event: {format(new Date(bid.booking.date), "dd MMM yyyy")}
+                  Event: {format(istWallClock(bid.booking.date), "dd MMM yyyy")}
                 </span>
               )}
               <span>
-                Submitted: {format(new Date(bid.submittedAt), "dd MMM yyyy")}
+                Submitted: {format(istWallClock(bid.submittedAt), "dd MMM yyyy")}
               </span>
               {bid.respondedAt && (
                 <span>
-                  Responded: {format(new Date(bid.respondedAt), "dd MMM yyyy")}
+                  Responded: {format(istWallClock(bid.respondedAt), "dd MMM yyyy")}
                 </span>
               )}
             </div>

@@ -25,6 +25,7 @@ import {
 } from "@/actions/whatsapp.actions";
 import { MessageSquare, Send, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { INDIA_TZ } from "@/lib/india-time";
 
 // ============================================================
 // Types
@@ -189,6 +190,7 @@ export function WhatsAppChat({ contactId, contactPhone }: WhatsAppChatProps) {
                       month: "short",
                       hour: "2-digit",
                       minute: "2-digit",
+                      timeZone: INDIA_TZ,
                     })}
                   </span>
                   <Badge

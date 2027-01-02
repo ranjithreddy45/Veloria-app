@@ -2,6 +2,8 @@
 // in IST; day boundaries are UTC-midnight (@db.Date), so calendar dates are read
 // in UTC to avoid shifting a day under the IST offset.
 
+import { istWallClock } from "@/lib/india-time";
+
 /** "11 Jul 2026" — the attendance day, read in UTC (matches @db.Date storage). */
 export function fmtDay(d: Date | string | null | undefined): string {
   if (!d) return "";
@@ -70,7 +72,7 @@ export const MONTHS = [
 
 /** The last N Indian FYs (Apr-start), newest first — for the FY selector. */
 export function recentFys(count = 5): string[] {
-  const now = new Date();
+  const now = istWallClock(new Date());
   const y = now.getFullYear();
   const startYear = now.getMonth() + 1 >= 4 ? y : y - 1;
   const out: string[] = [];

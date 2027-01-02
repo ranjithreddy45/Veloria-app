@@ -16,6 +16,7 @@ import {
   type EmergencyContactRow, type EducationRow, type WorkHistoryRow,
 } from "@/actions/hr-profile-extras.actions";
 import { LOOK_CARD, LOOK_CARD_TITLE } from "@/lib/ui/workspace-look";
+import { INDIA_TZ } from "@/lib/india-time";
 
 type SaveResult = { success: true } | { success: false; error: string };
 
@@ -101,7 +102,7 @@ export function ProfileDetailsPanel({
 
 function formatRange(from: string | null, to: string | null): string | null {
   const fmt = (iso: string | null) =>
-    iso ? new Date(iso).toLocaleDateString(undefined, { year: "numeric", month: "short" }) : null;
+    iso ? new Date(iso).toLocaleDateString(undefined, { year: "numeric", month: "short", timeZone: INDIA_TZ }) : null;
   const f = fmt(from);
   const t = fmt(to);
   if (!f && !t) return null;

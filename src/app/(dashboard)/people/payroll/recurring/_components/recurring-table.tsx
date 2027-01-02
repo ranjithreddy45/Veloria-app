@@ -26,6 +26,7 @@ import {
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { toCSV, downloadCSV } from "@/lib/csv-export";
+import { istTodayKey } from "@/lib/india-time";
 import {
   endRecurring, toggleRecurring, deleteRecurring,
   type RecurringListRow,
@@ -137,7 +138,7 @@ export function RecurringTable({ rows }: { rows: RecurringListRow[] }) {
       r.esiApplicable ? "Yes" : "No", r.ptApplicable ? "Yes" : "No",
       startLabel(r), endLabel(r), r.active ? "Active" : "Paused",
     ]);
-    downloadCSV(`recurring-pay-${new Date().toISOString().slice(0, 10)}.csv`, toCSV(headers, data));
+    downloadCSV(`recurring-pay-${istTodayKey()}.csv`, toCSV(headers, data));
   }
 
   // Status tabs and the search box only narrow what is drawn; the export

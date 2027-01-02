@@ -11,6 +11,7 @@ import { KanbanBoard, type KanbanColumn, type ColumnHue } from "@/components/ui/
 import { StatusPill, type Hue } from "@/components/shared/status-pill";
 import { TIME_SLOT_LABELS } from "@/lib/constants";
 import { formatINR } from "@/lib/utils";
+import { istWallClock } from "@/lib/india-time";
 import { useRememberedState } from "@/hooks/use-remembered-state";
 import { BookingsTable, type BookingRow } from "./bookings-table";
 
@@ -156,7 +157,7 @@ export function BookingsViews({ data }: BookingsViewsProps) {
                 <div className="space-y-1 text-meta text-muted-foreground">
                   <span className="flex items-center gap-1.5">
                     <CalendarIcon className="size-3.5 shrink-0" />
-                    {format(new Date(b.date), "dd MMM yyyy")} · {timeSlotLabel(b.timeSlot)}
+                    {format(istWallClock(b.date), "dd MMM yyyy")} · {timeSlotLabel(b.timeSlot)}
                   </span>
                   <span className="flex items-center gap-1.5">
                     <MapPinIcon className="size-3.5 shrink-0" />

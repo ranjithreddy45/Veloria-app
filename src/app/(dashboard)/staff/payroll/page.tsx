@@ -6,6 +6,7 @@ import { getPayroll } from "@/actions/staff.actions";
 import { PageHeader } from "@/components/layout/page-header";
 import { LOOK_BUTTON } from "@/lib/ui/workspace-look";
 import { PageHelp } from "@/lib/page-help";
+import { istWallClock } from "@/lib/india-time";
 import { PayrollTable } from "../_components/payroll-table";
 import { PayrollToolbar } from "./payroll-toolbar";
 
@@ -23,7 +24,7 @@ export default async function PayrollPage({
   const params = await searchParams;
 
   // Default to current month in YYYY-MM format
-  const now = new Date();
+  const now = istWallClock(new Date());
   const defaultMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
   const month = params.month || defaultMonth;
 

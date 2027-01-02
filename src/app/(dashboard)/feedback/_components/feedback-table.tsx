@@ -19,6 +19,7 @@ import {
 } from "@/actions/review-request.actions";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Face, SectionCard } from "@/components/ui/list-card";
+import { INDIA_TZ } from "@/lib/india-time";
 
 // ============================================================
 // INTERNAL feedback table — review-request funnel + private feedback.
@@ -76,6 +77,7 @@ function fmtDate(value: string | null): string {
     day: "numeric",
     month: "short",
     year: "numeric",
+    timeZone: INDIA_TZ,
   });
 }
 

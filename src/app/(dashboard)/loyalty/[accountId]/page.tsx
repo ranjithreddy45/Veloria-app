@@ -3,6 +3,7 @@ import type React from "react";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { format } from "date-fns";
+import { istWallClock } from "@/lib/india-time";
 import { ChevronRightIcon, CoinsIcon, TrendingUpIcon, TrendingDownIcon } from "lucide-react";
 
 import { getLoyaltyAccountById } from "@/actions/loyalty.actions";
@@ -132,7 +133,7 @@ export default async function LoyaltyAccountDetailPage({
             <span>Member</span>
           </span>
         }
-        description={`Member since ${format(new Date(account.createdAt), "dd MMM yyyy")}`}
+        description={`Member since ${format(istWallClock(account.createdAt), "dd MMM yyyy")}`}
       >
         <StatusBadge status={account.tier} colorMap={LOYALTY_TIER_COLORS} />
         <AdjustPointsDialog
@@ -270,7 +271,7 @@ export default async function LoyaltyAccountDetailPage({
               label="Member since"
               value={
                 <span className="numeric">
-                  {format(new Date(account.createdAt), "dd MMM yyyy")}
+                  {format(istWallClock(account.createdAt), "dd MMM yyyy")}
                 </span>
               }
             />
@@ -278,7 +279,7 @@ export default async function LoyaltyAccountDetailPage({
               label="Last updated"
               value={
                 <span className="numeric">
-                  {format(new Date(account.updatedAt), "dd MMM yyyy, hh:mm a")}
+                  {format(istWallClock(account.updatedAt), "dd MMM yyyy, hh:mm a")}
                 </span>
               }
             />
@@ -364,7 +365,7 @@ export default async function LoyaltyAccountDetailPage({
                           </Badge>
                         </TableCell>
                         <TableCell className="numeric whitespace-nowrap text-muted-foreground">
-                          {format(new Date(tx.createdAt), "dd MMM yyyy, hh:mm a")}
+                          {format(istWallClock(tx.createdAt), "dd MMM yyyy, hh:mm a")}
                         </TableCell>
                         <TableCell
                           className={cn(

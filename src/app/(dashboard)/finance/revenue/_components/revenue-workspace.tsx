@@ -33,11 +33,13 @@ import type {
   PayoutStatement,
 } from "@/actions/finance-revenue.actions";
 import { CARD_LOOK } from "@/app/(dashboard)/finance/_lib/look";
+import { INDIA_TZ } from "@/lib/india-time";
 
 const DATE_FMT = new Intl.DateTimeFormat("en-IN", {
   day: "2-digit",
   month: "short",
   year: "numeric",
+  timeZone: INDIA_TZ,
 });
 
 function fmtDate(iso: string): string {

@@ -3,6 +3,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { format } from "date-fns";
+import { istWallClock } from "@/lib/india-time";
 import { toast } from "sonner";
 import { BadgeCheckIcon, SendIcon, Building2Icon } from "lucide-react";
 
@@ -216,7 +217,7 @@ export function AccountWorklist({ rows }: AccountWorklistProps) {
                   <TableCell className="text-center tabular-nums">{r.pastEventCount}</TableCell>
                   <TableCell className="text-center tabular-nums">{r.upcomingEventCount}</TableCell>
                   <TableCell>
-                    {r.lastEventDate ? format(new Date(r.lastEventDate), "dd MMM yyyy") : "—"}
+                    {r.lastEventDate ? format(istWallClock(r.lastEventDate), "dd MMM yyyy") : "—"}
                   </TableCell>
                   <TableCell>
                     {r.isDue ? (
@@ -224,7 +225,7 @@ export function AccountWorklist({ rows }: AccountWorklistProps) {
                         Due
                       </Badge>
                     ) : r.nextReengageAt ? (
-                      format(new Date(r.nextReengageAt), "dd MMM")
+                      format(istWallClock(r.nextReengageAt), "dd MMM")
                     ) : (
                       "—"
                     )}

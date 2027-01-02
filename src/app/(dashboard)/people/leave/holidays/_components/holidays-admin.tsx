@@ -38,11 +38,11 @@ export function AddHolidayButton({ year }: { year: number }) {
 
 export function HolidaysAdmin({ holidays, year }: { holidays: Holiday[]; year: number }) {
   const router = useRouter();
-  const thisYear = new Date().getUTCFullYear();
-  const years = Array.from({ length: 9 }, (_, i) => thisYear - 3 + i);
   // India's today as a yyyy-mm-dd key, to mark each holiday upcoming or past (the UTC day was still
   // yesterday until 5:30 am).
   const today = istDateKey(new Date());
+  const thisYear = Number(today.slice(0, 4));
+  const years = Array.from({ length: 9 }, (_, i) => thisYear - 3 + i);
 
   return (
     <SectionCard

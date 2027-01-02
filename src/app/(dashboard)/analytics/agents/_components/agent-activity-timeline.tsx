@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getAgentActivityTimeline } from "@/actions/agent-activity.actions";
 import { format } from "date-fns";
+import { istWallClock } from "@/lib/india-time";
 import { Phone, Mail, MessageSquare, CheckCircle, StickyNote } from "lucide-react";
 
 interface TimelineItem {
@@ -95,7 +96,7 @@ export function AgentActivityTimeline({ agentId }: Props) {
                     )}
                   </div>
                   <span className="text-xs text-muted-foreground whitespace-nowrap">
-                    {format(new Date(item.date), "MMM d, h:mm a")}
+                    {format(istWallClock(item.date), "MMM d, h:mm a")}
                   </span>
                 </div>
               );

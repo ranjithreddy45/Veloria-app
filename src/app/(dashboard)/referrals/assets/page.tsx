@@ -17,6 +17,7 @@ import { CardContent } from "@/components/ui/card";
 import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 
 import { AddAssetDialog, DeleteAssetButton } from "./_components/asset-actions";
+import { INDIA_TZ } from "@/lib/india-time";
 
 export const metadata: Metadata = {
   title: "Referral Assets",
@@ -167,6 +168,7 @@ export default async function ReferralAssetsPage() {
                       day: "numeric",
                       month: "short",
                       year: "numeric",
+                      timeZone: INDIA_TZ,
                     })}
                   </p>
                 </CardContent>

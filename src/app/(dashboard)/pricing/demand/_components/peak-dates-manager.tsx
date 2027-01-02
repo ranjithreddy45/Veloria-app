@@ -13,6 +13,7 @@ import {
   type PeakDateRow,
 } from "@/actions/peak-dates.actions";
 import { PEAK_DATE_TYPES, type PeakDateType } from "@/schemas/peak-date.schema";
+import { istTodayKey } from "@/lib/india-time";
 import {
   Card,
   CardContent,
@@ -118,7 +119,7 @@ export function PeakDatesManager({ initialPeakDates, venues, canManage }: Props)
   const [deletingId, setDeletingId] = React.useState<string | null>(null);
 
   // Split into upcoming (today onward) and past — show upcoming first.
-  const today = todayKey();
+  const today = istTodayKey();
   const upcoming = initialPeakDates.filter((p) => p.date >= today);
   const past = initialPeakDates.filter((p) => p.date < today);
 

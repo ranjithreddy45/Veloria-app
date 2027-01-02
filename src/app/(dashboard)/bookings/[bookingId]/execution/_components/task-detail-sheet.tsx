@@ -51,6 +51,7 @@ import {
   addExecutionChecklist,
   toggleExecutionChecklist,
 } from "@/actions/execution-task.actions";
+import { INDIA_TZ } from "@/lib/india-time";
 
 interface TaskDetailSheetProps {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -349,6 +350,7 @@ export function TaskDetailSheet({
                     {new Date(task.slaStartBy).toLocaleString("en-IN", {
                       dateStyle: "short",
                       timeStyle: "short",
+                      timeZone: INDIA_TZ,
                     })}
                   </p>
                 </div>
@@ -360,6 +362,7 @@ export function TaskDetailSheet({
                     {new Date(task.slaFinishBy).toLocaleString("en-IN", {
                       dateStyle: "short",
                       timeStyle: "short",
+                      timeZone: INDIA_TZ,
                     })}
                   </p>
                 </div>
@@ -371,6 +374,7 @@ export function TaskDetailSheet({
                     {new Date(task.actualStart).toLocaleString("en-IN", {
                       dateStyle: "short",
                       timeStyle: "short",
+                      timeZone: INDIA_TZ,
                     })}
                   </p>
                 </div>
@@ -382,6 +386,7 @@ export function TaskDetailSheet({
                     {new Date(task.actualEnd).toLocaleString("en-IN", {
                       dateStyle: "short",
                       timeStyle: "short",
+                      timeZone: INDIA_TZ,
                     })}
                   </p>
                 </div>
@@ -475,6 +480,7 @@ export function TaskDetailSheet({
                         {new Date(proof.createdAt).toLocaleString("en-IN", {
                           dateStyle: "short",
                           timeStyle: "short",
+                          timeZone: INDIA_TZ,
                         })}
                       </span>
                     </div>
@@ -552,6 +558,7 @@ export function TaskDetailSheet({
                         {new Date(task.approvedAt).toLocaleString("en-IN", {
                           dateStyle: "short",
                           timeStyle: "short",
+                          timeZone: INDIA_TZ,
                         })}
                       </span>
                     )}
@@ -617,6 +624,7 @@ export function TaskDetailSheet({
                         {new Date(esc.createdAt).toLocaleString("en-IN", {
                           dateStyle: "short",
                           timeStyle: "short",
+                          timeZone: INDIA_TZ,
                         })}
                       </p>
                       {esc.resolutionNotes && (
@@ -651,6 +659,7 @@ export function TaskDetailSheet({
                         {new Date(log.timestamp).toLocaleString("en-IN", {
                           dateStyle: "short",
                           timeStyle: "short",
+                          timeZone: INDIA_TZ,
                         })}
                       </span>
                     </div>

@@ -39,6 +39,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { approveVendorBill, cancelVendorBill, setVendorBillDueDate, updateVendorBill } from "@/actions/vendor-bill.actions";
 import { useRememberedState } from "@/hooks/use-remembered-state";
 import { Face, ListBody, ListCard, ListFooter, ListTab, ListTabs } from "@/components/ui/list-card";
+import { istWallClock } from "@/lib/india-time";
 
 // ============================================================
 // Types
@@ -496,7 +497,7 @@ export function BillsTable({ data, showDueDate = false }: { data: BillRow[]; sho
                     </span>
                   </TableCell>
                   <TableCell className="numeric text-detail text-muted-foreground">
-                    {format(new Date(b.createdAt), "dd MMM yyyy")}
+                    {format(istWallClock(b.createdAt), "dd MMM yyyy")}
                   </TableCell>
                   {showDueDate && (
                     <TableCell>

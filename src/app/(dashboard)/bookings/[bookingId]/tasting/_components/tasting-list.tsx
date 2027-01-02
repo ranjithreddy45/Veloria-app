@@ -55,6 +55,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { TASTING_STATUS_COLORS } from "@/lib/constants";
+import { istWallClock } from "@/lib/india-time";
 import { TastingForm } from "./tasting-form";
 
 // ============================================================
@@ -229,7 +230,7 @@ export function TastingList({
                 <div className="flex items-center gap-2">
                   <CalendarIcon className="size-4 text-muted-foreground" />
                   <CardTitle className="text-base">
-                    {format(new Date(tasting.scheduledDate), "EEEE, dd MMMM yyyy")}
+                    {format(istWallClock(tasting.scheduledDate), "EEEE, dd MMMM yyyy")}
                   </CardTitle>
                 </div>
                 <div className="flex items-center gap-4 text-sm text-muted-foreground">

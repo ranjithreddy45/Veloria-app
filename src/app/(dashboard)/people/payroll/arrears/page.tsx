@@ -4,6 +4,7 @@ import { Clock, BadgeIndianRupee, CheckCircle2 } from "lucide-react";
 import { auth } from "@/../auth";
 import { hasPermission } from "@/lib/permissions";
 import { FEATURES } from "@/config/features";
+import { istWallClock } from "@/lib/india-time";
 import { PageHeader } from "@/components/layout/page-header";
 import { StatTile } from "@/components/ui/stat-tile";
 import { MetricStrip } from "@/components/ui/metric-strip";
@@ -23,7 +24,7 @@ const inr = (n: number) =>
 
 /** Current Indian financial year label (FY starts April), e.g. "2026-27". */
 function currentFy(): string {
-  const now = new Date();
+  const now = istWallClock(new Date());
   const y = now.getFullYear();
   const start = now.getMonth() + 1 >= 4 ? y : y - 1;
   return `${start}-${String((start + 1) % 100).padStart(2, "0")}`;

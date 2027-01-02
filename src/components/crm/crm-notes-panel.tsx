@@ -15,6 +15,7 @@ import { listCrmNotes, addCrmNote, editCrmNote, deleteCrmNote, type CrmNoteDTO }
 import {
   CALL_OUTCOMES, CALL_OUTCOME_HINT, callOutcomeLabel, callOutcomeReachedCustomer, isCallOutcome,
 } from "@/lib/crm/call-outcome";
+import { INDIA_TZ } from "@/lib/india-time";
 
 const timeAgo = (iso: string) => {
   const mins = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
@@ -22,7 +23,7 @@ const timeAgo = (iso: string) => {
   if (mins < 60) return `${mins}m ago`;
   const h = Math.round(mins / 60);
   if (h < 24) return `${h}h ago`;
-  return new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+  return new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: INDIA_TZ });
 };
 
 /** Notes and call log for a lead or an enquiry. On an enquiry the author may edit or delete their own; on a lead they stay as written. */

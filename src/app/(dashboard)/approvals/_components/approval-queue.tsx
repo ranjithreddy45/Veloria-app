@@ -3,6 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { format } from "date-fns";
+import { istWallClock } from "@/lib/india-time";
 import {
   CheckCircle2Icon,
   XCircleIcon,
@@ -172,7 +173,7 @@ export function ApprovalQueue({
                       </span>
                     </span>
                     <span>
-                      {format(new Date(request.submittedAt), "dd MMM yyyy, HH:mm")}
+                      {format(istWallClock(request.submittedAt), "dd MMM yyyy, HH:mm")}
                     </span>
                     <span className="rounded-[5px] bg-muted px-1.5 py-0.5 font-medium tabular-nums">
                       Step {stepPosition ?? "—"} of {chainLength}

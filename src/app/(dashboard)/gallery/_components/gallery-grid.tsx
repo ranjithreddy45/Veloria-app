@@ -41,6 +41,7 @@ import { toast } from "sonner";
 import { deleteGalleryItem, updateGalleryItem } from "@/actions/gallery.actions";
 import { GalleryVisibilityToggle } from "@/components/customer-app/gallery-visibility-toggle";
 import { MEDIA_TYPE_LABELS } from "@/lib/constants";
+import { INDIA_TZ } from "@/lib/india-time";
 import { useRememberedState } from "@/hooks/use-remembered-state";
 import { AddGalleryItemDialog } from "./add-gallery-item-dialog";
 import { PageHeader } from "@/components/layout/page-header";
@@ -94,7 +95,7 @@ const MEDIA_OPTIONS: SegmentOption<string>[] = [
 const FILTER_TRIGGER = "w-auto min-w-32 justify-between data-[size=default]:h-10 md:data-[size=default]:h-[38px]";
 
 function formatAdded(iso: string): string {
-  return new Date(iso).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+  return new Date(iso).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric", timeZone: INDIA_TZ });
 }
 
 // ============================================================

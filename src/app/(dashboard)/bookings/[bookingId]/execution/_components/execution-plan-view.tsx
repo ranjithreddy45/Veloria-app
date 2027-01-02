@@ -44,6 +44,7 @@ import {
 } from "@/lib/constants";
 import { updateExecutionPlanStatus, deleteExecutionPlan } from "@/actions/execution-plan.actions";
 import { addPhase } from "@/actions/execution-phase.actions";
+import { INDIA_TZ } from "@/lib/india-time";
 import { PhaseCard } from "./phase-card";
 
 interface ExecutionPlanViewProps {
@@ -173,6 +174,7 @@ export function ExecutionPlanView({ plan, bookingId }: ExecutionPlanViewProps) {
                       year: "numeric",
                       month: "short",
                       day: "numeric",
+                      timeZone: INDIA_TZ,
                     })}
                   </p>
                 )}

@@ -25,6 +25,7 @@ import {
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { useRememberedState } from "@/hooks/use-remembered-state";
+import { INDIA_TZ } from "@/lib/india-time";
 
 // ---- types (mirror the /api/draw responses) --------------------------------
 interface EntryRow {
@@ -91,7 +92,7 @@ function fmtDate(iso: string): string {
 }
 function fmtDateTime(iso: string): string {
   return new Date(iso).toLocaleString("en-IN", {
-    day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit",
+    day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: INDIA_TZ,
   });
 }
 

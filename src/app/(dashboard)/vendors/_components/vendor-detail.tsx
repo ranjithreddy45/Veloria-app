@@ -3,6 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { format } from "date-fns";
+import { istWallClock } from "@/lib/india-time";
 import {
   MailIcon,
   PhoneIcon,
@@ -312,7 +313,7 @@ export function VendorDetail({
                 <div>
                   <p className="text-muted-foreground text-xs">Created</p>
                   <p className="text-sm">
-                    {format(new Date(vendor.createdAt), "dd MMM yyyy")}
+                    {format(istWallClock(vendor.createdAt), "dd MMM yyyy")}
                   </p>
                 </div>
               </div>
@@ -397,7 +398,7 @@ export function VendorDetail({
                       <div className="text-muted-foreground mt-1 flex flex-wrap items-center gap-2.5 text-xs">
                         <span className="numeric">
                           {format(
-                            new Date(bv.booking.date),
+                            istWallClock(bv.booking.date),
                             "dd MMM yyyy"
                           )}
                         </span>

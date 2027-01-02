@@ -4,6 +4,7 @@ import * as React from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { istWallClock } from "@/lib/india-time";
 import { getHolidays } from "@/actions/hr-leave.actions";
 import { LOOK_CARD } from "@/lib/ui/workspace-look";
 
@@ -36,8 +37,9 @@ export function LeaveApplyCalendar({
 }: {
   onSelectRange: (start: string, end: string) => void;
 }) {
-  const now = new Date();
-  const [view, setView] = React.useState({ year: now.getUTCFullYear(), month: now.getUTCMonth() });
+  // India's today: the UTC day is still yesterday until 5:30 am.
+  const now = istWallClock(new Date());
+  const [view, setView] = React.useState({ year: now.getFullYear(), month: now.getMonth() });
   const [start, setStart] = React.useState<string | null>(null);
   const [end, setEnd] = React.useState<string | null>(null);
 
@@ -55,7 +57,7 @@ export function LeaveApplyCalendar({
   }, [view.year, holidaysByYear]);
 
   const holidayKeys = holidaysByYear[view.year] ?? new Set<string>();
-  const todayKey = ymd(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  const todayKey = ymd(now.getFullYear(), now.getMonth(), now.getDate());
 
   // Build the month grid (leading blanks + days).
   const firstWeekday = new Date(Date.UTC(view.year, view.month, 1)).getUTCDay();
@@ -112,7 +114,7 @@ export function LeaveApplyCalendar({
           </Button>
           <Button
             variant="ghost" size="sm" className="h-7 px-2 text-detail"
-            onClick={() => setView({ year: now.getUTCFullYear(), month: now.getUTCMonth() })}
+            onClick={() => setView({ year: now.getFullYear(), month: now.getMonth() })}
           >
             Today
           </Button>

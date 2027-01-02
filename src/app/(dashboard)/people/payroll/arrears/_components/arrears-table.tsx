@@ -20,6 +20,7 @@ import {
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { toCSV, downloadCSV } from "@/lib/csv-export";
+import { istTodayKey } from "@/lib/india-time";
 import {
   cancelArrear, updateArrear,
   type ArrearListRow, type ArrearEmployeeOption,
@@ -154,7 +155,7 @@ export function ArrearsTable({
       r.esiApplicable ? "Yes" : "No", r.ptApplicable ? "Yes" : "No",
       r.status, r.runId ?? "",
     ]);
-    downloadCSV(`salary-arrears-${new Date().toISOString().slice(0, 10)}.csv`, toCSV(headers, data));
+    downloadCSV(`salary-arrears-${istTodayKey()}.csv`, toCSV(headers, data));
   }
 
   // Status tabs and the search box only narrow what is drawn; the export

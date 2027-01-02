@@ -25,6 +25,7 @@ import {
 } from "@/actions/finance-einvoice.actions";
 import { SandboxBanner } from "./sandbox-banner";
 import { Gstr2bReconcileCard } from "./gstr2b-reconcile-card";
+import { INDIA_TZ } from "@/lib/india-time";
 
 const STATUS_META: Record<EInvoiceStatus, { label: string; hue: Hue }> = {
   PENDING: { label: "Pending", hue: "amber" },
@@ -34,7 +35,7 @@ const STATUS_META: Record<EInvoiceStatus, { label: string; hue: Hue }> = {
 };
 
 function fmtDate(iso: string): string {
-  return new Date(iso).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+  return new Date(iso).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric", timeZone: INDIA_TZ });
 }
 
 function IrnCell({ irn }: { irn: string }) {

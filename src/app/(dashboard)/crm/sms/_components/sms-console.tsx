@@ -24,6 +24,7 @@ import { StatTile } from "@/components/ui/stat-tile";
 import { LOOK_ROW, LOOK_THEAD_ROW } from "@/lib/ui/workspace-look";
 import { CARDS_IN_LOOK } from "@/app/(dashboard)/contacts/_components/page-look";
 import { cn } from "@/lib/utils";
+import { INDIA_TZ } from "@/lib/india-time";
 import {
   sendSmsToNumber,
   sendSmsToContact,
@@ -72,6 +73,7 @@ function formatWhen(iso: string): string {
     month: "short",
     hour: "2-digit",
     minute: "2-digit",
+    timeZone: INDIA_TZ,
   });
 }
 

@@ -16,6 +16,7 @@ import { prisma } from "@/lib/prisma";
 import { serialize } from "@/lib/utils";
 
 import { ApproveRewardButton, MarkPaidButton } from "./_components/reward-actions";
+import { INDIA_TZ } from "@/lib/india-time";
 
 export const metadata: Metadata = {
   title: "Referral Rewards",
@@ -232,6 +233,7 @@ export default async function ReferralRewardsPage() {
                         day: "numeric",
                         month: "short",
                         year: "numeric",
+                        timeZone: INDIA_TZ,
                       })}
                       {reward.paymentRef && ` (Ref: ${reward.paymentRef})`}
                     </p>

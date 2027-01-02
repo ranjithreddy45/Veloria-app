@@ -10,11 +10,12 @@ import { Face, ListBody, ListCard, ListFooter, ListSearch, ListToolbar } from "@
 import { useRememberedState } from "@/hooks/use-remembered-state";
 import type { CompensationOverviewRow } from "@/actions/hr-compensation.actions";
 import { LOOK_CARD_TITLE } from "@/lib/ui/workspace-look";
+import { INDIA_TZ } from "@/lib/india-time";
 
 const inr = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
 
 function fmtDate(iso: string) {
-  return new Date(iso).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+  return new Date(iso).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric", timeZone: INDIA_TZ });
 }
 
 export function CompensationTable({ rows }: { rows: CompensationOverviewRow[] }) {

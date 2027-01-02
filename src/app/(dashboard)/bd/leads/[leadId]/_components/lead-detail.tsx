@@ -51,6 +51,7 @@ import { LeadContacts, type AcqLeadContactRow } from "./lead-contacts";
 import { AcqSchedulePanel } from "@/app/(dashboard)/bd/_components/acq-schedule-panel";
 import { LeadImagesField } from "@/app/(dashboard)/leads/_components/lead-images-field";
 import { acqCan } from "@/lib/acq/rbac";
+import { INDIA_TZ } from "@/lib/india-time";
 import {
   ACQ_PROPERTY_TYPE,
   ACQ_PROPERTY_TYPE_LABEL,
@@ -159,7 +160,7 @@ function fmtDate(iso?: string | null): string {
   const d = new Date(iso);
   return Number.isNaN(d.getTime())
     ? "—"
-    : d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+    : d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric", timeZone: INDIA_TZ });
 }
 // Reads the EXACT seating numbers only. The bucketed seatingRange used to be a
 // second, contradictory source for this gate; it was retired (item 9).

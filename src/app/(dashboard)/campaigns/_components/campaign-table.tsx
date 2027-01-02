@@ -10,6 +10,7 @@ import { toast } from "sonner";
 
 import { DataTable, DataTableColumnHeader } from "@/components/shared/data-table";
 import { StatusPill, type Hue } from "@/components/shared/status-pill";
+import { istWallClock } from "@/lib/india-time";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -290,7 +291,7 @@ const columns: ColumnDef<Campaign>[] = [
       <DataTableColumnHeader column={column} title="Created" />
     ),
     cell: ({ row }) =>
-      format(new Date(row.getValue("createdAt")), "dd MMM yyyy"),
+      format(istWallClock(row.getValue("createdAt")), "dd MMM yyyy"),
   },
   {
     id: "actions",

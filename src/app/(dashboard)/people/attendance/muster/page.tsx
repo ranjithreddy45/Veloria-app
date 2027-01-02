@@ -5,6 +5,7 @@ import { hasPermission } from "@/lib/permissions";
 import { FEATURES } from "@/config/features";
 import { PageHeader } from "@/components/layout/page-header";
 import { getDailyMuster } from "@/actions/hr-attendance-register.actions";
+import { istWallClock } from "@/lib/india-time";
 import { MusterView } from "./_components/muster-view";
 
 export const metadata: Metadata = { title: "Attendance Muster" };
@@ -16,7 +17,7 @@ function todayIst(): string {
 
 /** Indian FY containing the current calendar month (FY starts April). */
 function currentFy(): string {
-  const now = new Date();
+  const now = istWallClock(new Date());
   const y = now.getFullYear();
   return now.getMonth() + 1 >= 4
     ? `${y}-${String((y + 1) % 100).padStart(2, "0")}`
@@ -44,7 +45,7 @@ export default async function AttendanceMusterPage() {
         title="Muster"
         description="Inspect the daily muster, a range of up to 31 days, or export the monthly attendance register."
       />
-      <MusterView initialDate={date} initial={initial} initialFy={currentFy()} initialMonth={new Date().getMonth() + 1} canEdit={canEdit} canAdmin={canAdmin} />
+      <MusterView initialDate={date} initial={initial} initialFy={currentFy()} initialMonth={istWallClock(new Date()).getMonth() + 1} canEdit={canEdit} canAdmin={canAdmin} />
     </div>
   );
 }

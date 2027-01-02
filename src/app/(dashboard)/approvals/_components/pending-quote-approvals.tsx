@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { format } from "date-fns";
+import { istWallClock } from "@/lib/india-time";
 import {
   CheckCircle2Icon,
   XCircleIcon,
@@ -122,7 +123,7 @@ export function PendingQuoteApprovals({ quotes: initial }: Props) {
                     <span className="font-medium">{q.submittedByName ?? "Unknown"}</span>
                   </span>
                   {q.submittedAt && (
-                    <span>{format(new Date(q.submittedAt), "dd MMM yyyy, HH:mm")}</span>
+                    <span>{format(istWallClock(q.submittedAt), "dd MMM yyyy, HH:mm")}</span>
                   )}
                 </div>
                 </div>

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { format } from "date-fns";
+import { istWallClock } from "@/lib/india-time";
 import { ChevronRightIcon } from "lucide-react";
 
 import { getApprovalRequest } from "@/actions/approval.actions";
@@ -115,7 +116,7 @@ export default async function ApprovalRequestPage({
                   Submitted at
                 </dt>
                 <dd className="numeric mt-1 text-sm">
-                  {format(new Date(request.submittedAt), "dd MMM yyyy, HH:mm")}
+                  {format(istWallClock(request.submittedAt), "dd MMM yyyy, HH:mm")}
                 </dd>
               </div>
 
@@ -125,7 +126,7 @@ export default async function ApprovalRequestPage({
                     Resolved at
                   </dt>
                   <dd className="numeric mt-1 text-sm">
-                    {format(new Date(request.resolvedAt), "dd MMM yyyy, HH:mm")}
+                    {format(istWallClock(request.resolvedAt), "dd MMM yyyy, HH:mm")}
                   </dd>
                 </div>
               )}

@@ -11,6 +11,7 @@ import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
 import { REFERRAL_STATUS_COLORS } from "@/lib/constants";
 import { ReferralActions } from "./_components/referral-actions";
+import { istWallClock } from "@/lib/india-time";
 
 export const metadata: Metadata = {
   title: "Referral Details",
@@ -291,10 +292,10 @@ export default async function ReferralDetailPage({
 
           <div className="mt-5 grid grid-cols-2 gap-x-4 gap-y-5">
             <Field label="Created" mono>
-              {format(new Date(referral.createdAt), "dd MMM yyyy, hh:mm a")}
+              {format(istWallClock(referral.createdAt), "dd MMM yyyy, hh:mm a")}
             </Field>
             <Field label="Last updated" mono>
-              {format(new Date(referral.updatedAt), "dd MMM yyyy, hh:mm a")}
+              {format(istWallClock(referral.updatedAt), "dd MMM yyyy, hh:mm a")}
             </Field>
           </div>
 

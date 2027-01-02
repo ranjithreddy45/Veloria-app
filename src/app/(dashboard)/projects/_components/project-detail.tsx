@@ -32,9 +32,10 @@ import { Donut } from "@/components/ui/donut";
 import { healthTextClass, phaseHue } from "@/lib/projects/ui";
 import { ListTabsList, ListTabsTrigger } from "@/components/ui/list-card";
 import { LOOK_EYEBROW, LOOK_TITLE } from "@/lib/ui/workspace-look";
+import { INDIA_TZ } from "@/lib/india-time";
 
 const inr = (n: number | string) => "₹" + Math.round(Number(n)).toLocaleString("en-IN");
-const fmtDate = (d?: string | null) => (d ? new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "—");
+const fmtDate = (d?: string | null) => (d ? new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: INDIA_TZ }) : "—");
 
 interface Perms { canUpdate: boolean; canApprove: boolean; canAudit: boolean }
 

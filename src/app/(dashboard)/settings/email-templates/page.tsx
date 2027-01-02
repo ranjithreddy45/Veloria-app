@@ -12,6 +12,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { IconTile, SectionCard } from "@/components/ui/list-card";
 import { RowOpen } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
+import { istWallClock } from "@/lib/india-time";
 import { DeleteTemplateButton } from "./_components/delete-template-button";
 
 export const metadata: Metadata = {
@@ -82,11 +83,11 @@ export default async function EmailTemplatesPage() {
                     {template.category ? `${template.category} · ` : ""}
                     {template.subject}
                     {/* On a phone the date column is folded into this line. */}
-                    <span className="sm:hidden"> · {format(new Date(template.createdAt), "dd MMM yyyy")}</span>
+                    <span className="sm:hidden"> · {format(istWallClock(template.createdAt), "dd MMM yyyy")}</span>
                   </span>
                 </div>
                 <span className="hidden shrink-0 text-[12.5px] text-muted-foreground sm:block">
-                  {format(new Date(template.createdAt), "dd MMM yyyy")}
+                  {format(istWallClock(template.createdAt), "dd MMM yyyy")}
                 </span>
                 <Badge variant={template.isActive ? "teal" : "grey"} dot className="shrink-0">
                   {template.isActive ? "Active" : "Inactive"}

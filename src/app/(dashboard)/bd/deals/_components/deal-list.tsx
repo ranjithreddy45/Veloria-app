@@ -18,6 +18,7 @@ import {
   TableRowChevron,
 } from "@/components/ui/table";
 import { ACQ_DEAL_STAGE_LABEL, type AcqDealStage } from "@/lib/acq/constants";
+import { INDIA_TZ } from "@/lib/india-time";
 import type { AcqDealCard } from "./deal-board";
 
 // Stage → hue (kept in sync with the board card colours).
@@ -51,7 +52,7 @@ function fmtDate(iso: string | null | undefined): string {
   const d = new Date(iso);
   return Number.isNaN(d.getTime())
     ? "—"
-    : d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+    : d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric", timeZone: INDIA_TZ });
 }
 
 export function DealList({ deals, searching = false }: { deals: AcqDealCard[]; searching?: boolean }) {

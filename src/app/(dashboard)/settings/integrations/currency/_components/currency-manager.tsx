@@ -28,6 +28,7 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
+import { INDIA_TZ } from "@/lib/india-time";
 import {
   Select,
   SelectContent,
@@ -210,6 +211,7 @@ export function CurrencyManager({ currencies }: CurrencyManagerProps) {
       day: "2-digit",
       month: "short",
       year: "numeric",
+      timeZone: INDIA_TZ,
     });
   }
 

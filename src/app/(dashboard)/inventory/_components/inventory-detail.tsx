@@ -39,6 +39,7 @@ import {
   BOOKING_STATUS_COLORS,
 } from "@/lib/constants";
 import { formatINR, formatDate } from "@/lib/utils";
+import { istWallClock } from "@/lib/india-time";
 import { releaseReservation } from "@/actions/inventory.actions";
 import { ListTabsList, ListTabsTrigger } from "@/components/ui/list-card";
 
@@ -132,11 +133,11 @@ function ReservationRow({ reservation }: { reservation: Reservation }) {
         <div className="text-muted-foreground flex flex-wrap items-center gap-2 text-xs">
           <span>Qty: {reservation.quantity}</span>
           <span>
-            Date: {format(new Date(reservation.date), "dd MMM yyyy")}
+            Date: {format(istWallClock(reservation.date), "dd MMM yyyy")}
           </span>
           {reservation.returnDate && (
             <span>
-              Return: {format(new Date(reservation.returnDate), "dd MMM yyyy")}
+              Return: {format(istWallClock(reservation.returnDate), "dd MMM yyyy")}
             </span>
           )}
           {reservation.notes && <span>Notes: {reservation.notes}</span>}
