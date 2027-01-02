@@ -3,6 +3,7 @@ import { auth } from "@/../auth";
 import { hasPermission } from "@/lib/permissions";
 import { isVenueScopedRole } from "@/lib/roles";
 import { getAssistantAI, modelParams, type AssistantAI } from "@/lib/ai/openai-client";
+import { ModelReplyError, readModelReply } from "@/lib/ai/model-reply";
 import { buildCRMSystemPrompt } from "@/lib/ai/system-prompt";
 import { assistantActionsOn, assistantTools, executeCRMTool, type ToolContext } from "@/lib/ai/crm-tools";
 import { chatRequestSchema } from "@/schemas/ai.schema";
@@ -101,14 +102,16 @@ export async function POST(req: NextRequest) {
             })),
           ];
 
-          const progress: ChatProgress = { sent: false, calls: 0, inputTokens: 0, outputTokens: 0 };
+          const progress: ChatProgress = { askedAt: Date.now(), sent: false, calls: 0, inputTokens: 0, outputTokens: 0 };
           try {
             await streamWithToolCalls(ai, openaiMessages, controller, encoder, toolCtx, progress);
           } catch (error) {
             // The model could not be used (wrong key, no credit left, a setting it
             // refuses). If nothing has reached the screen and no tool has run,
             // answer the way the assistant does without a model, not with an error.
-            if (progress.sent) throw error;
+            // A model that stayed silent twice is different: keyword answers could
+            // miss the point of the question, so say plainly that it did not work.
+            if (progress.sent || error instanceof ModelReplyError) throw error;
             console.error(
               "[AI Chat] model call failed; answering in Smart mode:",
               error instanceof Error ? error.message : error
@@ -352,6 +355,8 @@ async function handleFallbackQuery(
 
 /** What one question has done so far. */
 interface ChatProgress {
+  /** When the question arrived. */
+  askedAt: number;
   /** Set once anything has been shown or any tool has started. */
   sent: boolean;
   /** Requests made to the model, and the text that went in and came out. */
@@ -377,65 +382,40 @@ async function streamWithToolCalls(
     return;
   }
 
-  const response = await ai.client.chat.completions.create({
-    model: ai.model,
-    messages,
-    tools: assistantTools(),
-    stream: true,
-    // Ask OpenAI to report how much text went in and out.
-    ...(ai.provider === "openai" ? { stream_options: { include_usage: true } } : {}),
-    ...modelParams(ai.provider, ai.model),
-  });
-  progress.calls += 1;
-
-  let assistantContent = "";
-  let finishReason: string | null = null;
-  const toolCalls: Map<number, { id: string; name: string; arguments: string }> = new Map();
-
-  for await (const chunk of response) {
-    // The usage report arrives in a last chunk of its own, after the finish.
-    if (chunk.usage) {
-      progress.inputTokens += chunk.usage.prompt_tokens ?? 0;
-      progress.outputTokens += chunk.usage.completion_tokens ?? 0;
-    }
-
-    const choice = chunk.choices[0];
-    const delta = choice?.delta;
-    if (choice?.finish_reason) finishReason = choice.finish_reason;
-
-    // Stream text content
-    if (delta?.content) {
-      progress.sent = true;
-      assistantContent += delta.content;
-      controller.enqueue(
-        encoder.encode(`data: ${JSON.stringify({ content: delta.content })}\n\n`)
+  const { text, toolCalls } = await readModelReply({
+    askedAt: progress.askedAt,
+    start: (signal) => {
+      progress.calls += 1;
+      return ai.client.chat.completions.create(
+        {
+          model: ai.model,
+          messages,
+          tools: assistantTools(),
+          stream: true,
+          // Ask OpenAI to report how much text went in and out.
+          ...(ai.provider === "openai" ? { stream_options: { include_usage: true } } : {}),
+          ...modelParams(ai.provider, ai.model),
+        },
+        { signal }
       );
-    }
+    },
+    onText: (content) => {
+      progress.sent = true;
+      controller.enqueue(encoder.encode(`data: ${JSON.stringify({ content })}\n\n`));
+    },
+    onUsage: (usage) => {
+      progress.inputTokens += usage.prompt_tokens ?? 0;
+      progress.outputTokens += usage.completion_tokens ?? 0;
+    },
+  });
 
-    // Collect tool call chunks
-    if (delta?.tool_calls) {
-      for (const tc of delta.tool_calls) {
-        const existing = toolCalls.get(tc.index);
-        if (existing) {
-          existing.arguments += tc.function?.arguments ?? "";
-        } else {
-          toolCalls.set(tc.index, {
-            id: tc.id ?? "",
-            name: tc.function?.name ?? "",
-            arguments: tc.function?.arguments ?? "",
-          });
-        }
-      }
-    }
-  }
-
-  if (finishReason !== "tool_calls" || toolCalls.size === 0) return;
+  if (toolCalls.length === 0) return;
 
   // Build the assistant message with tool calls
   const assistantMsg: OpenAI.Chat.Completions.ChatCompletionMessageParam = {
     role: "assistant",
-    content: assistantContent || null,
-    tool_calls: Array.from(toolCalls.values()).map((tc) => ({
+    content: text || null,
+    tool_calls: toolCalls.map((tc) => ({
       id: tc.id,
       type: "function" as const,
       function: {
@@ -448,7 +428,7 @@ async function streamWithToolCalls(
   const updatedMessages = [...messages, assistantMsg];
 
   // Execute each tool call
-  for (const [, tc] of toolCalls) {
+  for (const tc of toolCalls) {
     // Signal the client that we're executing a tool
     progress.sent = true;
     controller.enqueue(

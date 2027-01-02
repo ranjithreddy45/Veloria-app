@@ -31,6 +31,7 @@ import {
   Pie,
   Legend,
 } from "recharts";
+import { AnswerText } from "./answer-text";
 import { OPEN_AI_CHAT_EVENT } from "./ai-chat-events";
 
 // ============================================================
@@ -223,12 +224,12 @@ export function AIChatPanel() {
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
-  // Auto-scroll to bottom when messages change
+  // Keep the newest words, or the error, in view. The part that scrolls is the
+  // ScrollArea's own viewport around these messages, not the list itself.
   useEffect(() => {
-    if (scrollRef.current) {
-      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-    }
-  }, [messages, isLoading, isToolCalling]);
+    const viewport = scrollRef.current?.closest('[data-slot="scroll-area-viewport"]');
+    if (viewport) viewport.scrollTop = viewport.scrollHeight;
+  }, [messages, isLoading, isToolCalling, error]);
 
   // Focus input when sheet opens
   useEffect(() => {
@@ -307,6 +308,7 @@ export function AIChatPanel() {
 
       const decoder = new TextDecoder();
       let buffer = "";
+      let answered = false;
 
       while (true) {
         const { done, value } = await reader.read();
@@ -328,6 +330,7 @@ export function AIChatPanel() {
             const parsed = JSON.parse(data);
 
             if (parsed.content) {
+              answered = true;
               setMessages((prev) =>
                 prev.map((m) =>
                   m.id === assistantId
@@ -338,6 +341,7 @@ export function AIChatPanel() {
             }
 
             if (parsed.chart) {
+              answered = true;
               setMessages((prev) =>
                 prev.map((m) =>
                   m.id === assistantId
@@ -361,6 +365,9 @@ export function AIChatPanel() {
           }
         }
       }
+
+      // The connection closed without an answer: say so, never an empty bubble.
+      if (!answered) throw new Error("No answer came back. Please ask again.");
     } catch (err) {
       const message = err instanceof Error ? err.message : "Something went wrong";
       setError(message);
@@ -396,26 +403,6 @@ export function AIChatPanel() {
     setAiUnavailable(false);
     setIsToolCalling(null);
   }, []);
-
-  // Format assistant message content (basic markdown)
-  function formatContent(content: string) {
-    // Convert bold markers
-    const parts = content.split(/(\*\*[^*]+\*\*)/g);
-    return parts.map((part, i) => {
-      if (part.startsWith("**") && part.endsWith("**")) {
-        return (
-          <strong key={i}>{part.slice(2, -2)}</strong>
-        );
-      }
-      // Convert newlines to breaks
-      return part.split("\n").map((line, j) => (
-        <span key={`${i}-${j}`}>
-          {j > 0 && <br />}
-          {line}
-        </span>
-      ));
-    });
-  }
 
   return (
     <>
@@ -476,9 +463,9 @@ export function AIChatPanel() {
                   <div className="grid gap-2 text-xs">
                     {[
                       "Is Veloria Grand — Hosa Road · Pearl Hall free on 12 Dec evening?",
-                      "Log a call: Priya wants a 300-guest wedding in December",
+                      "How many new leads came in this month?",
                       "Show me the pipeline summary",
-                      "Create a task to follow up with new leads tomorrow",
+                      "Which events are coming up in the next 7 days?",
                     ].map((suggestion) => (
                       <button
                         key={suggestion}
@@ -518,8 +505,8 @@ export function AIChatPanel() {
                         <span>Thinking...</span>
                       </div>
                     ) : msg.role === "assistant" ? (
-                      <div className="leading-relaxed">
-                        {formatContent(msg.content)}
+                      <div>
+                        <AnswerText content={msg.content} />
                         {/* Render inline charts */}
                         {msg.charts && msg.charts.length > 0 && (
                           <div className="mt-2 space-y-2">
@@ -582,7 +569,7 @@ export function AIChatPanel() {
                 )}
               </Button>
             </div>
-            <p className="text-meta text-muted-foreground text-center">
+            <p className="hidden text-meta text-muted-foreground text-center pointer-fine:block">
               Press Enter to send, Shift+Enter for new line.{" "}
               <kbd className="px-1 py-0.5 rounded bg-muted text-meta font-mono">
                 {typeof navigator !== "undefined" &&

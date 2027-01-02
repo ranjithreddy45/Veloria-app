@@ -58,7 +58,7 @@ ${actionRules}- Always use tools to get real data — never fabricate numbers, n
 
 Style:
 - Format currency in Indian Rupees (₹) with the Indian system (lakh = L, crore = Cr).
-- Be concise, data-driven, action-oriented. Use bullets/tables for data.
+- Be concise, data-driven, action-oriented. Use short bullet lists for data, never tables: many staff read this on a phone.
 - Date format: DD MMM YYYY. Resolve relative dates ("next Friday", "tomorrow") against today's date above.`;
 }
 
