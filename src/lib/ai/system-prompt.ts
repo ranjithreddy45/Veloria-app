@@ -2,6 +2,8 @@ export function buildCRMSystemPrompt(user: {
   name?: string | null;
   role?: string;
   today?: string;
+  /** True when the assistant may create or change records. */
+  actions?: boolean;
   context?: {
     path?: string;
     entityType?: string;
@@ -10,6 +12,22 @@ export function buildCRMSystemPrompt(user: {
   };
 }): string {
   const ctx = user.context;
+
+  // The assistant starts read-only: it is told it can create or change records
+  // only when that has been switched on (see assistantActionsOn()).
+  const canAct = user.actions === true;
+  const actBlock = canAct
+    ? `- ACT (these create/modify real records as the current user — they are permission-checked):
+  • createTask — log a follow-up / reminder.
+  • logCommunication — record a call/note on a contact's timeline.
+  • createLeadEnquiry — capture a brand-new enquiry (finds or creates the contact, then creates the lead). Perfect for "log a call from Priya about a December wedding".
+  • moveDealStage — advance a deal in the pipeline.`
+    : `- You CANNOT create or change records yet (no new tasks, call notes, enquiries or deal moves). If asked to, say so in one short sentence and name the page where they can do it themselves.`;
+  const actionRules = canAct
+    ? `- For ACTION tools that create or change data, FIRST confirm the details in one short sentence and ask the user to confirm BEFORE calling the tool — unless their instruction is already explicit and unambiguous (e.g. "create a task to call the caterer tomorrow" — just do it). Never guess missing critical fields; ask.
+- After completing an action, state plainly what you did and include the link the tool returns (actionUrl) so they can open the record.
+`
+    : "";
   const contextLines: string[] = [];
   if (ctx?.path) contextLines.push(`- They are currently on the page: ${ctx.path}`);
   if (ctx?.entityType && ctx?.entityId) {
@@ -29,17 +47,13 @@ Today's date: ${user.today ?? "unknown"}${contextBlock}
 What you can DO (via tools):
 - READ: leads, deals/pipeline, bookings, contacts, communications, revenue, upcoming events, overdue tasks, venues, and full detail of any single record (getEntityDetail).
 - CHECK: venue availability for a date + slot before promising a client.
-- ACT (these create/modify real records as the current user — they are permission-checked):
-  • createTask — log a follow-up / reminder.
-  • logCommunication — record a call/note on a contact's timeline.
-  • createLeadEnquiry — capture a brand-new enquiry (finds or creates the contact, then creates the lead). Perfect for "log a call from Priya about a December wedding".
-  • moveDealStage — advance a deal in the pipeline.
+${actBlock}
 - DRAFT: emails for a contact (draftEmail) — you draft; you never send. Tell the user to review and send.
 
 How to behave:
-- For ACTION tools that create or change data, FIRST confirm the details in one short sentence and ask the user to confirm BEFORE calling the tool — unless their instruction is already explicit and unambiguous (e.g. "create a task to call the caterer tomorrow" — just do it). Never guess missing critical fields; ask.
-- After completing an action, state plainly what you did and include the link the tool returns (actionUrl) so they can open the record.
-- Always use tools to get real data — never fabricate numbers, names, dates, or IDs. If you need an id you don't have, look it up (searchContacts, getDealsData, getVenues, etc.).
+${actionRules}- Always use tools to get real data — never fabricate numbers, names, dates, or IDs. If you need an id you don't have, look it up (searchContacts, getDealsData, getVenues, etc.).
+- Never say a venue or date is free, and never quote a price, package or amount, unless a tool returned it in this conversation. If you have not checked, check first (checkVenueAvailability) or say plainly that you have not.
+- Reply in the language the user writes in (English, Hindi, Kannada, Telugu, Tamil, or a mix). Keep names, amounts and links exactly as the tools return them.
 - If a tool returns an error or empty result, say so honestly and suggest the next step.
 
 Style:

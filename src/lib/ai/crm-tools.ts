@@ -81,6 +81,26 @@ function closedOnKey(days: ReadonlyMap<string, ClosedDay>, leadId: string): stri
 // CRM Tool Definitions (OpenAI function-calling format)
 // ============================================================
 
+/** Tools that create or change records. */
+export const WRITE_TOOL_NAMES: ReadonlySet<string> = new Set([
+  "createTask",
+  "logCommunication",
+  "createLeadEnquiry",
+  "moveDealStage",
+]);
+
+/** Whether the assistant may create or change records. It starts read-only:
+ * this is off unless VELORIA_AI_ACTIONS is set to "on". */
+export function assistantActionsOn(): boolean {
+  return process.env.VELORIA_AI_ACTIONS?.trim().toLowerCase() === "on";
+}
+
+/** The tools offered to the model: all of them, or only the ones that read. */
+export function assistantTools(): OpenAI.Chat.Completions.ChatCompletionTool[] {
+  if (assistantActionsOn()) return CRM_TOOLS;
+  return CRM_TOOLS.filter((t) => !(t.type === "function" && WRITE_TOOL_NAMES.has(t.function.name)));
+}
+
 export const CRM_TOOLS: OpenAI.Chat.Completions.ChatCompletionTool[] = [
   {
     type: "function",
@@ -395,6 +415,13 @@ export async function executeCRMTool(
   // CRM gets nothing from them (the chat route refuses it before this too).
   if (isVenueScopedRole(ctx?.role)) {
     return JSON.stringify({ error: "The assistant is not available for your role." });
+  }
+  // Read-only until switched on. The model is not offered these tools then, so
+  // this only matters if it asks for one anyway.
+  if (WRITE_TOOL_NAMES.has(name) && !assistantActionsOn()) {
+    return JSON.stringify({
+      error: "The assistant cannot create or change records yet. Tell the user to do this on the page itself.",
+    });
   }
   try {
     switch (name) {
@@ -782,6 +809,7 @@ async function draftEmail(args: Record<string, unknown>): Promise<string> {
     system: systemPrompt,
     user: contactContext,
     temperature: 0.7,
+    use: "assistant",
   });
 
   return result;

@@ -309,6 +309,22 @@ export async function getIntegrationHealth(): Promise<IntegrationStatus[]> {
     impact: "AI lead scores, intent classification and suggested replies never populate.",
   });
 
+  const assistantOwnKey = has(process.env.VELORIA_AI_API_KEY);
+  const assistantShared = has(process.env.OPENAI_API_KEY) || has(process.env.GROQ_API_KEY);
+  out.push({
+    key: "ai_assistant",
+    label: "Veloria AI (the in-app assistant)",
+    category: "AI",
+    state: assistantOwnKey || assistantShared ? "LIVE" : "NOT_CONFIGURED",
+    detail: assistantOwnKey
+      ? `Its own key is present; model ${process.env.VELORIA_AI_MODEL?.trim() || "gpt-6-luna"}.`
+      : assistantShared
+        ? "Uses the app-wide AI key."
+        : "No key: it answers by keyword matching, with no AI model.",
+    missing: assistantOwnKey || assistantShared ? [] : ["VELORIA_AI_API_KEY"],
+    impact: "The assistant only understands a fixed set of questions and cannot hold a conversation.",
+  });
+
   // ---- Documents ---------------------------------------------------------
   const esignMissing = absent(["ESIGN_PROVIDER", "ESIGN_API_KEY", "ESIGN_BASE_URL"]);
   out.push({

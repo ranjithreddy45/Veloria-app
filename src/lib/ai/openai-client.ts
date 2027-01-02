@@ -69,6 +69,102 @@ export function getAIProvider(): AIProvider {
 }
 
 // ============================================================
+// Veloria AI (the in-app assistant): its own key and model
+// ============================================================
+// VELORIA_AI_API_KEY (an OpenAI key) switches on the assistant alone. The
+// background AI features (lead scores, sentiment, the first reply to a new
+// lead, quote captions) keep following OPENAI_API_KEY / GROQ_API_KEY /
+// GOOGLE_AI_API_KEY, so a key for the assistant does not change what customers
+// receive and does not start any scheduled AI job.
+
+export const ASSISTANT_DEFAULT_MODEL = "gpt-6-luna";
+
+export interface AssistantAI {
+  client: OpenAI;
+  model: string;
+  provider: "openai" | "groq";
+}
+
+let _assistant: AssistantAI | null | undefined;
+
+/** The client and model the assistant talks to, or null when it has none (it
+ * then answers by keyword matching). Without its own key it shares the
+ * app-wide OpenAI/Groq client, as before. */
+export function getAssistantAI(): AssistantAI | null {
+  if (_assistant !== undefined) return _assistant;
+
+  const key = process.env.VELORIA_AI_API_KEY?.trim();
+  if (key) {
+    _assistant = {
+      client: new OpenAI({ apiKey: key }),
+      model: process.env.VELORIA_AI_MODEL?.trim() || ASSISTANT_DEFAULT_MODEL,
+      provider: "openai",
+    };
+    return _assistant;
+  }
+
+  initProvider();
+  _assistant =
+    _client && (_provider === "openai" || _provider === "groq")
+      ? { client: _client, model: getDefaultModel(), provider: _provider }
+      : null;
+  return _assistant;
+}
+
+/** Request settings that differ by model family.
+ *
+ * GPT-6 models think before they answer unless told not to. On this API
+ * (Chat Completions) they accept tool calls only with that thinking switched
+ * off, and they take `max_completion_tokens` where older models take
+ * `max_tokens`. Every other model gets exactly what it got before. */
+export function modelParams(
+  provider: AIProvider,
+  model: string,
+  opts: { temperature?: number; maxTokens?: number } = {}
+): {
+  reasoning_effort?: "none";
+  temperature?: number;
+  max_tokens?: number;
+  max_completion_tokens?: number;
+} {
+  const gpt6 = provider === "openai" && /^gpt-6/i.test(model);
+  return {
+    ...(gpt6 ? { reasoning_effort: "none" as const } : {}),
+    ...(opts.temperature !== undefined ? { temperature: opts.temperature } : {}),
+    ...(opts.maxTokens === undefined
+      ? {}
+      : gpt6
+        ? { max_completion_tokens: opts.maxTokens }
+        : { max_tokens: opts.maxTokens }),
+  };
+}
+
+/** True when the provider refused the request because of one named setting. */
+function refusedSetting(error: unknown, name: string): boolean {
+  const e = error as { status?: number; param?: string | null; message?: string } | null;
+  if (!e || e.status !== 400) return false;
+  return e.param === name || new RegExp(`\\b${name}\\b`).test(e.message ?? "");
+}
+
+type TextRequest = OpenAI.Chat.Completions.ChatCompletionCreateParamsNonStreaming;
+
+/** One plain (not streamed) request. Some models refuse a `temperature`; when
+ * that is the refusal, ask once more without it instead of failing. */
+async function createText(
+  client: OpenAI,
+  body: TextRequest
+): Promise<OpenAI.Chat.Completions.ChatCompletion> {
+  try {
+    return await client.chat.completions.create(body);
+  } catch (error) {
+    if (body.temperature === undefined || !refusedSetting(error, "temperature")) throw error;
+    const { temperature: _dropped, ...rest } = body;
+    void _dropped;
+    return client.chat.completions.create(rest);
+  }
+}
+
+// ============================================================
 // Gemini direct fetch — bypasses OpenAI SDK bundling issues
 // ============================================================
 
@@ -164,11 +260,11 @@ export async function chatCompletion(prompt: string): Promise<string> {
     });
   }
 
-  const response = await _client!.chat.completions.create({
-    model: getDefaultModel(),
+  const model = getDefaultModel();
+  const response = await createText(_client!, {
+    model,
     messages: [{ role: "user", content: prompt }],
-    temperature: 0.7,
-    max_tokens: 1024,
+    ...modelParams(_provider, model, { temperature: 0.7, maxTokens: 1024 }),
   });
   return response.choices[0]?.message?.content ?? "";
 }
@@ -183,18 +279,36 @@ export async function chatCompletionWithSystem(params: {
   model?: string;
   temperature?: number;
   maxTokens?: number;
+  /** "assistant": asked from inside Veloria AI, so use the assistant's own
+   * client and model when it has them. */
+  use?: "assistant";
 }): Promise<string> {
   initProvider();
+
+  const messages: GeminiMessage[] = [
+    { role: "system", content: params.system },
+    { role: "user", content: params.user },
+  ];
+
+  const assistant = params.use === "assistant" ? getAssistantAI() : null;
+  if (assistant) {
+    const model = params.model ?? assistant.model;
+    const response = await createText(assistant.client, {
+      model,
+      messages,
+      ...modelParams(assistant.provider, model, {
+        temperature: params.temperature ?? 0.7,
+        maxTokens: params.maxTokens ?? 2048,
+      }),
+    });
+    return response.choices[0]?.message?.content ?? "";
+  }
 
   if (_provider === "none") {
     return "AI not configured";
   }
 
   const model = params.model ?? getDefaultModel();
-  const messages: GeminiMessage[] = [
-    { role: "system", content: params.system },
-    { role: "user", content: params.user },
-  ];
 
   if (_provider === "gemini") {
     return geminiCompletion({
@@ -205,11 +319,13 @@ export async function chatCompletionWithSystem(params: {
     });
   }
 
-  const response = await _client!.chat.completions.create({
+  const response = await createText(_client!, {
     model,
     messages,
-    temperature: params.temperature ?? 0.7,
-    max_tokens: params.maxTokens ?? 2048,
+    ...modelParams(_provider, model, {
+      temperature: params.temperature ?? 0.7,
+      maxTokens: params.maxTokens ?? 2048,
+    }),
   });
   return response.choices[0]?.message?.content ?? "";
 }
@@ -245,7 +361,7 @@ export async function chatCompletionJSON<T>(params: {
       });
     } else {
       const useJsonMode = _provider === "openai";
-      const response = await _client!.chat.completions.create({
+      const response = await createText(_client!, {
         model,
         messages: [
           { role: "system", content: systemPrompt },
@@ -254,7 +370,7 @@ export async function chatCompletionJSON<T>(params: {
         ...(useJsonMode
           ? { response_format: { type: "json_object" as const } }
           : {}),
-        temperature: 0.3,
+        ...modelParams(_provider, model, { temperature: 0.3 }),
       });
       text = response.choices[0]?.message?.content ?? "{}";
     }
