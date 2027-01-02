@@ -2,9 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/../auth";
 import { hasPermission } from "@/lib/permissions";
 import { isVenueScopedRole } from "@/lib/roles";
-import { getOpenAIClient, getDefaultModel, getAIProvider } from "@/lib/ai/openai-client";
+import { getAssistantAI, modelParams, type AssistantAI } from "@/lib/ai/openai-client";
 import { buildCRMSystemPrompt } from "@/lib/ai/system-prompt";
-import { CRM_TOOLS, executeCRMTool, type ToolContext } from "@/lib/ai/crm-tools";
+import { assistantActionsOn, assistantTools, executeCRMTool, type ToolContext } from "@/lib/ai/crm-tools";
 import { chatRequestSchema } from "@/schemas/ai.schema";
 import { checkRateLimit, rateLimitResponse } from "@/lib/rate-limit";
 import { clientIpOfHeaders } from "@/lib/hr/geo";
@@ -60,13 +60,10 @@ export async function POST(req: NextRequest) {
     entityLabel: context?.entityLabel,
   };
 
-  // Streaming + tool-calling needs a REAL OpenAI-SDK client (openai/groq). Gemini
-  // uses direct-fetch (no streaming/tools) and getOpenAIClient() returns a {} marker
-  // there, so gate the full path on the provider — otherwise the chat route calls
-  // `.chat.completions` on {} and throws. Gemini/none fall to Smart (keyword) mode.
-  const provider = getAIProvider();
-  const openai =
-    provider === "openai" || provider === "groq" ? getOpenAIClient() : null;
+  // Streaming + tool-calling needs a real OpenAI-SDK client: the assistant's own
+  // (VELORIA_AI_API_KEY), else the app-wide OpenAI/Groq one. Gemini uses
+  // direct-fetch (no streaming/tools), so Gemini/none fall to Smart (keyword) mode.
+  const ai = getAssistantAI();
 
   // Create SSE stream
   const encoder = new TextEncoder();
@@ -74,8 +71,9 @@ export async function POST(req: NextRequest) {
   const stream = new ReadableStream({
     async start(controller) {
       try {
-        if (openai) {
-          // Full AI mode with OpenAI
+        const lastMessage = messages[messages.length - 1]?.content ?? "";
+        if (ai) {
+          // Full AI mode
           const systemPrompt = buildCRMSystemPrompt({
             name: session.user.name,
             role: session.user.role ?? "Unknown",
@@ -87,6 +85,7 @@ export async function POST(req: NextRequest) {
               timeZone: "Asia/Kolkata",
             }),
             context,
+            actions: assistantActionsOn(),
           });
 
           const openaiMessages: OpenAI.Chat.Completions.ChatCompletionMessageParam[] = [
@@ -97,10 +96,36 @@ export async function POST(req: NextRequest) {
             })),
           ];
 
-          await streamWithToolCalls(openai, openaiMessages, controller, encoder, toolCtx);
+          const progress: ChatProgress = { sent: false, calls: 0, inputTokens: 0, outputTokens: 0 };
+          try {
+            await streamWithToolCalls(ai, openaiMessages, controller, encoder, toolCtx, progress);
+          } catch (error) {
+            // The model could not be used (wrong key, no credit left, a setting it
+            // refuses). If nothing has reached the screen and no tool has run,
+            // answer the way the assistant does without a model, not with an error.
+            if (progress.sent) throw error;
+            console.error(
+              "[AI Chat] model call failed; answering in Smart mode:",
+              error instanceof Error ? error.message : error
+            );
+            await handleFallbackQuery(lastMessage, controller, encoder, session.user.name ?? "User");
+          } finally {
+            // One line per question, so the real cost can be read off the server log.
+            if (progress.calls > 0) {
+              console.log(
+                "[AI Chat usage]",
+                JSON.stringify({
+                  user: session.user.id,
+                  model: ai.model,
+                  calls: progress.calls,
+                  inputTokens: progress.inputTokens,
+                  outputTokens: progress.outputTokens,
+                })
+              );
+            }
+          }
         } else {
           // Fallback mode: use CRM tools directly with pattern matching
-          const lastMessage = messages[messages.length - 1]?.content ?? "";
           await handleFallbackQuery(lastMessage, controller, encoder, session.user.name ?? "User");
         }
       } catch (error) {
@@ -319,12 +344,23 @@ async function handleFallbackQuery(
 // Streaming with tool call handling loop (OpenAI mode)
 // ============================================================
 
+/** What one question has done so far. */
+interface ChatProgress {
+  /** Set once anything has been shown or any tool has started. */
+  sent: boolean;
+  /** Requests made to the model, and the text that went in and came out. */
+  calls: number;
+  inputTokens: number;
+  outputTokens: number;
+}
+
 async function streamWithToolCalls(
-  openai: OpenAI,
+  ai: AssistantAI,
   messages: OpenAI.Chat.Completions.ChatCompletionMessageParam[],
   controller: ReadableStreamDefaultController,
   encoder: TextEncoder,
   toolCtx: ToolContext,
+  progress: ChatProgress,
   depth = 0
 ): Promise<void> {
   // Safety: prevent infinite tool call loops
@@ -335,22 +371,35 @@ async function streamWithToolCalls(
     return;
   }
 
-  const response = await openai.chat.completions.create({
-    model: getDefaultModel(),
+  const response = await ai.client.chat.completions.create({
+    model: ai.model,
     messages,
-    tools: CRM_TOOLS,
+    tools: assistantTools(),
     stream: true,
+    // Ask OpenAI to report how much text went in and out.
+    ...(ai.provider === "openai" ? { stream_options: { include_usage: true } } : {}),
+    ...modelParams(ai.provider, ai.model),
   });
+  progress.calls += 1;
 
   let assistantContent = "";
+  let finishReason: string | null = null;
   const toolCalls: Map<number, { id: string; name: string; arguments: string }> = new Map();
 
   for await (const chunk of response) {
-    const delta = chunk.choices[0]?.delta;
-    const finishReason = chunk.choices[0]?.finish_reason;
+    // The usage report arrives in a last chunk of its own, after the finish.
+    if (chunk.usage) {
+      progress.inputTokens += chunk.usage.prompt_tokens ?? 0;
+      progress.outputTokens += chunk.usage.completion_tokens ?? 0;
+    }
+
+    const choice = chunk.choices[0];
+    const delta = choice?.delta;
+    if (choice?.finish_reason) finishReason = choice.finish_reason;
 
     // Stream text content
     if (delta?.content) {
+      progress.sent = true;
       assistantContent += delta.content;
       controller.enqueue(
         encoder.encode(`data: ${JSON.stringify({ content: delta.content })}\n\n`)
@@ -372,52 +421,51 @@ async function streamWithToolCalls(
         }
       }
     }
-
-    // Handle finish
-    if (finishReason === "tool_calls" && toolCalls.size > 0) {
-      // Build the assistant message with tool calls
-      const assistantMsg: OpenAI.Chat.Completions.ChatCompletionMessageParam = {
-        role: "assistant",
-        content: assistantContent || null,
-        tool_calls: Array.from(toolCalls.values()).map((tc) => ({
-          id: tc.id,
-          type: "function" as const,
-          function: {
-            name: tc.name,
-            arguments: tc.arguments,
-          },
-        })),
-      };
-
-      const updatedMessages = [...messages, assistantMsg];
-
-      // Execute each tool call
-      for (const [, tc] of toolCalls) {
-        // Signal the client that we're executing a tool
-        controller.enqueue(
-          encoder.encode(`data: ${JSON.stringify({ tool_call: tc.name })}\n\n`)
-        );
-
-        let toolArgs: Record<string, unknown> = {};
-        try {
-          toolArgs = JSON.parse(tc.arguments || "{}");
-        } catch {
-          toolArgs = {};
-        }
-
-        const result = await executeCRMTool(tc.name, toolArgs, toolCtx);
-
-        // Add tool result to messages
-        updatedMessages.push({
-          role: "tool",
-          tool_call_id: tc.id,
-          content: result,
-        });
-      }
-
-      // Recurse to continue the conversation with tool results
-      await streamWithToolCalls(openai, updatedMessages, controller, encoder, toolCtx, depth + 1);
-      return;
-    }
   }
+
+  if (finishReason !== "tool_calls" || toolCalls.size === 0) return;
+
+  // Build the assistant message with tool calls
+  const assistantMsg: OpenAI.Chat.Completions.ChatCompletionMessageParam = {
+    role: "assistant",
+    content: assistantContent || null,
+    tool_calls: Array.from(toolCalls.values()).map((tc) => ({
+      id: tc.id,
+      type: "function" as const,
+      function: {
+        name: tc.name,
+        arguments: tc.arguments,
+      },
+    })),
+  };
+
+  const updatedMessages = [...messages, assistantMsg];
+
+  // Execute each tool call
+  for (const [, tc] of toolCalls) {
+    // Signal the client that we're executing a tool
+    progress.sent = true;
+    controller.enqueue(
+      encoder.encode(`data: ${JSON.stringify({ tool_call: tc.name })}\n\n`)
+    );
+
+    let toolArgs: Record<string, unknown> = {};
+    try {
+      toolArgs = JSON.parse(tc.arguments || "{}");
+    } catch {
+      toolArgs = {};
+    }
+
+    const result = await executeCRMTool(tc.name, toolArgs, toolCtx);
+
+    // Add tool result to messages
+    updatedMessages.push({
+      role: "tool",
+      tool_call_id: tc.id,
+      content: result,
+    });
+  }
+
+  // Recurse to continue the conversation with tool results
+  await streamWithToolCalls(ai, updatedMessages, controller, encoder, toolCtx, progress, depth + 1);
 }
