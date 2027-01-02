@@ -23,7 +23,7 @@ const lead = {
   estimatedValue: 1, bookingValue: 2, score: 0, createdAt: new Date("2026-09-10T06:00:00Z"),
   closedOn: new Date("2026-12-05T06:30:00Z"), wonAt: null, eventDate: null,
 };
-const run = async (tool: string, args: Record<string, unknown>) => JSON.parse(await executeCRMTool(tool, args));
+const run = async (tool: string, args: Record<string, unknown>) => JSON.parse(await executeCRMTool(tool, args, { userId: "u1", userName: "Test Person", role: "SUPER_ADMIN" }));
 
 beforeEach(() => {
   vi.resetAllMocks();

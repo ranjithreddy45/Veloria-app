@@ -1,7 +1,6 @@
 import type OpenAI from "openai";
 import { prisma } from "@/lib/prisma";
 import { istDateKey } from "@/lib/india-time";
-import { startOfDay } from "date-fns";
 import { chatCompletionWithSystem } from "./openai-client";
 import { buildEmailSystemPrompt } from "./system-prompt";
 import { hasPermission, type Permission } from "@/lib/permissions";
@@ -19,7 +18,9 @@ import type { ClosedDay } from "@/lib/crm/closed-day";
 import { istDayKey, istMonthOf, istMonthWindow, shiftDayKey } from "@/lib/crm/ist-month";
 import { istDayWindow } from "@/lib/crm/lead-filters";
 import { loadCollections } from "@/lib/finance/collections.server";
-import type { PermissionClaims } from "@/lib/permission-claims";
+import { upcomingWhere } from "@/lib/ops/event-readiness.server";
+import { claimsAllow, type PermissionClaims } from "@/lib/permission-claims";
+import { TEAM_TOOLS } from "./team-tools";
 
 // ============================================================
 // Tool execution context — who is asking, and from where
@@ -100,13 +101,69 @@ export function assistantActionsOn(): boolean {
   return process.env.VELORIA_AI_ACTIONS?.trim().toLowerCase() === "on";
 }
 
-/** The tools offered to the model: all of them, or only the ones that read. */
-export function assistantTools(): OpenAI.Chat.Completions.ChatCompletionTool[] {
-  if (assistantActionsOn()) return CRM_TOOLS;
-  return CRM_TOOLS.filter((t) => !(t.type === "function" && WRITE_TOOL_NAMES.has(t.function.name)));
+/** What a person must hold for each lookup: the permission of the page that
+ * shows the same thing. getEntityDetail is missing on purpose: it depends on
+ * the kind of record (ENTITY_PERMISSION). A tool in neither is refused. */
+const TOOL_PERMISSION: Record<string, Permission | Permission[]> = {
+  getLeadsData: "leads:read",
+  getDealsData: "pipeline:read",
+  getPipelineSummary: "pipeline:read",
+  getBookingsData: "bookings:read",
+  getUpcomingEvents: "bookings:read",
+  getVenues: "bookings:read",
+  checkVenueAvailability: "bookings:read",
+  // One customer's messages: needs the customer too.
+  getContactCommunications: ["contacts:read", "communications:read"],
+  searchContacts: "contacts:read",
+  draftEmail: "contacts:read",
+  getRevenueStats: "payments:read",
+  getCollectionsSummary: "invoices:read",
+  getOverdueTasks: "tasks:read",
+  createTask: "tasks:create",
+  logCommunication: "contacts:update",
+  createLeadEnquiry: "leads:create",
+  moveDealStage: "pipeline:manage",
+  ...Object.fromEntries(Object.entries(TEAM_TOOLS).map(([name, t]) => [name, t.permission])),
+};
+
+const ENTITY_PERMISSION: Record<string, Permission> = {
+  lead: "leads:read",
+  contact: "contacts:read",
+  deal: "pipeline:read",
+  booking: "bookings:read",
+};
+
+type Asker = Pick<ToolContext, "role" | "claims">;
+
+const allows = (who: Asker, permission: Permission) => claimsAllow(who.role, who.claims, permission);
+
+/** May this person use this tool? Includes the changes an admin made to their role. */
+function mayUseTool(who: Asker, name: string): boolean {
+  if (name === "getEntityDetail") return Object.values(ENTITY_PERMISSION).some((p) => allows(who, p));
+  const needs = [TOOL_PERMISSION[name] ?? []].flat();
+  return needs.length > 0 && needs.every((p) => allows(who, p));
+}
+
+const NO_ACCESS = JSON.stringify({
+  error: "This user does not have access to this in Veloria. Say so in one short sentence and suggest they ask their admin if they need it.",
+});
+
+const toolName = (t: OpenAI.Chat.Completions.ChatCompletionTool) => (t.type === "function" ? t.function.name : "");
+
+/** The tools offered to the model: what this person may see, and only the
+ * ones that read unless changes are switched on. */
+export function assistantTools(who: Asker): OpenAI.Chat.Completions.ChatCompletionTool[] {
+  const actions = assistantActionsOn();
+  return CRM_TOOLS.filter((t) => mayUseTool(who, toolName(t)) && (actions || !WRITE_TOOL_NAMES.has(toolName(t))));
+}
+
+/** The same, by name. */
+export function assistantToolNames(who: Asker): ReadonlySet<string> {
+  return new Set(assistantTools(who).map(toolName));
 }
 
 export const CRM_TOOLS: OpenAI.Chat.Completions.ChatCompletionTool[] = [
+  ...Object.values(TEAM_TOOLS).map((t) => t.definition),
   {
     type: "function",
     function: {
@@ -231,13 +288,17 @@ export const CRM_TOOLS: OpenAI.Chat.Completions.ChatCompletionTool[] = [
     type: "function",
     function: {
       name: "getUpcomingEvents",
-      description: "Get the next upcoming bookings/events. Returns event date, status, venue, total amount, and guest count.",
+      description: "Get upcoming bookings/events from today, soonest first: event date, status, venue, total amount and guest count. 'count' covers every one that matches; the list may be shorter.",
       parameters: {
         type: "object",
         properties: {
+          days: {
+            type: "number",
+            description: "How many days ahead to look, e.g. 7 for the next 7 days. Leave out for everything upcoming.",
+          },
           limit: {
             type: "number",
-            description: "Number of upcoming events to return (default 10)",
+            description: "How many events to list (default 10)",
           },
         },
       },
@@ -247,10 +308,12 @@ export const CRM_TOOLS: OpenAI.Chat.Completions.ChatCompletionTool[] = [
     type: "function",
     function: {
       name: "getOverdueTasks",
-      description: "Get tasks that are overdue (past due date and not completed). Returns title, due date, assigned person, and priority.",
+      description: "Get tasks past their due time and not done. 'count' covers every one that matches, 'assignedToThisUser' and 'byPerson' say whose they are; the list shows the 20 that have waited longest.",
       parameters: {
         type: "object",
-        properties: {},
+        properties: {
+          whose: { type: "string", enum: ["mine", "everyone"], description: "everyone (default), or mine = only tasks assigned to this user." },
+        },
       },
     },
   },
@@ -425,7 +488,7 @@ export const CRM_TOOLS: OpenAI.Chat.Completions.ChatCompletionTool[] = [
 export async function executeCRMTool(
   name: string,
   args: Record<string, unknown>,
-  ctx?: ToolContext
+  ctx: ToolContext | undefined
 ): Promise<string> {
   // CRM venue scope: none of these tools filters by venue, so a venue-scoped
   // CRM gets nothing from them (the chat route refuses it before this too).
@@ -439,7 +502,12 @@ export async function executeCRMTool(
       error: "The assistant cannot create or change records yet. Tell the user to do this on the page itself.",
     });
   }
+  // The model is only offered what this person may see. Checked again here, in
+  // case it asks for something else. Nobody known = nothing shown.
+  if (!ctx || !mayUseTool(ctx, name)) return NO_ACCESS;
   try {
+    const teamTool = TEAM_TOOLS[name];
+    if (teamTool) return JSON.stringify(await teamTool.run(args, ctx));
     switch (name) {
       case "getLeadsData":
         return await getLeadsData(args);
@@ -458,7 +526,7 @@ export async function executeCRMTool(
       case "getUpcomingEvents":
         return await getUpcomingEvents(args);
       case "getOverdueTasks":
-        return await getOverdueTasks();
+        return await getOverdueTasks(args, ctx);
       case "searchContacts":
         return await searchContacts(args);
       case "draftEmail":
@@ -762,19 +830,22 @@ async function getCollectionsSummary(ctx?: ToolContext): Promise<string> {
 }
 
 async function getUpcomingEvents(args: Record<string, unknown>): Promise<string> {
-  const limit = (args.limit as number) || 10;
+  const limit = Math.min(Math.max(Math.round(Number(args.limit)) || 10, 1), 50);
+  const days = args.days === undefined || !Number.isFinite(Number(args.days)) ? null : Math.min(Math.max(Math.round(Number(args.days)), 0), 730);
+  const where = upcomingWhere(days);
 
-  const bookings = await prisma.booking.findMany({
-    where: {
-      date: { gte: startOfDay(new Date()) },
-      status: { notIn: ["CANCELLED", "COMPLETED"] },
-    },
-    include: {
-      venue: { select: { name: true } },
-    },
-    orderBy: { date: "asc" },
-    take: limit,
-  });
+  const [count, bookings] = await Promise.all([
+    prisma.booking.count({ where }),
+    prisma.booking.findMany({
+      where,
+      include: {
+        venue: { select: { name: true } },
+      },
+      orderBy: { date: "asc" },
+      // Asked for a period, list the whole of it.
+      take: days === null ? limit : 50,
+    }),
+  ]);
 
   const summary = bookings.map((b) => ({
     id: b.id,
@@ -786,21 +857,31 @@ async function getUpcomingEvents(args: Record<string, unknown>): Promise<string>
     guestCount: b.guestCount,
   }));
 
-  return JSON.stringify({ count: bookings.length, upcomingEvents: summary });
+  return JSON.stringify({ count, upcomingEvents: summary });
 }
 
-async function getOverdueTasks(): Promise<string> {
-  const tasks = await prisma.task.findMany({
-    where: {
-      dueDate: { lt: startOfDay(new Date()) },
-      status: { not: "DONE" },
-    },
-    include: {
-      assignee: { select: { name: true } },
-    },
-    orderBy: { dueDate: "asc" },
-    take: 20,
+/** Overdue as the Tasks page means it: past its due time, not done, not a subtask. */
+async function getOverdueTasks(args: Record<string, unknown>, ctx: ToolContext): Promise<string> {
+  const all = { parentId: null, dueDate: { lt: new Date() }, status: { not: "DONE" as const } };
+  const where = args.whose === "mine" ? { ...all, assigneeId: ctx.userId } : all;
+  const [groups, tasks] = await Promise.all([
+    prisma.task.groupBy({ by: ["assigneeId"], where: all, _count: { _all: true } }),
+    prisma.task.findMany({
+      where,
+      include: {
+        assignee: { select: { name: true } },
+      },
+      orderBy: { dueDate: "asc" },
+      take: 20,
+    }),
+  ]);
+  const people = await prisma.user.findMany({
+    where: { id: { in: groups.flatMap((g) => g.assigneeId ?? []) } },
+    select: { id: true, name: true, email: true },
   });
+  const nameOf = new Map(people.map((u) => [u.id, u.name ?? u.email ?? "Unnamed"]));
+  const mine = groups.find((g) => g.assigneeId === ctx.userId)?._count._all ?? 0;
+  const everyone = groups.reduce((n, g) => n + g._count._all, 0);
 
   const summary = tasks.map((t) => ({
     id: t.id,
@@ -811,7 +892,15 @@ async function getOverdueTasks(): Promise<string> {
     status: t.status,
   }));
 
-  return JSON.stringify({ count: tasks.length, overdueTasks: summary });
+  return JSON.stringify({
+    count: args.whose === "mine" ? mine : everyone,
+    assignedToThisUser: mine,
+    byPerson: groups
+      .map((g) => ({ name: g.assigneeId ? (nameOf.get(g.assigneeId) ?? "Unknown") : "Nobody assigned", overdue: g._count._all }))
+      .sort((a, b) => b.overdue - a.overdue),
+    overdueTasks: summary,
+    page: "/tasks",
+  });
 }
 
 async function searchContacts(args: Record<string, unknown>): Promise<string> {
@@ -988,6 +1077,9 @@ async function getEntityDetail(
       error: "No entity specified and nothing is open on screen. Ask the user which record they mean.",
     });
   }
+
+  const needs = ENTITY_PERMISSION[entityType];
+  if (needs && !(ctx && allows(ctx, needs))) return NO_ACCESS;
 
   switch (entityType) {
     case "lead": {

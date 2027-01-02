@@ -5,7 +5,7 @@ import { isVenueScopedRole } from "@/lib/roles";
 import { getAssistantAI, modelParams, type AssistantAI } from "@/lib/ai/openai-client";
 import { ModelReplyError, readModelReply } from "@/lib/ai/model-reply";
 import { buildCRMSystemPrompt } from "@/lib/ai/system-prompt";
-import { assistantActionsOn, assistantTools, executeCRMTool, type ToolContext } from "@/lib/ai/crm-tools";
+import { assistantActionsOn, assistantToolNames, assistantTools, executeCRMTool, type ToolContext } from "@/lib/ai/crm-tools";
 import { chatRequestSchema } from "@/schemas/ai.schema";
 import { checkRateLimit, rateLimitResponse } from "@/lib/rate-limit";
 import { clientIpOfHeaders } from "@/lib/hr/geo";
@@ -92,6 +92,7 @@ export async function POST(req: NextRequest) {
             }),
             context,
             actions: assistantActionsOn(),
+            tools: assistantToolNames(toolCtx),
           });
 
           const openaiMessages: OpenAI.Chat.Completions.ChatCompletionMessageParam[] = [
@@ -116,7 +117,7 @@ export async function POST(req: NextRequest) {
               "[AI Chat] model call failed; answering in Smart mode:",
               error instanceof Error ? error.message : error
             );
-            await handleFallbackQuery(lastMessage, controller, encoder, session.user.name ?? "User");
+            await handleFallbackQuery(lastMessage, controller, encoder, toolCtx);
           } finally {
             // One line per question, so the real cost can be read off the server log.
             if (progress.calls > 0) {
@@ -134,7 +135,7 @@ export async function POST(req: NextRequest) {
           }
         } else {
           // Fallback mode: use CRM tools directly with pattern matching
-          await handleFallbackQuery(lastMessage, controller, encoder, session.user.name ?? "User");
+          await handleFallbackQuery(lastMessage, controller, encoder, toolCtx);
         }
       } catch (error) {
         console.error("[AI Chat Error]", error);
@@ -165,9 +166,11 @@ async function handleFallbackQuery(
   query: string,
   controller: ReadableStreamDefaultController,
   encoder: TextEncoder,
-  userName: string
+  ctx: ToolContext
 ) {
   const q = query.toLowerCase();
+  const { userName } = ctx;
+  const can = assistantToolNames(ctx);
 
   function send(text: string) {
     controller.enqueue(encoder.encode(`data: ${JSON.stringify({ content: text })}\n\n`));
@@ -182,19 +185,29 @@ async function handleFallbackQuery(
     controller.enqueue(encoder.encode(`data: ${JSON.stringify({ chart })}\n\n`));
   }
 
+  /** One lookup as this person. Null = not theirs to see, or it failed: already said. */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  async function look(name: string, args: Record<string, unknown>): Promise<any> {
+    if (!can.has(name)) {
+      send("You do not have access to this in Veloria. Please ask your admin if you need it.\n");
+      return null;
+    }
+    sendToolCall(name);
+    const data = JSON.parse(await executeCRMTool(name, args, ctx));
+    if (!data.error) return data;
+    send("I could not read that just now. Please ask again in a minute.\n");
+    return null;
+  }
+
   // Detect intent and call appropriate CRM tool
   const asksWins = /\b(won(?!['’]t)|win|wins|closed)\b/.test(q) && !/search|revenue|pipeline|task/.test(q);
   if (asksWins || (q.includes("lead") && (q.includes("how many") || q.includes("count") || q.includes("this month") || q.includes("new")))) {
-    sendToolCall("getLeadsData");
     const lastMonth = q.includes("last month");
     const dateRange = lastMonth ? "last_month" : "this_month";
     const month = lastMonth ? "last month" : "this month";
-    const [data, wonData] = await Promise.all([
-      executeCRMTool("getLeadsData", { dateRange }),
-      executeCRMTool("getLeadsData", { status: "WON", dateRange }),
-    ]);
-    const parsed = JSON.parse(data);
-    const won = JSON.parse(wonData).count;
+    const parsed = await look("getLeadsData", { dateRange });
+    if (!parsed) return;
+    const won = JSON.parse(await executeCRMTool("getLeadsData", { status: "WON", dateRange }, ctx)).count;
     const count = parsed.count ?? 0;
     const wonLine = `**Won ${month} (by closing day):** ${won ?? "could not be read"}\n\n`;
     if (asksWins) send(wonLine);
@@ -217,9 +230,8 @@ async function handleFallbackQuery(
     }
     if (!asksWins) send(`\n${wonLine}`);
   } else if (q.includes("pipeline") || (q.includes("deal") && q.includes("summary"))) {
-    sendToolCall("getPipelineSummary");
-    const data = await executeCRMTool("getPipelineSummary", {});
-    const parsed = JSON.parse(data);
+    const parsed = await look("getPipelineSummary", {});
+    if (!parsed) return;
     send(`📈 **Pipeline Summary**\n\n`);
     if (parsed.stages && Array.isArray(parsed.stages)) {
       const STAGE_COLORS = ["#3b82f6", "#8b5cf6", "#f59e0b", "#06b6d4", "#22c55e", "#ef4444", "#ec4899", "#6366f1"];
@@ -240,12 +252,11 @@ async function handleFallbackQuery(
       send(`**Total Pipeline Value:** ${fmt(totalValue)}\n`);
       send(`**Total Deals:** ${totalDeals}\n`);
     } else {
-      send(data);
+      send("The pipeline could not be read.\n");
     }
   } else if (q.includes("revenue") || q.includes("earning") || q.includes("income") || q.includes("sales")) {
-    sendToolCall("getRevenueStats");
-    const data = await executeCRMTool("getRevenueStats", { period: "this_month" });
-    const parsed = JSON.parse(data);
+    const parsed = await look("getRevenueStats", { period: "this_month" });
+    if (!parsed) return;
     const fmt = (v: number) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(v);
     send(`💰 **Revenue Stats**\n\n`);
     const chartData = [
@@ -260,9 +271,8 @@ async function handleFallbackQuery(
     send(`- **This Quarter:** ${fmt(parsed.thisQuarter ?? 0)}\n`);
     send(`- **All Time Total:** ${fmt(parsed.total ?? 0)}\n`);
   } else if (q.includes("event") || q.includes("upcoming") || q.includes("booking")) {
-    sendToolCall("getUpcomingEvents");
-    const data = await executeCRMTool("getUpcomingEvents", { days: 30 });
-    const parsed = JSON.parse(data);
+    const parsed = await look("getUpcomingEvents", { days: 30 });
+    if (!parsed) return;
     send(`📅 **Upcoming Events (Next 30 Days)**\n\n`);
     const events = parsed.upcomingEvents ?? parsed.events ?? [];
     if (Array.isArray(events) && events.length > 0) {
@@ -292,9 +302,8 @@ async function handleFallbackQuery(
       send("No upcoming events in the next 30 days.\n");
     }
   } else if (q.includes("overdue") || (q.includes("task") && (q.includes("pending") || q.includes("due")))) {
-    sendToolCall("getOverdueTasks");
-    const data = await executeCRMTool("getOverdueTasks", {});
-    const parsed = JSON.parse(data);
+    const parsed = await look("getOverdueTasks", {});
+    if (!parsed) return;
     send(`⚠️ **Overdue Tasks**\n\n`);
     const tasks = parsed.overdueTasks ?? parsed.tasks ?? [];
     if (Array.isArray(tasks) && tasks.length > 0) {
@@ -323,9 +332,8 @@ async function handleFallbackQuery(
     }
   } else if (q.includes("contact") && q.includes("search")) {
     const searchTerm = query.replace(/search|contact|find|for/gi, "").trim();
-    sendToolCall("searchContacts");
-    const data = await executeCRMTool("searchContacts", { query: searchTerm || query });
-    const parsed = JSON.parse(data);
+    const parsed = await look("searchContacts", { query: searchTerm || query });
+    if (!parsed) return;
     send(`🔍 **Contact Search Results**\n\n`);
     if (parsed.contacts && Array.isArray(parsed.contacts) && parsed.contacts.length > 0) {
       for (const c of parsed.contacts.slice(0, 10)) {
@@ -338,13 +346,16 @@ async function handleFallbackQuery(
     // Default: show available commands
     send(`👋 Hi ${userName}! I'm **Veloria AI**, your CRM assistant.\n\n`);
     send(`I'm running in **Smart Mode** (without OpenAI). Here's what I can help with:\n\n`);
-    send(`- 📊 **"How many leads this month?"** — Lead stats\n`);
-    send(`- 🏆 **"How many did we win this month?"**: Deals closed\n`);
-    send(`- 📈 **"Show me the pipeline summary"** — Deal pipeline overview\n`);
-    send(`- 💰 **"Revenue stats"** — Revenue & invoicing data\n`);
-    send(`- 📅 **"Upcoming events"** — Bookings in next 30 days\n`);
-    send(`- ⚠️ **"Overdue tasks"** — Tasks needing attention\n`);
-    send(`- 🔍 **"Search contact John"** — Find contacts\n\n`);
+    const ideas: [string, string][] = [
+      ["getLeadsData", `- 📊 **"How many leads this month?"** — Lead stats\n`],
+      ["getLeadsData", `- 🏆 **"How many did we win this month?"**: Deals closed\n`],
+      ["getPipelineSummary", `- 📈 **"Show me the pipeline summary"** — Deal pipeline overview\n`],
+      ["getRevenueStats", `- 💰 **"Revenue stats"** — Revenue & invoicing data\n`],
+      ["getUpcomingEvents", `- 📅 **"Upcoming events"** — Bookings in next 30 days\n`],
+      ["getOverdueTasks", `- ⚠️ **"Overdue tasks"** — Tasks needing attention\n`],
+      ["searchContacts", `- 🔍 **"Search contact John"** — Find contacts\n`],
+    ];
+    send(ideas.filter(([tool]) => can.has(tool)).map(([, line]) => line).join("") + "\n");
     send(`*Tip: Add an OPENAI_API_KEY or GROQ_API_KEY (free) in Settings → Integrations to unlock full conversational AI mode. (A Gemini key powers the other AI features but not this chat's tool-calling.)*\n`);
   }
 }
@@ -390,7 +401,7 @@ async function streamWithToolCalls(
         {
           model: ai.model,
           messages,
-          tools: assistantTools(),
+          tools: assistantTools(toolCtx),
           stream: true,
           // Ask OpenAI to report how much text went in and out.
           ...(ai.provider === "openai" ? { stream_options: { include_usage: true } } : {}),

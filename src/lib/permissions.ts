@@ -1141,6 +1141,7 @@ export const ROLE_PERMISSIONS: Record<string, Permission[]> = {
     "execution:read",
     "execution:update",
     "bookings:read",
+    "ai:use", // owner, 2 Jan 2027: Veloria AI for the Operations team
   ],
   // Operations Head — full operations oversight across all events + vendor mgmt.
   OPERATIONS_HEAD: [

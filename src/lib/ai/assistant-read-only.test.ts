@@ -14,12 +14,12 @@ const db = vi.hoisted(() => ({
 
 vi.mock("@/lib/prisma", () => ({ prisma: db }));
 vi.mock("./openai-client", () => ({ chatCompletionWithSystem: vi.fn() }));
-vi.mock("@/lib/permissions", () => ({ hasPermission: () => true }));
 vi.mock("@/lib/activity-logger", () => ({ logActivity: vi.fn() }));
 
 import { CRM_TOOLS, WRITE_TOOL_NAMES, assistantTools, executeCRMTool } from "./crm-tools";
 import { buildCRMSystemPrompt } from "./system-prompt";
 
+const admin = { role: "SUPER_ADMIN" };
 const names = (tools: typeof CRM_TOOLS) =>
   tools.map((t) => (t.type === "function" ? t.function.name : "?"));
 
@@ -35,7 +35,7 @@ describe("Veloria AI read-only start", () => {
 
   it("offers the model no tool that changes data", () => {
     vi.stubEnv("VELORIA_AI_ACTIONS", "");
-    const offered = names(assistantTools());
+    const offered = names(assistantTools(admin));
     for (const name of WRITE_TOOL_NAMES) expect(offered).not.toContain(name);
     expect(offered).toHaveLength(CRM_TOOLS.length - WRITE_TOOL_NAMES.size);
     expect(offered).toContain("getLeadsData");
@@ -44,7 +44,7 @@ describe("Veloria AI read-only start", () => {
 
   it("offers every tool once actions are switched on", () => {
     vi.stubEnv("VELORIA_AI_ACTIONS", "on");
-    expect(names(assistantTools())).toEqual(names(CRM_TOOLS));
+    expect(names(assistantTools(admin))).toEqual(names(CRM_TOOLS));
   });
 
   it("refuses a change the model asks for anyway, and writes nothing", async () => {

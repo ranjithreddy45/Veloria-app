@@ -18,6 +18,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { useCurrentUser } from "@/hooks/use-current-user";
+import { claimsAllow } from "@/lib/permission-claims";
 import { cn } from "@/lib/utils";
 import {
   BarChart,
@@ -33,6 +35,7 @@ import {
 } from "recharts";
 import { AnswerText } from "./answer-text";
 import { OPEN_AI_CHAT_EVENT } from "./ai-chat-events";
+import { chatSuggestions } from "./chat-suggestions";
 
 // ============================================================
 // Derive the record the user is looking at from the URL, so the
@@ -220,6 +223,8 @@ export function AIChatPanel() {
   const [aiUnavailable, setAiUnavailable] = useState(false);
 
   const pathname = usePathname();
+  const { user } = useCurrentUser();
+  const suggestions = chatSuggestions((p) => claimsAllow(user?.role, user, p), deriveEntityContext(pathname ?? "").entityType);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -457,16 +462,11 @@ export function AIChatPanel() {
                   <div>
                     <p className="font-medium text-foreground">Welcome to Veloria AI</p>
                     <p className="text-sm text-muted-foreground mt-1">
-                      Ask me about leads, deals, bookings, revenue, or anything CRM-related.
+                      Ask about your work in Veloria, or start with one of these.
                     </p>
                   </div>
                   <div className="grid gap-2 text-xs">
-                    {[
-                      "Is Veloria Grand — Hosa Road · Pearl Hall free on 12 Dec evening?",
-                      "How many new leads came in this month?",
-                      "Show me the pipeline summary",
-                      "Which events are coming up in the next 7 days?",
-                    ].map((suggestion) => (
+                    {suggestions.map((suggestion) => (
                       <button
                         key={suggestion}
                         onClick={() => {
@@ -506,7 +506,7 @@ export function AIChatPanel() {
                       </div>
                     ) : msg.role === "assistant" ? (
                       <div>
-                        <AnswerText content={msg.content} />
+                        <AnswerText content={msg.content} onNavigate={() => setOpen(false)} />
                         {/* Render inline charts */}
                         {msg.charts && msg.charts.length > 0 && (
                           <div className="mt-2 space-y-2">

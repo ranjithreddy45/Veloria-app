@@ -57,7 +57,7 @@ describe("money by India's month", () => {
   });
 
   it("the assistant's revenue uses India's month, last month and quarter", async () => {
-    await executeCRMTool("getRevenueStats", {});
+    await executeCRMTool("getRevenueStats", {}, { userId: "u1", userName: "Test Person", role: "SUPER_ADMIN" });
     const windows = db.payment.aggregate.mock.calls.map(([q]) => q.where.paidAt);
     expect(windows).toEqual([JAN, DEC, { gte: JAN.gte, lt: new Date("2027-03-31T18:30:00.000Z") }, undefined]);
   });

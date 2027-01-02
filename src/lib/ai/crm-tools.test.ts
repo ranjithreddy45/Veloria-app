@@ -23,7 +23,7 @@ const NEXT_DAY = new Date("2026-10-03T00:00:00.000Z");
 const expired = () => new Date(Date.now() - 2 * 60 * 60 * 1000);
 
 async function check(args: Record<string, unknown> = {}) {
-  const out = await executeCRMTool("checkVenueAvailability", { venueId: "venue-1", date: "2026-10-02", timeSlot: "EVENING", ...args });
+  const out = await executeCRMTool("checkVenueAvailability", { venueId: "venue-1", date: "2026-10-02", timeSlot: "EVENING", ...args }, { userId: "u1", userName: "Test Person", role: "SUPER_ADMIN" });
   return JSON.parse(out) as { venue?: string; available?: boolean; reason?: string | null; note?: string; error?: string };
 }
 

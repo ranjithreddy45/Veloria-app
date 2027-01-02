@@ -79,7 +79,8 @@ export async function loadTeamClose(now: Date = new Date(), size = 8): Promise<{
   };
 }
 
-async function loadCloseToday(userId: string, now: Date): Promise<SalesGame["close"]> {
+/** One person's own "Close today" list. Null = they hold no open lead. */
+export async function loadCloseToday(userId: string, now: Date): Promise<SalesGame["close"]> {
   const close = await loadClose(userId, now, CLOSE_LIST_SIZE);
   // Drop the team-only fields (ownerId, eventDate) a person's own list never shows.
   return close && { ...close, items: close.items.map(({ id, name, phone, quoteTotal, step, reasons, score }) => ({ id, name, phone, quoteTotal, step, reasons, score })) };
