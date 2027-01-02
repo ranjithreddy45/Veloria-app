@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/../auth";
 import { hasPermission } from "@/lib/permissions";
+import { claimsAllow } from "@/lib/permission-claims";
 import { isVenueScopedRole } from "@/lib/roles";
 import { generateSuggestions } from "@/lib/ai/suggestions";
 import { checkRateLimit, rateLimitResponse } from "@/lib/rate-limit";
@@ -52,6 +53,12 @@ export async function GET(request: Request) {
         { error: "Invalid parameters. Required: entityType (lead|deal|contact) and entityId." },
         { status: 400 }
       );
+    }
+
+    // The suggestions describe the record, so they need the record's own permission.
+    const needs = { lead: "leads:read", deal: "pipeline:read", contact: "contacts:read" } as const;
+    if (!claimsAllow(role, session.user, needs[entityType])) {
+      return NextResponse.json({ error: "Insufficient permissions" }, { status: 403 });
     }
 
     const suggestions = await generateSuggestions(entityType, entityId);

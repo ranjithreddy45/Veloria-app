@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { AnswerText, parseAnswer } from "./answer-text";
+import { AnswerText, appPath, parseAnswer } from "./answer-text";
 import { chatRequestSchema } from "@/schemas/ai.schema";
 
 describe("parseAnswer", () => {
@@ -41,6 +41,35 @@ describe("parseAnswer", () => {
     const show = (content: string) => renderToStaticMarkup(createElement(AnswerText, { content }));
     expect(show("*Average is 50%.*")).toContain("<p>Average is 50%.</p>");
     expect(show("2*3*4 and 300 * 2")).toContain("2*3*4 and 300 * 2");
+  });
+});
+
+describe("links and copy boxes", () => {
+  const show = (content: string) => renderToStaticMarkup(createElement(AnswerText, { content }));
+
+  it("links to pages of this app only", () => {
+    expect(appPath("/leads/abc?tab=notes")).toBe("/leads/abc?tab=notes");
+    for (const href of ["//evil.example", "/\\\\evil.example", "https://evil.example", "javascript:alert(1)", "/api/export", "/leads/../api/export"]) {
+      expect(appPath(href)).toBeNull();
+    }
+    const html = show("1. **[Asha Rao](/leads/abc)**: call now, [offer](https://evil.example)");
+    expect(html).toContain('href="/leads/abc"');
+    expect(html).toContain("Asha Rao</a>: call now, offer");
+    expect(html).not.toContain("evil.example");
+  });
+
+  it("puts text to copy in a box, exactly as written", () => {
+    const answer = "Here it is:\n```\nHi Asha,\n- 3 Jan\n\nRegards\n```\nSend it yourself.";
+    expect(parseAnswer(answer)).toEqual([
+      { kind: "text", text: "Here it is:" },
+      { kind: "copy", text: "Hi Asha,\n- 3 Jan\n\nRegards" },
+      { kind: "text", text: "Send it yourself." },
+    ]);
+    expect(show(answer)).toContain("Copy</span>");
+  });
+
+  it("shows a box that is still being written", () => {
+    expect(parseAnswer("```text\nHi Asha")).toEqual([{ kind: "copy", text: "Hi Asha" }]);
   });
 });
 

@@ -181,7 +181,8 @@ export async function aiScoreDeal(dealId: string) {
       return { success: false as const, error: "Unauthorized" };
     }
 
-    if (!hasPermission(session.user.role as string, "ai:use")) {
+    const role = session.user.role as string;
+    if (!hasPermission(role, "ai:use") || !hasPermission(role, "pipeline:read")) {
       return { success: false as const, error: "Insufficient permissions" };
     }
 

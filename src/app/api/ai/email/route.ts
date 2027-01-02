@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/../auth";
 import { hasPermission } from "@/lib/permissions";
+import { claimsAllow } from "@/lib/permission-claims";
 import { isVenueScopedRole } from "@/lib/roles";
 import { getOpenAIClient, getAIProvider } from "@/lib/ai/openai-client";
 import { buildEmailSystemPrompt } from "@/lib/ai/system-prompt";
@@ -35,7 +36,8 @@ export async function POST(req: NextRequest) {
   // Permission check
   const role = (session.user as { role?: string }).role ?? "";
   // CRM venue scope: AI tools read company-wide data, so a venue-scoped role is refused.
-  if (!hasPermission(role, "ai:use") || isVenueScopedRole(role)) {
+  // The draft is written from the customer's record, so it needs that permission too.
+  if (!hasPermission(role, "ai:use") || isVenueScopedRole(role) || !claimsAllow(role, session.user, "contacts:read")) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 

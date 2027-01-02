@@ -29,7 +29,7 @@ describe("getPipelineSummary", () => {
 
   it("leaves out deals of deleted leads", async () => {
     db.pipelineStage.findMany.mockResolvedValue([]);
-    await run("getPipelineSummary");
+    await run("getPipelineSummary", ctx);
     expect(db.pipelineStage.findMany.mock.calls[0][0].include.deals.where).toEqual({ lead: { deletedAt: null } });
   });
 
@@ -41,7 +41,7 @@ describe("getPipelineSummary", () => {
       stage("Closed Lost", "lost", [40]),
       stage("Cancelled", "lost", [60]),
     ]);
-    const out = await run("getPipelineSummary");
+    const out = await run("getPipelineSummary", ctx);
     expect(out.total).toEqual({ dealCount: 5, totalValue: 1400 });
     expect(out.open).toEqual({ dealCount: 2, totalValue: 300 });
     expect(out.won).toEqual({ dealCount: 1, totalValue: 1000 });
@@ -65,7 +65,7 @@ describe("getCollectionsSummary", () => {
   };
 
   it("is offered while the assistant is read-only", () => {
-    const names = assistantTools().map((t) => (t.type === "function" ? t.function.name : ""));
+    const names = assistantTools(ctx).map((t) => (t.type === "function" ? t.function.name : ""));
     expect(names).toContain("getCollectionsSummary");
   });
 
