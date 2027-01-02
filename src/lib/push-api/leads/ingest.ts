@@ -11,6 +11,7 @@ import { identityLockKeys, withIngestLocks } from "./ingest-lock";
 import { isCallLeadSource } from "@/lib/crm/call-lead";
 import { findNonCustomer } from "@/lib/crm/non-customer-number";
 import type { NonCustomerType } from "@/lib/crm/caller-type";
+import { istDateKey, istTodayKey } from "@/lib/india-time";
 
 // ============================================================
 // Lead ingestion for the Push API.
@@ -266,7 +267,7 @@ export function eventsCompatible(
   if (incoming.eventType && existing.eventType && incoming.eventType.trim().toLowerCase() !== existing.eventType.trim().toLowerCase()) {
     return false;
   }
-  if (incoming.eventDate && existing.eventDate && incoming.eventDate !== existing.eventDate.toISOString().slice(0, 10)) {
+  if (incoming.eventDate && existing.eventDate && incoming.eventDate !== istDateKey(existing.eventDate)) {
     return false;
   }
   return true;
@@ -383,7 +384,7 @@ async function updateExistingLead(
     // and the description stops growing at a sane size. Done as one atomic
     // UPDATE, so a concurrent edit can't be overwritten by a stale read.
     if (lead.message) {
-      const stamp = new Date().toISOString().slice(0, 10);
+      const stamp = istTodayKey();
       const note = `Pushed again via Push API (${lead.source}) on ${stamp} — ${lead.message}`;
       await tx.$executeRaw`
         UPDATE "Lead"

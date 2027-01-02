@@ -2,6 +2,7 @@
 
 import { Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { istTodayKey } from "@/lib/india-time";
 
 interface ReportExportButtonProps {
   data: Record<string, unknown>[];
@@ -30,7 +31,7 @@ export function ReportExportButton({ data, columns, filename }: ReportExportButt
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `${filename}-${new Date().toISOString().split("T")[0]}.csv`;
+    link.download = `${filename}-${istTodayKey()}.csv`;
     link.click();
     URL.revokeObjectURL(url);
   };

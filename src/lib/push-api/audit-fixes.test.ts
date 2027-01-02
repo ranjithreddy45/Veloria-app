@@ -38,6 +38,13 @@ describe("M2 — only compatible events are the same enquiry", () => {
     expect(eventsCompatible({ eventType: "corporate" }, stored)).toBe(false);
     expect(eventsCompatible({ eventDate: "2027-03-01" }, stored)).toBe(false);
   });
+  it("reads a date staff typed (saved at India midnight) as its India day", () => {
+    const typed = { eventType: "wedding", eventDate: new Date("2026-12-19T18:30:00Z") };
+    expect(eventsCompatible({ eventDate: "2026-12-20" }, typed)).toBe(true);
+    expect(eventsCompatible({ eventDate: "2026-12-19" }, typed)).toBe(false);
+    expect(eventsCompatible({ eventDate: "2026-12-21" }, typed)).toBe(false);
+    expect(eventsCompatible({}, typed)).toBe(true);
+  });
 });
 
 describe("M9 — deep nesting is a 422, never a stack overflow", () => {

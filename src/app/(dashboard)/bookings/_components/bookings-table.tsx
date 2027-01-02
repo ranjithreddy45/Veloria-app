@@ -44,7 +44,7 @@ import { cancelBooking } from "@/actions/booking.actions";
 import { exportBookings } from "@/actions/export.actions";
 import { toCSV, downloadCSV } from "@/lib/csv-export";
 import { formatINR } from "@/lib/utils";
-import { istWallClock } from "@/lib/india-time";
+import { istTodayKey, istWallClock } from "@/lib/india-time";
 
 // ============================================================
 // Types
@@ -318,7 +318,7 @@ export function BookingsTable({ data, tabs }: BookingsTableProps) {
         const result = await exportBookings();
         if (result.success) {
           const csv = toCSV(result.data.headers, result.data.rows);
-          downloadCSV(`bookings-${new Date().toISOString().split("T")[0]}.csv`, csv);
+          downloadCSV(`bookings-${istTodayKey()}.csv`, csv);
           toast.success("Bookings exported successfully");
         } else {
           toast.error(result.error);

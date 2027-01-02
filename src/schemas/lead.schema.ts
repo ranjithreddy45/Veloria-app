@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { istDateKey, istTodayKey } from "@/lib/india-time";
 
 // ============================================================
 // Lead Source Enum Values (matching Prisma LeadSource)
@@ -43,13 +44,9 @@ export const leadSchema = z.object({
   eventDate: z.coerce
     .date()
     .refine(
-      (d) => {
-        // Event date can't be in the past — compare on the calendar day in the
-        // server's TZ so "today" is always valid regardless of time-of-day (S-5/S-6).
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
-        return d.getTime() >= today.getTime();
-      },
+      // Event date can't be in the past. Compare India days, so "today" is
+      // always valid at any hour, in the browser and on the UTC server (S-5/S-6).
+      (d) => istDateKey(d) >= istTodayKey(),
       { message: "Event date cannot be in the past." }
     )
     .optional()

@@ -13,6 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { StatusPill } from "@/components/shared/status-pill";
 import { QuickActionButton } from "@/components/ui/quick-actions";
 import { formatINR } from "@/lib/utils";
+import { istTodayKey } from "@/lib/india-time";
 import { createManualJournal } from "@/actions/finance.actions";
 
 // ============================================================
@@ -47,7 +48,7 @@ export function NewJournalDialog({
   const [open, setOpen] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
-  const [date, setDate] = React.useState(() => new Date().toISOString().slice(0, 10));
+  const [date, setDate] = React.useState(() => istTodayKey());
   const [narration, setNarration] = React.useState("");
   const [rows, setRows] = React.useState([
     { accountId: "", debit: "", credit: "" },

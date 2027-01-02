@@ -4,6 +4,7 @@ import { isValidCronSecret } from "@/lib/cron-auth";
 import { notifyAwait } from "@/lib/notify";
 import { COLLECTIBLE_INVOICE_STATUSES } from "@/lib/finance/issued-invoices";
 import { crmUserIdsForVenue, invoiceVenueIds } from "@/lib/crm-venue/scope";
+import { istDayHasPassed } from "@/lib/india-time";
 
 export const maxDuration = 60;
 
@@ -123,15 +124,17 @@ export async function GET(request: Request) {
         else if (daysToDue <= 15) window = "T15";
         if (!window) continue;
 
+        // The wording only, by the same rule as the invoice's Overdue status.
+        const isOverdue = istDayHasPassed(due);
+
         // CRM venue scope: also remind the venue's CRM (same text as below).
         {
           const bal = `₹${Number(inv.balanceDue).toLocaleString("en-IN")}`;
-          const overdue = daysToDue < 0;
           await remindVenueCrms(
             inv,
             {
-              title: overdue ? "Overdue payment needs chasing" : "Payment due soon",
-              message: overdue
+              title: isOverdue ? "Overdue payment needs chasing" : "Payment due soon",
+              message: isOverdue
                 ? `Invoice ${inv.invoiceNumber} is overdue with ${bal} still outstanding.`
                 : `Invoice ${inv.invoiceNumber} has ${bal} due in ${Math.max(daysToDue, 0)} day${daysToDue === 1 ? "" : "s"}.`,
             },
@@ -162,7 +165,6 @@ export async function GET(request: Request) {
 
         const balance = Number(inv.balanceDue);
         const balanceLabel = `₹${balance.toLocaleString("en-IN")}`;
-        const isOverdue = daysToDue < 0;
         const title = isOverdue
           ? "Overdue payment needs chasing"
           : "Payment due soon";

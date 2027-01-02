@@ -19,6 +19,7 @@ import {
   REGULARIZATION_LEAVE_CODES, parseRegularizationOption, istWallToUtc, resolveOvernight,
   applyAttendanceRegularization,
 } from "@/lib/hr/regularization";
+import { pickPunchDay, punchDates } from "@/lib/hr/punch-day";
 import { sendEmail } from "@/lib/email";
 import { emailPrefEnabled, ATTENDANCE_PUNCH_PREF } from "@/lib/notification-pref";
 import {
@@ -63,9 +64,13 @@ async function resolveAssignedSites(emp: {
   return prisma.attendanceSite.findMany({ where: { id: { in: ids }, isActive: true }, select: GEOFENCE_SELECT });
 }
 const GEOFENCE_SELECT = { id: true, name: true, lat: true, lng: true, radiusMeters: true, allowedIps: true, allowWfh: true } as const;
-function todayUtcMidnight(): Date {
-  const n = new Date();
-  return new Date(Date.UTC(n.getUTCFullYear(), n.getUTCMonth(), n.getUTCDate()));
+/** The day and record a punch made now acts on (rules in lib/hr/punch-day). */
+async function loadPunchDay(employeeId: string) {
+  const now = new Date();
+  const rows = await prisma.attendanceRecord.findMany({
+    where: { employeeId, date: { in: punchDates(now) } }, omit: PUNCH_PRIVATE_FIELDS,
+  });
+  return pickPunchDay(now, rows);
 }
 
 /** Format an instant as IST (fixed +5:30) clock time, e.g. "3:42 PM". */
@@ -397,10 +402,8 @@ export async function checkIn(input: {
 
   const visitType: "OFFICE" | "FIELD" | "CLIENT" = input.visitType ?? "OFFICE";
 
-  const date = todayUtcMidnight();
-  const existing = await prisma.attendanceRecord.findUnique({
-    where: { employeeId_date: { employeeId: emp.id, date } },
-  });
+  const { date, rec: existing, fromYesterday } = await loadPunchDay(emp.id);
+  if (fromYesterday) return { success: false, error: "You're still checked in from yesterday. Check out first, then check in." };
   if (existing?.checkInAt) return { success: false, error: "You've already checked in today." };
   // A day given away through an approved leave / week-off regularization can't
   // also be worked, or payroll counts it as present AND paid leave. Keyed on the
@@ -505,8 +508,7 @@ export async function checkOut(input: {
   const emp = await myEmployee(u.id);
   if (!emp) return { success: false, error: "No employee record." };
 
-  const date = todayUtcMidnight();
-  const rec = await prisma.attendanceRecord.findUnique({ where: { employeeId_date: { employeeId: emp.id, date } } });
+  const { date, rec } = await loadPunchDay(emp.id);
   if (!rec?.checkInAt) return { success: false, error: "You haven't checked in today." };
   if (rec.checkOutAt) return { success: false, error: "You've already checked out today." };
 
@@ -895,18 +897,17 @@ export async function getMyAttendance(year?: number, month?: number) {
   const emp = await myEmployee(u.id);
   if (!emp) return { linked: false as const };
 
-  const now = new Date();
-  const y = year ?? now.getUTCFullYear();
-  const m = month ?? now.getUTCMonth();
+  const today = istTodayUtcMidnight();
+  const y = year ?? today.getUTCFullYear();
+  const m = month ?? today.getUTCMonth();
   const from = new Date(Date.UTC(y, m, 1));
   const to = new Date(Date.UTC(y, m + 1, 0));
-  const today = todayUtcMidnight();
 
   // The photos (up to ~170 KB each) stay out of this list; getPunchDetails
   // fetches them for one day.
   const omit = PUNCH_PRIVATE_FIELDS;
-  const [todayRec, monthRecs, siteRows, regularizations] = await Promise.all([
-    prisma.attendanceRecord.findUnique({ where: { employeeId_date: { employeeId: emp.id, date: today } }, omit }),
+  const [punch, monthRecs, siteRows, regularizations] = await Promise.all([
+    loadPunchDay(emp.id),
     prisma.attendanceRecord.findMany({ where: { employeeId: emp.id, date: { gte: from, lte: to } }, omit, orderBy: { date: "desc" } }),
     prisma.attendanceSite.findMany({ select: { id: true, name: true, isActive: true, lat: true, lng: true } }),
     // My recent regularization requests (90 days) so I can see and cancel them.
@@ -929,7 +930,8 @@ export async function getMyAttendance(year?: number, month?: number) {
 
   return {
     linked: true as const, employeeId: emp.id, year: y, month: m,
-    today: todayRec, records: monthRecs, sites, geoEnabled, regularizations,
+    // The record the punch button acts on: yesterday's while a late shift is open.
+    today: punch.rec, records: monthRecs, sites, geoEnabled, regularizations,
     stats: { presentDays, halfDays, totalHours: Math.round(totalMinutes / 60) },
   };
 }

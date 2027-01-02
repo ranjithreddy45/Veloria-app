@@ -5,6 +5,7 @@ import { ChevronLeft, ChevronRight, CalendarDays, Loader2, MapPin } from "lucide
 import { LIST_STEP, listToolClass } from "@/components/ui/list-card";
 import { LOOK_CARD, LOOK_CARD_TITLE } from "@/lib/ui/workspace-look";
 import { cn } from "@/lib/utils";
+import { istTodayKey } from "@/lib/india-time";
 import { getMyAttendance } from "@/actions/hr-attendance.actions";
 import { PunchDetails } from "@/app/(dashboard)/people/attendance/_components/punch-details";
 
@@ -133,11 +134,9 @@ export function MyMonthCalendar({
   const [selected, setSelected] = React.useState<number | null>(null);
   const [pending, startTransition] = React.useTransition();
 
-  // Current UTC day, used for the "today" ring and future guards.
-  const now = new Date();
-  const curY = now.getUTCFullYear();
-  const curM = now.getUTCMonth();
-  const curD = now.getUTCDate();
+  // India's day, used for the "today" ring and future guards.
+  const [curY, curMonth, curD] = istTodayKey().split("-").map(Number);
+  const curM = curMonth - 1; // 0-indexed
 
   const isCurrentMonth = year === curY && month === curM;
   const isFutureMonth = year > curY || (year === curY && month > curM);

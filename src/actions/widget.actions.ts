@@ -7,6 +7,7 @@ import { serialize } from "@/lib/utils";
 import { logActivity } from "@/lib/activity-logger";
 import { hasPermission } from "@/lib/permissions";
 import { createLead } from "@/actions/lead.actions";
+import { istDateKey, istTodayKey } from "@/lib/india-time";
 
 // ============================================================
 // Get Widget Inquiries (Paginated + Filters)
@@ -209,10 +210,8 @@ export async function processInquiry(id: string) {
     // LEAD_CREATED intake workflow — instead of becoming an invisible, unscored,
     // never-followed-up cold lead. Drop a past eventDate (createLead validates
     // it can't be in the past) rather than failing the whole conversion.
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
     const eventDate =
-      inquiry.eventDate && inquiry.eventDate.getTime() >= today.getTime()
+      inquiry.eventDate && istDateKey(inquiry.eventDate) >= istTodayKey()
         ? inquiry.eventDate
         : null;
 

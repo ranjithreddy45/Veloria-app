@@ -15,12 +15,13 @@ import { recordGratuitySettlement } from "@/actions/hr-gratuity.actions";
 import type { GratuityRow } from "@/app/(dashboard)/people/gratuity/_lib/gratuity-types";
 import { formatInr } from "@/app/(dashboard)/people/gratuity/_lib/gratuity-types";
 import { LOOK_CARD } from "@/lib/ui/workspace-look";
+import { istTodayKey } from "@/lib/india-time";
 
 export function AddGratuityForm({ rows }: { rows: GratuityRow[] }) {
   const router = useRouter();
   const [employeeId, setEmployeeId] = React.useState("");
   const [settlementDate, setSettlementDate] = React.useState(
-    () => new Date().toISOString().slice(0, 10),
+    () => istTodayKey(),
   );
   const [amount, setAmount] = React.useState("");
   const [note, setNote] = React.useState("");

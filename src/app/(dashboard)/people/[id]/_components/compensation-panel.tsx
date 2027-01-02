@@ -12,6 +12,7 @@ import {
 import { StatusPill } from "@/components/shared/status-pill";
 import { EmptyState } from "@/components/ui/empty-state";
 import { formatINR, formatDate } from "@/lib/utils";
+import { istTodayKey } from "@/lib/india-time";
 import { saveSalaryStructure, applyIncrement, type SalaryStructureRow } from "@/actions/hr-compensation.actions";
 import { LOOK_CARD, LOOK_CARD_TITLE, LOOK_LABEL } from "@/lib/ui/workspace-look";
 
@@ -126,7 +127,7 @@ function Stat({ label, value, big }: { label: string; value: string; big?: boole
 }
 
 function todayIso() {
-  return new Date().toISOString().slice(0, 10);
+  return istTodayKey();
 }
 
 function ReviseDialog({ employeeId, current }: { employeeId: string; current: SalaryStructureRow | null }) {

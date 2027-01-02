@@ -69,3 +69,33 @@ describe("the path and the previous value in a lead's history", () => {
     ]);
   });
 });
+
+describe("updateLead: the event date against the day the lead was created", () => {
+  // Created at 00:30 on 2 Dec in India, which is still 1 Dec on the UTC server.
+  const created = new Date("2026-12-01T19:00:00Z");
+  const save = (eventDate: unknown, createdAt = created) => {
+    h.db.lead.findFirst.mockResolvedValue({ ...existing, createdAt, eventDate: null });
+    return updateLead("l1", { eventDate: eventDate as Date });
+  };
+  const refused = { success: false, error: "Event date cannot be before the lead was created." };
+
+  it("allows the same India day, saved either way", async () => {
+    expect(await save(new Date("2026-12-01T18:30:00Z"))).toMatchObject({ success: true });
+    expect(await save(new Date("2026-12-02T00:00:00Z"))).toMatchObject({ success: true });
+  });
+
+  it("allows a date staff pick for the day a lead came in during office hours", async () => {
+    const morning = new Date("2026-12-02T04:30:00Z"); // 10:00 on 2 Dec in India
+    expect(await save(new Date("2026-12-01T18:30:00Z"), morning)).toMatchObject({ success: true });
+    expect(await save(new Date("2026-11-30T18:30:00Z"), morning)).toEqual(refused);
+  });
+
+  it("refuses the India day before", async () => {
+    expect(await save(new Date("2026-11-30T18:30:00Z"))).toEqual(refused);
+    expect(await save(new Date("2026-12-01T00:00:00Z"))).toEqual(refused);
+  });
+
+  it("does not trip over an unreadable date", async () => {
+    expect(await save("nonsense")).not.toEqual(refused);
+  });
+});

@@ -25,6 +25,7 @@ import { GET as healthGET } from "@/app/api/v1/health/route";
 import { GET as openapiGET } from "@/app/api/v1/openapi.json/route";
 import { generatePushKey } from "./keys";
 import { REQUEST_ID_PATTERN } from "./request-id";
+import { istTodayKey } from "@/lib/india-time";
 
 const dbName = (() => {
   try {
@@ -461,7 +462,7 @@ describe("deduplication", () => {
     expect(Number(after.estimatedValue)).toBe(100000); // not overwritten
     expect(after.guestCount).toBe(180); // blank filled
     expect(after.createdAt.getTime()).toBe(original.createdAt.getTime()); // creation time preserved
-    expect(after.description).toContain("Pushed again via Push API (meta_ads)");
+    expect(after.description).toContain(`Pushed again via Push API (meta_ads) on ${istTodayKey()}`);
     expect(after.description).toContain("Following up on availability");
 
     // First touch kept; the new touch recorded as the latest.
@@ -493,6 +494,15 @@ describe("deduplication", () => {
     const second = await push({ source: "linkedin_ads", name: "Email Dedup", email: email.toUpperCase() });
     expect(second.status).toBe(200);
     expect(second.json.data.lead_id).toBe(first.json.data.lead_id);
+  });
+
+  it("matches the same event day when staff typed the date (saved at India midnight)", async () => {
+    const first = await push({ source: "website", name: "Typed Date", phone: phone(38), event_type: "wedding" });
+    expect(first.status).toBe(201);
+    await prisma.lead.update({ where: { id: first.json.data.lead_id }, data: { eventDate: new Date("2027-02-13T18:30:00Z") } });
+    const second = await push({ source: "google_ads", name: "Typed Date", phone: phone(38), event_type: "wedding", event_date: "2027-02-14" });
+    expect(second.status).toBe(200);
+    expect(second.json.data).toMatchObject({ lead_id: first.json.data.lead_id, matched_by: "recent_contact" });
   });
 
   it("never merges on name alone", async () => {

@@ -4,6 +4,7 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Loader2, Paperclip, Check } from "lucide-react";
 import { LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
+import { istTodayKey } from "@/lib/india-time";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -28,7 +29,7 @@ const CATEGORY_LABELS: Record<string, string> = {
 };
 
 function today() {
-  return new Date().toISOString().slice(0, 10);
+  return istTodayKey();
 }
 
 export function NewReimbursementButton({ categories }: { categories: readonly string[] }) {

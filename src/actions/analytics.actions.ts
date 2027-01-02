@@ -5,7 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { serialize } from "@/lib/utils";
 import { hasPermission } from "@/lib/permissions";
 import { isVenueScopedRole } from "@/lib/roles";
-import { subMonths, format, startOfMonth, endOfMonth } from "date-fns";
+import { subMonths, format, endOfMonth } from "date-fns";
 import { wonInWhere, wonLeadsIn, type DayRange } from "@/lib/crm/closed-days.server";
 import { dayKeyToDate, istDayKey, istMonthOf, istMonthWindow } from "@/lib/crm/ist-month";
 import { istDayWindow } from "@/lib/crm/lead-filters";
@@ -607,22 +607,21 @@ export async function getCashflow(params?: { months?: number }) {
     // Money out is payments: with finance_ops on, the MD and Finance only (F19).
     if (await moneyRefused()) return { success: false as const, error: MONEY_REFUSED };
 
-    const now = new Date();
+    const thisMonth = istMonthOf();
     const monthCount = params?.months ?? 12;
     const cashflow: CashflowData = [];
 
     for (let i = monthCount - 1; i >= 0; i--) {
-      const monthDate = subMonths(now, i);
-      const monthStart = startOfMonth(monthDate);
-      const monthEnd = endOfMonth(monthDate);
-      const label = format(monthStart, "MMM yyyy");
+      // India's month, as on the revenue reports.
+      const { start: monthStart, end: monthEnd } = istMonthWindow(thisMonth.year, thisMonth.month - i);
+      const label = format(dayKeyToDate(istDayKey(monthStart)), "MMM yyyy");
 
       const [payments, payouts] = await Promise.all([
         // Income = completed payments received
         prisma.payment.findMany({
           where: {
             status: "COMPLETED",
-            paidAt: { gte: monthStart, lte: monthEnd },
+            paidAt: { gte: monthStart, lt: monthEnd },
           },
           select: { amount: true },
         }),
@@ -630,7 +629,7 @@ export async function getCashflow(params?: { months?: number }) {
         prisma.payout.findMany({
           where: {
             status: "PAID",
-            paidAt: { gte: monthStart, lte: monthEnd },
+            paidAt: { gte: monthStart, lt: monthEnd },
           },
           select: { amount: true },
         }),

@@ -11,6 +11,7 @@ import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
 } from "@/components/ui/dialog";
 import { createAsset } from "@/actions/finance-assets.actions";
+import { istTodayKey } from "@/lib/india-time";
 
 export function AddAssetDialog() {
   const router = useRouter();
@@ -22,13 +23,13 @@ export function AddAssetDialog() {
   const [category, setCategory] = React.useState("");
   const [cost, setCost] = React.useState("");
   const [salvageValue, setSalvageValue] = React.useState("");
-  const [purchaseDate, setPurchaseDate] = React.useState(() => new Date().toISOString().slice(0, 10));
+  const [purchaseDate, setPurchaseDate] = React.useState(() => istTodayKey());
   const [usefulLifeMonths, setUsefulLifeMonths] = React.useState("60");
   const [venueId, setVenueId] = React.useState("");
 
   function reset() {
     setName(""); setCategory(""); setCost(""); setSalvageValue("");
-    setPurchaseDate(new Date().toISOString().slice(0, 10));
+    setPurchaseDate(istTodayKey());
     setUsefulLifeMonths("60"); setVenueId(""); setError(null);
   }
 

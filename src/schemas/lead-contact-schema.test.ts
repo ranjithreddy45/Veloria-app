@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { leadEditSchema, leadSchema, normalizeLeadSlot } from "./lead.schema";
 import { contactSchema } from "./contact.schema";
 import { ENQUIRY_SOURCES } from "@/lib/enquiry-source";
@@ -21,6 +21,31 @@ describe("lead schemas — past event date", () => {
 
   it("edit accepts an imported slot that is not Lunch/Dinner", () => {
     expect(leadEditSchema.safeParse({ ...base, slot: "Full day" }).success).toBe(true);
+  });
+});
+
+describe("leadSchema: an event today is accepted, by India's day", () => {
+  afterEach(() => void vi.useRealTimers());
+  const accepts = (eventDate: unknown) => leadSchema.safeParse({ ...base, eventDate }).success;
+
+  it.each([
+    ["00:10", "2027-02-13T18:40:00Z"],
+    ["10:00", "2027-02-14T04:30:00Z"],
+    ["23:50", "2027-02-14T18:20:00Z"],
+  ])("at %s India time on 14 Feb", (_label, now) => {
+    vi.useFakeTimers({ now: new Date(now) });
+    expect(accepts(new Date("2027-02-13T18:30:00Z"))).toBe(true); // today, India midnight (the calendar picker)
+    expect(accepts("2027-02-14")).toBe(true); // today, UTC midnight
+    expect(accepts(new Date("2027-02-14T18:30:00Z"))).toBe(true); // tomorrow
+    expect(accepts(new Date("2027-02-12T18:30:00Z"))).toBe(false); // yesterday, India midnight
+    expect(accepts("2027-02-13")).toBe(false); // yesterday, UTC midnight
+  });
+
+  it("refuses an unreadable date without throwing, and still takes a blank one", () => {
+    expect(accepts(new Date("nonsense"))).toBe(false);
+    expect(accepts("nonsense")).toBe(false);
+    expect(accepts(null)).toBe(true);
+    expect(accepts(undefined)).toBe(true);
   });
 });
 

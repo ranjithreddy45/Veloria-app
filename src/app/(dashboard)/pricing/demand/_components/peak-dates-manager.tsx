@@ -74,8 +74,6 @@ const TYPE_VARIANT: Record<string, "default" | "secondary" | "outline"> = {
 
 const ALL_VENUES = "__all__";
 
-const todayKey = () => new Date().toISOString().slice(0, 10);
-
 function fmtDate(key: string): string {
   // key is "YYYY-MM-DD" — format as UTC so it never drifts a day.
   const d = new Date(key + "T00:00:00.000Z");
@@ -101,7 +99,7 @@ interface FormState {
 
 const EMPTY_FORM: FormState = {
   id: null,
-  date: todayKey(),
+  date: istTodayKey(),
   type: "MUHURTHAM",
   label: "",
   premiumPct: "",
@@ -124,7 +122,7 @@ export function PeakDatesManager({ initialPeakDates, venues, canManage }: Props)
   const past = initialPeakDates.filter((p) => p.date < today);
 
   function openCreate() {
-    setForm({ ...EMPTY_FORM, date: todayKey() });
+    setForm({ ...EMPTY_FORM, date: istTodayKey() });
     setEditOpen(true);
   }
 

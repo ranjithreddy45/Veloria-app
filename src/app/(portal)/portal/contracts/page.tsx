@@ -17,7 +17,7 @@ import { getPortalContracts } from "@/actions/contract.actions";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { PageHeader } from "@/components/layout/page-header";
 import { CONTRACT_STATUS_COLORS } from "@/lib/constants";
-import { INDIA_TZ } from "@/lib/india-time";
+import { INDIA_TZ, istDayHasPassed } from "@/lib/india-time";
 
 export const metadata: Metadata = { title: "My Contracts" };
 
@@ -29,7 +29,14 @@ export default async function PortalContractsPage() {
   const session = await auth();
   if (!session?.user) redirect("/sign-in");
 
-  const contracts = await getPortalContracts(session.user.id);
+  // Shown as Expired once the expiry day is over in India; the saved status is not changed.
+  const contracts = (await getPortalContracts(session.user.id)).map((c) =>
+    (c.status === "SENT" || c.status === "VIEWED") &&
+    c.expiresAt &&
+    istDayHasPassed(c.expiresAt)
+      ? { ...c, status: "EXPIRED" as const }
+      : c
+  );
 
   const pendingContracts = contracts.filter(
     (c) => c.status === "SENT" || c.status === "VIEWED"

@@ -18,6 +18,7 @@ const { db, authMock } = vi.hoisted(() => ({
     lead: { findMany: vi.fn() },
     invoice: { findMany: vi.fn() },
     payment: { findMany: vi.fn() },
+    payout: { findMany: vi.fn() },
     invoiceLineItem: { findMany: vi.fn() },
   },
   authMock: vi.fn(),
@@ -35,7 +36,9 @@ import {
   getClientTypeReport,
   getDepositReport,
   getGSTReport,
+  getNetRevenueReport,
   getPipelineReport,
+  getRevenueReport,
   getRevenueBreakdownReport,
   getSettlementReport,
 } from "./report.actions";
@@ -199,5 +202,47 @@ describe("wins count in the period they closed", () => {
     const res = await getBookingReport("30d");
     if (!res.success) throw new Error(res.error);
     expect(res.data.bookingsByMonth).toEqual([{ month: "Nov 2026", count: 1 }, { month: "Dec 2026", count: 1 }]);
+  });
+});
+
+describe("money counts in the India month it was paid", () => {
+  const at = (iso: string, amount: number) => ({ amount, paidAt: new Date(iso), invoice: null });
+  // 11:30 pm on 31 December, and 12:30 am on 1 January, in India.
+  const PAYMENTS = [at("2026-12-31T18:00:00Z", 100), at("2026-12-31T19:00:00Z", 1000)];
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    db.payment.findMany.mockResolvedValue(PAYMENTS);
+    db.payout.findMany.mockResolvedValue([at("2026-12-31T18:10:00Z", 10), at("2026-12-31T19:10:00Z", 20)]);
+    db.booking.findMany.mockResolvedValue([]);
+    db.venue.findMany.mockResolvedValue([]);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it.each([
+    ["1 am on 1 January in India, still December on the server", "2026-12-31T19:30:00Z"],
+    ["mid-January", "2027-01-15T06:00:00Z"],
+    ["the last evening of January", "2027-01-31T17:00:00Z"],
+  ])("at %s", async (_when, now) => {
+    vi.setSystemTime(new Date(now));
+    const [revenue, net] = await Promise.all([getRevenueReport("12m"), getNetRevenueReport("12m")]);
+    if (!revenue.success || !net.success) throw new Error("report failed");
+
+    const months = revenue.data.monthlyRevenue;
+    expect(months).toHaveLength(12);
+    expect(months[0].month).toBe("Feb 2026");
+    expect(months.slice(-2)).toEqual([{ month: "Dec 2026", revenue: 100 }, { month: "Jan 2027", revenue: 1000 }]);
+    expect(revenue.data.totalRevenue).toBe(1100);
+
+    expect(net.data.months.map((m) => m.month)).toEqual(months.map((m) => m.month));
+    expect(net.data.months.slice(-2)).toEqual([
+      { month: "Dec 2026", grossRevenue: 100, vendorCosts: 10, netRevenue: 90 },
+      { month: "Jan 2027", grossRevenue: 1000, vendorCosts: 20, netRevenue: 980 },
+    ]);
+    expect(net.data).toMatchObject({ totalGross: 1100, totalVendorCosts: 30, totalNet: 1070 });
+    // The period reaches back past the start of the first month shown.
+    expect(db.payment.findMany.mock.calls[0][0].where.paidAt.gte.getTime()).toBeLessThanOrEqual(Date.parse("2026-01-31T18:30:00Z"));
   });
 });

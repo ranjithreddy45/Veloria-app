@@ -5,7 +5,7 @@
 // ============================================================
 
 import { randomBytes } from "node:crypto";
-import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from "vitest";
 
 const authMock = vi.fn();
 vi.mock("@/../auth", () => ({ auth: () => authMock() }));
@@ -16,6 +16,7 @@ vi.mock("@/lib/email", () => ({ sendEmail: vi.fn().mockResolvedValue(undefined) 
 process.env.AUTH_SECRET ||= "test-only-secret";
 
 import { prisma } from "@/lib/prisma";
+import { istTodayKey } from "@/lib/india-time";
 import {
   checkIn, checkOut, startPunch, reviewPunch, getFlaggedPunches, getPunchDetails, getMyAttendance,
   requestRegularization, decideRegularization, getRegularizationQueue, markAttendanceManually,
@@ -123,7 +124,7 @@ run("photo + location punch", () => {
   });
 
   it("after the punch: the person and HR see the photo, time and place; a colleague doesn't", async () => {
-    const day = new Date().toISOString().slice(0, 10);
+    const day = istTodayKey();
     as(staffA);
     const mine = await getPunchDetails({ day });
     expect(mine).toMatchObject({ success: true, data: { checkIn: { verified: true, siteName: `Guard HQ ${U}`, lat: SITE.lat }, checkOut: null } });
@@ -215,6 +216,33 @@ run("photo + location punch", () => {
     } finally {
       await prisma.hrOpsSetting.deleteMany({ where: { key: "attendance.guardPilot" } });
     }
+  });
+});
+
+run("a shift that runs past midnight", () => {
+  const day = (key: string) => new Date(`${key}T00:00:00.000Z`);
+  const clock = (iso: string) => vi.setSystemTime(new Date(iso));
+  afterEach(() => { vi.useRealTimers(); });
+
+  it("the late check-out closes the evening's day; the next check-in is a new day", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    clock("2027-03-31T18:00:00+05:30");
+    const p = await person("late", "STAFF", true, hr1.employeeId);
+    const punch = async () => ({ ...SITE, accuracyM: 15, selfieUrl: photo(), token: (await token(p)).token!, deviceId: `dev-late-${U}` });
+    expect((await checkIn(await punch())).success).toBe(true);
+
+    clock("2027-04-01T00:30:00+05:30");
+    const mine = await getMyAttendance();
+    if (!mine || !mine.linked) throw new Error("not linked");
+    expect(mine.today?.date).toEqual(day("2027-03-31"));
+    expect([mine.year, mine.month]).toEqual([2027, 3]);
+    expect(await checkIn(await punch())).toMatchObject({ success: false, error: expect.stringMatching(/Check out first/) });
+    expect(await checkOut(await punch())).toMatchObject({ success: true, data: { workedMinutes: 390 } });
+
+    clock("2027-04-01T10:00:00+05:30");
+    expect((await checkIn(await punch())).success).toBe(true);
+    const recs = await prisma.attendanceRecord.findMany({ where: { employeeId: p.employeeId! }, orderBy: { date: "asc" } });
+    expect(recs.map((r) => [r.date, !!r.checkOutAt])).toEqual([[day("2027-03-31"), true], [day("2027-04-01"), false]]);
   });
 });
 

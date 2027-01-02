@@ -51,6 +51,7 @@ import { bulkDeleteContacts, bulkUpdateContacts } from "@/actions/bulk.actions";
 import { bulkPushContactsToCallVibe } from "@/actions/callvibe-push.actions";
 import { exportContacts } from "@/actions/export.actions";
 import { toCSV, downloadCSV } from "@/lib/csv-export";
+import { istTodayKey } from "@/lib/india-time";
 import { BulkWhatsAppDialog } from "@/components/shared/bulk-whatsapp-dialog";
 import { useRememberedState } from "@/hooks/use-remembered-state";
 import { enquiryStatusOption } from "./enquiry-status";
@@ -441,7 +442,7 @@ function ExportButton() {
       const result = await exportContacts();
       if (result.success) {
         const csv = toCSV(result.data.headers, result.data.rows);
-        downloadCSV(`contacts-${new Date().toISOString().split("T")[0]}.csv`, csv);
+        downloadCSV(`contacts-${istTodayKey()}.csv`, csv);
         toast.success("Contacts exported");
       } else {
         toast.error(result.error);

@@ -8,6 +8,7 @@ import { PaymentsTable } from "./_components/payments-table";
 import { PaymentGatewayStatus } from "./_components/gateway-status";
 import { FullSearchForm } from "./_components/full-search-form";
 import { formatINR } from "@/lib/utils";
+import { istMonthWindow } from "@/lib/home/ist";
 import Link from "next/link";
 
 export const metadata = {
@@ -77,8 +78,7 @@ export default async function PaymentsPage({
     return Number.isFinite(n) ? n : 0;
   };
 
-  const now = new Date();
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+  const monthStart = istMonthWindow(new Date()).start;
 
   let collectedTotal = 0;
   let pendingCount = 0;

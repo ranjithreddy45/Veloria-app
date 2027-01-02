@@ -283,6 +283,11 @@ function getDayBounds(range: DateRange) {
   };
 }
 
+/** India's month of an instant ("Jan 2027"), or the one `monthsBack` before it. */
+function indiaMonth(instant: Date, monthsBack = 0) {
+  return format(subMonths(startOfMonth(dayKeyToDate(istDayKey(instant))), monthsBack), "MMM yyyy");
+}
+
 // ============================================================
 // Revenue Report
 // ============================================================
@@ -348,13 +353,12 @@ export async function getRevenueReport(range: DateRange = "12m") {
     // Fill all months in range
     const months = range === "12m" ? 12 : range === "90d" ? 3 : range === "30d" ? 1 : 1;
     for (let i = months - 1; i >= 0; i--) {
-      const d = subMonths(end, i);
-      const key = format(startOfMonth(d), "MMM yyyy");
+      const key = indiaMonth(end, i);
       monthlyMap.set(key, 0);
     }
     for (const p of payments) {
       if (p.paidAt) {
-        const key = format(new Date(p.paidAt), "MMM yyyy");
+        const key = indiaMonth(p.paidAt);
         monthlyMap.set(key, (monthlyMap.get(key) ?? 0) + Number(p.amount));
       }
     }
@@ -1277,14 +1281,13 @@ export async function getNetRevenueReport(range: DateRange = "12m") {
     const monthCount = range === "12m" ? 12 : range === "90d" ? 3 : 1;
     const monthlyMap = new Map<string, { gross: number; vendor: number }>();
     for (let i = monthCount - 1; i >= 0; i--) {
-      const d = subMonths(end, i);
-      const key = format(startOfMonth(d), "MMM yyyy");
+      const key = indiaMonth(end, i);
       monthlyMap.set(key, { gross: 0, vendor: 0 });
     }
 
     for (const p of payments) {
       if (p.paidAt) {
-        const key = format(new Date(p.paidAt), "MMM yyyy");
+        const key = indiaMonth(p.paidAt);
         const existing = monthlyMap.get(key);
         if (existing) existing.gross += Number(p.amount);
       }
@@ -1292,7 +1295,7 @@ export async function getNetRevenueReport(range: DateRange = "12m") {
 
     for (const p of payouts) {
       if (p.paidAt) {
-        const key = format(new Date(p.paidAt), "MMM yyyy");
+        const key = indiaMonth(p.paidAt);
         const existing = monthlyMap.get(key);
         if (existing) existing.vendor += Number(p.amount);
       }

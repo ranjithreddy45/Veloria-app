@@ -4,6 +4,7 @@ import { invoiceEventDays } from "@/lib/finance/invoice-event-date";
 import { auth } from "@/../auth";
 import { prisma } from "@/lib/prisma";
 import { serialize } from "@/lib/utils";
+import { istDayHasPassed } from "@/lib/india-time";
 import { revalidatePath } from "next/cache";
 import { notify } from "@/lib/notify";
 import { hasPermission } from "@/lib/permissions";
@@ -790,6 +791,7 @@ export async function getPortalDocuments(userId: string) {
         status: true,
         signedAt: true,
         sentAt: true,
+        expiresAt: true,
         booking: { select: { eventName: true } },
       },
     }),
@@ -809,7 +811,11 @@ export async function getPortalDocuments(userId: string) {
     contracts: contracts.map((c) => ({
       id: c.id,
       title: c.title,
-      status: c.status,
+      // Shown as expired once its expiry day is over, as on the contracts page.
+      status:
+        (c.status === "SENT" || c.status === "VIEWED") && c.expiresAt && istDayHasPassed(c.expiresAt)
+          ? ("EXPIRED" as const)
+          : c.status,
       signedAt: c.signedAt,
       sentAt: c.sentAt,
       eventName: c.booking?.eventName ?? null,

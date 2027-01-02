@@ -38,6 +38,10 @@ export default async function PortalContractDetailPage({
   const isExpired =
     contract.status === "EXPIRED" ||
     (contract.expiresAt && istDayHasPassed(contract.expiresAt));
+  const shownStatus =
+    isExpired && (contract.status === "SENT" || contract.status === "VIEWED")
+      ? "EXPIRED"
+      : contract.status;
 
   return (
     <div className="space-y-10">
@@ -61,7 +65,7 @@ export default async function PortalContractDetailPage({
               {contract.title}
             </h1>
             <StatusBadge
-              status={contract.status}
+              status={shownStatus}
               colorMap={CONTRACT_STATUS_COLORS}
             />
           </div>
@@ -241,7 +245,7 @@ export default async function PortalContractDetailPage({
                 <div className="flex items-center justify-between gap-3 text-sm">
                   <span className="text-muted-foreground">Status</span>
                   <StatusBadge
-                    status={contract.status}
+                    status={shownStatus}
                     colorMap={CONTRACT_STATUS_COLORS}
                     className="text-meta"
                   />

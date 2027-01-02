@@ -34,6 +34,7 @@ import { parseQueueSort, QUEUE_FILTER_KEYS, ROWS_OPTIONS, type QueueLayout } fro
 import { LEAD_VIEW_COOKIE, leadViewCookieValue, openingLeadView, rememberedLeadView } from "@/lib/crm/lead-view-memory";
 import type { LeadQueueData } from "@/lib/crm/lead-queue.server";
 import { downloadCSV, toCSV } from "@/lib/csv-export";
+import { istTodayKey } from "@/lib/india-time";
 import { WON_BOOKING_GAP } from "@/lib/marketing/lead-status-rules";
 import { cn } from "@/lib/utils";
 import { BulkAssignPopover } from "../bulk-assign-popover";
@@ -354,7 +355,7 @@ function ListTools({
     try {
       const result = await exportLeadQueue(Object.fromEntries(sp.entries()));
       if (!result.success) return void toast.error(result.error);
-      downloadCSV(`leads-${new Date().toISOString().split("T")[0]}.csv`, toCSV(result.data.headers, result.data.rows));
+      downloadCSV(`leads-${istTodayKey()}.csv`, toCSV(result.data.headers, result.data.rows));
       const { matched, rows } = result.data;
       if (rows.length < matched) toast.warning(`${rows.length} of ${matched} leads exported`, { description: "One file holds at most 10,000 leads. Narrow the filters for the rest." });
       else toast.success(`${rows.length} leads exported`);

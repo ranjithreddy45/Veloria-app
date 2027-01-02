@@ -2,12 +2,14 @@ import { NextResponse } from "next/server";
 import { timingSafeEqual } from "crypto";
 import { prisma } from "@/lib/prisma";
 import { triggerWorkflows } from "@/lib/workflow-executor";
+import { istDayWindow } from "@/lib/home/ist";
 
 export const maxDuration = 60;
 
 // ============================================================
 // Invoice due / overdue sweep (daily)
-// - Marks SENT/PARTIALLY_PAID invoices past their due date as OVERDUE
+// - Marks SENT/PARTIALLY_PAID invoices as OVERDUE from the day after their
+//   due date, by India's calendar
 //   (this is the markOverdue logic, runnable without a user session).
 // - Fires PAYMENT_DUE workflows for invoices due within the next 3 days,
 //   so PAYMENT_DUE automations (which were previously never fired) run.
@@ -27,9 +29,9 @@ export async function GET(request: Request) {
 
   const now = new Date();
 
-  // 1) Mark overdue.
+  // 1) Mark overdue: due before India's today. The due day itself is not late.
   const overdue = await prisma.invoice.updateMany({
-    where: { dueDate: { lt: now }, status: { in: ["SENT", "PARTIALLY_PAID"] } },
+    where: { dueDate: { lt: istDayWindow(now).start }, status: { in: ["SENT", "PARTIALLY_PAID"] } },
     data: { status: "OVERDUE" },
   });
 
