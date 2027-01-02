@@ -18,6 +18,8 @@ import { closedDays, wonInWhere } from "@/lib/crm/closed-days.server";
 import type { ClosedDay } from "@/lib/crm/closed-day";
 import { istDayKey, istMonthOf, istMonthWindow, shiftDayKey } from "@/lib/crm/ist-month";
 import { istDayWindow } from "@/lib/crm/lead-filters";
+import { loadCollections } from "@/lib/finance/collections.server";
+import type { PermissionClaims } from "@/lib/permission-claims";
 
 // ============================================================
 // Tool execution context — who is asking, and from where
@@ -30,6 +32,8 @@ export interface ToolContext {
   userId: string;
   userName: string;
   role: string;
+  /** The session's own permission changes, for tools that decide what this person may see. */
+  claims?: PermissionClaims;
   path?: string;
   entityType?: string;
   entityId?: string;
@@ -204,8 +208,19 @@ export const CRM_TOOLS: OpenAI.Chat.Completions.ChatCompletionTool[] = [
   {
     type: "function",
     function: {
+      name: "getCollectionsSummary",
+      description: "Get money still to be collected from customers (pending collections, outstanding or overdue payments, who owes), plus what was collected today and this month. The same figures as the Collections page, limited to what this user may see: scope 'own' means only their own bookings. Use this, not getRevenueStats, for anything pending, outstanding, due or overdue.",
+      parameters: {
+        type: "object",
+        properties: {},
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
       name: "getPipelineSummary",
-      description: "Get a summary of the sales pipeline grouped by stage. Returns stage name, deal count, total value, and average probability for each stage.",
+      description: "Get the sales pipeline: totals (all deals, open, won, lost) and the deal count, value and average probability of each stage. The same figures as the Pipeline page for all teams. 'total' includes won and lost deals; use 'open' for what is still in play.",
       parameters: {
         type: "object",
         properties: {},
@@ -438,6 +453,8 @@ export async function executeCRMTool(
         return await getRevenueStats();
       case "getPipelineSummary":
         return await getPipelineSummary();
+      case "getCollectionsSummary":
+        return await getCollectionsSummary(ctx);
       case "getUpcomingEvents":
         return await getUpcomingEvents(args);
       case "getOverdueTasks":
@@ -676,21 +693,71 @@ async function getPipelineSummary(): Promise<string> {
     orderBy: { order: "asc" },
     include: {
       deals: {
+        // A deleted lead takes its deal off the Pipeline page, so off these totals too.
+        where: { lead: { deletedAt: null } },
         select: { value: true, probability: true },
       },
     },
   });
 
+  const totalOf = (list: typeof stages) => ({
+    dealCount: list.reduce((n, s) => n + s.deals.length, 0),
+    totalValue: list.reduce((n, s) => n + s.deals.reduce((sum, d) => sum + Number(d.value), 0), 0),
+  });
+
   const summary = stages.map((s) => ({
     stageName: s.name,
-    dealCount: s.deals.length,
-    totalValue: s.deals.reduce((sum, d) => sum + Number(d.value), 0),
+    ...totalOf([s]),
     avgProbability: s.deals.length > 0
       ? Math.round(s.deals.reduce((sum, d) => sum + d.probability, 0) / s.deals.length)
       : 0,
   }));
 
-  return JSON.stringify({ stages: summary });
+  return JSON.stringify({
+    total: totalOf(stages),
+    open: totalOf(stages.filter((s) => !s.isWonStage && !s.isLostStage)),
+    won: totalOf(stages.filter((s) => s.isWonStage)),
+    lost: totalOf(stages.filter((s) => s.isLostStage)),
+    stages: summary,
+  });
+}
+
+/** How many bookings with money owed are listed; the totals cover them all. */
+const COLLECTIONS_LISTED = 10;
+
+/** Pending collections, through the Collections page's own loader: the same
+ * sums and the same rule on who sees what. */
+async function getCollectionsSummary(ctx?: ToolContext): Promise<string> {
+  const data = ctx ? await loadCollections({ ...ctx.claims, id: ctx.userId, role: ctx.role }) : null;
+  if (!data) {
+    return JSON.stringify({ error: "This user does not have access to collections." });
+  }
+  const { summary } = data;
+  return JSON.stringify({
+    scope: data.scope,
+    asOf: data.todayKey,
+    stillToCollect: summary.outstanding,
+    bookingsWithMoneyOwed: summary.outstandingInvoices,
+    overdue: summary.overdue,
+    overduePayments: summary.overdueSteps,
+    overdueAfterEventIsOver: summary.overdueAfterEvent,
+    dueInNext7Days: summary.dueNext7,
+    dueInNext30Days: summary.dueNext30,
+    collectedToday: data.collectedToday,
+    collectedThisMonth: data.collectedMonth,
+    bySalesperson: data.people.map((p) => ({ name: p.name, stillToCollect: p.outstanding, overdue: p.overdue })),
+    mostOwed: data.owed.slice(0, COLLECTIONS_LISTED).map((o) => ({
+      customer: o.customer,
+      invoiceNumber: o.invoiceNumber,
+      stillToCollect: o.unpaid,
+      overdue: o.overdue,
+      nextDue: o.nextDueKey,
+      eventDate: o.eventKey,
+      salesperson: o.ownerName,
+      venue: o.venueName,
+    })),
+    page: "/collections",
+  });
 }
 
 async function getUpcomingEvents(args: Record<string, unknown>): Promise<string> {

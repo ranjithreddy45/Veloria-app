@@ -13,6 +13,10 @@ import type OpenAI from "openai";
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
+/** What staff see when an answer fails partway. */
+const CHAT_ERROR =
+  "I could not finish that answer. Please ask again in a minute. If it keeps happening, tell your admin.";
+
 export async function POST(req: NextRequest) {
   // Auth check
   const session = await auth();
@@ -54,6 +58,7 @@ export async function POST(req: NextRequest) {
     userId: session.user.id as string,
     userName: session.user.name ?? "Team Member",
     role: session.user.role ?? "",
+    claims: session.user,
     path: context?.path,
     entityType: context?.entityType,
     entityId: context?.entityId,
@@ -130,8 +135,9 @@ export async function POST(req: NextRequest) {
         }
       } catch (error) {
         console.error("[AI Chat Error]", error);
-        const errMsg = error instanceof Error ? error.message : "Unknown error";
-        controller.enqueue(encoder.encode(`data: ${JSON.stringify({ error: errMsg })}\n\n`));
+        // The log above keeps the details; staff get a plain sentence, never the
+        // provider's own error text.
+        controller.enqueue(encoder.encode(`data: ${JSON.stringify({ error: CHAT_ERROR })}\n\n`));
       } finally {
         controller.enqueue(encoder.encode("data: [DONE]\n\n"));
         controller.close();
