@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { INDIA_TZ } from "@/lib/india-time";
 import { chatCompletionJSON, getOpenAIClient } from "@/lib/ai/openai-client";
 
 // ============================================================
@@ -665,13 +666,13 @@ async function getEntitySummary(
       return `Lead: ${lead.title}
 Status: ${lead.status}, Source: ${lead.source}
 Estimated Value: ${lead.estimatedValue ? Number(lead.estimatedValue).toLocaleString("en-IN") : "N/A"} INR
-Event Date: ${lead.eventDate ? new Date(lead.eventDate).toLocaleDateString("en-IN") : "N/A"}
+Event Date: ${lead.eventDate ? new Date(lead.eventDate).toLocaleDateString("en-IN", { timeZone: INDIA_TZ }) : "N/A"}
 Event Type: ${lead.eventType ?? "N/A"}, Guest Count: ${lead.guestCount ?? "N/A"}
-Follow-up Date: ${lead.followUpDate ? new Date(lead.followUpDate).toLocaleDateString("en-IN") : "N/A"}
+Follow-up Date: ${lead.followUpDate ? new Date(lead.followUpDate).toLocaleDateString("en-IN", { timeZone: INDIA_TZ }) : "N/A"}
 AI Score: ${lead.aiScore ?? "N/A"}
 Contact: ${lead.contact.firstName} ${lead.contact.lastName} (${lead.contact.type}), Email: ${lead.contact.email ?? "N/A"}, Phone: ${lead.contact.phone ?? "N/A"}, Company: ${lead.contact.company ?? "N/A"}
 Deal: ${lead.deal ? `${lead.deal.title} - Stage: ${lead.deal.stage.name}, Value: ${Number(lead.deal.value).toLocaleString("en-IN")} INR, Probability: ${lead.deal.probability}%` : "No deal created"}
-Created: ${new Date(lead.createdAt).toLocaleDateString("en-IN")}`;
+Created: ${new Date(lead.createdAt).toLocaleDateString("en-IN", { timeZone: INDIA_TZ })}`;
     }
 
     if (entityType === "deal") {
@@ -686,12 +687,12 @@ Created: ${new Date(lead.createdAt).toLocaleDateString("en-IN")}`;
       if (!deal) return "Deal not found.";
       return `Deal: ${deal.title}
 Stage: ${deal.stage.name}, Value: ${Number(deal.value).toLocaleString("en-IN")} INR
-Probability: ${deal.probability}%, Expected Close: ${deal.expectedCloseDate ? new Date(deal.expectedCloseDate).toLocaleDateString("en-IN") : "N/A"}
+Probability: ${deal.probability}%, Expected Close: ${deal.expectedCloseDate ? new Date(deal.expectedCloseDate).toLocaleDateString("en-IN", { timeZone: INDIA_TZ }) : "N/A"}
 AI Score: ${deal.aiScore ?? "N/A"}
 Lead: ${deal.lead.title} (${deal.lead.status})
 Contact: ${deal.lead.contact.firstName} ${deal.lead.contact.lastName}, Company: ${deal.lead.contact.company ?? "N/A"}
 Booking: ${deal.booking ? `${deal.booking.bookingNumber} - ${deal.booking.eventName} (${deal.booking.status})` : "No booking"}
-Created: ${new Date(deal.createdAt).toLocaleDateString("en-IN")}`;
+Created: ${new Date(deal.createdAt).toLocaleDateString("en-IN", { timeZone: INDIA_TZ })}`;
     }
 
     if (entityType === "contact") {
@@ -711,7 +712,7 @@ Created: ${new Date(deal.createdAt).toLocaleDateString("en-IN")}`;
 Type: ${contact.type}, Email: ${contact.email ?? "N/A"}, Phone: ${contact.phone ?? "N/A"}
 Company: ${contact.company ?? "N/A"}
 Recent Leads: ${contact.leads.length > 0 ? contact.leads.map((l) => `${l.title} (${l.status})`).join(", ") : "None"}
-Created: ${new Date(contact.createdAt).toLocaleDateString("en-IN")}`;
+Created: ${new Date(contact.createdAt).toLocaleDateString("en-IN", { timeZone: INDIA_TZ })}`;
     }
 
     return "Unknown entity type.";

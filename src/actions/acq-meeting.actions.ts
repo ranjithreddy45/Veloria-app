@@ -2,6 +2,7 @@
 
 import { auth } from "@/../auth";
 import { prisma } from "@/lib/prisma";
+import { INDIA_TZ } from "@/lib/india-time";
 import { serialize } from "@/lib/utils";
 import { revalidatePath } from "next/cache";
 import { notify } from "@/lib/notify";
@@ -130,7 +131,7 @@ export async function scheduleIntroductionMeeting(
     for (const u of teamUsers) recipientIds.add(u.id);
   }
 
-  const when = scheduledAt.toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" });
+  const when = scheduledAt.toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: INDIA_TZ });
   for (const userId of recipientIds) {
     notify({
       userId,

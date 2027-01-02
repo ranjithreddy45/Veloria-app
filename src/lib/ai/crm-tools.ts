@@ -1,5 +1,6 @@
 import type OpenAI from "openai";
 import { prisma } from "@/lib/prisma";
+import { istDateKey } from "@/lib/india-time";
 import { startOfDay, startOfMonth, subMonths, startOfQuarter, endOfMonth, endOfQuarter } from "date-fns";
 import { chatCompletionWithSystem } from "./openai-client";
 import { buildEmailSystemPrompt } from "./system-prompt";
@@ -602,7 +603,7 @@ async function getBookingsData(args: Record<string, unknown>): Promise<string> {
   const summary = bookings.map((b) => ({
     id: b.id,
     eventName: b.eventName,
-    eventDate: b.date.toISOString().split("T")[0],
+    eventDate: istDateKey(b.date),
     status: b.status,
     venueName: b.venue.name,
     totalAmount: Number(b.totalAmount),
@@ -627,7 +628,7 @@ async function getContactCommunications(args: Record<string, unknown>): Promise<
     subject: c.subject,
     contentSnippet: c.content.slice(0, 150) + (c.content.length > 150 ? "..." : ""),
     direction: c.direction,
-    createdAt: c.createdAt.toISOString().split("T")[0],
+    createdAt: istDateKey(c.createdAt),
   }));
 
   return JSON.stringify({ count: communications.length, communications: summary });
@@ -710,7 +711,7 @@ async function getUpcomingEvents(args: Record<string, unknown>): Promise<string>
   const summary = bookings.map((b) => ({
     id: b.id,
     eventName: b.eventName,
-    eventDate: b.date.toISOString().split("T")[0],
+    eventDate: istDateKey(b.date),
     status: b.status,
     venueName: b.venue.name,
     totalAmount: Number(b.totalAmount),
@@ -736,7 +737,7 @@ async function getOverdueTasks(): Promise<string> {
   const summary = tasks.map((t) => ({
     id: t.id,
     title: t.title,
-    dueDate: t.dueDate?.toISOString().split("T")[0] ?? null,
+    dueDate: t.dueDate ? istDateKey(t.dueDate) : null,
     assignedToName: t.assignee?.name ?? "Unassigned",
     priority: t.priority,
     status: t.status,
@@ -800,7 +801,7 @@ async function draftEmail(args: Record<string, unknown>): Promise<string> {
     contact.email ? `Email: ${contact.email}` : null,
     contact.company ? `Company: ${contact.company}` : null,
     contact.leads[0] ? `Latest Lead: ${contact.leads[0].title} (${contact.leads[0].status})` : null,
-    contact.bookings[0] ? `Latest Booking: ${contact.bookings[0].eventName} at ${contact.bookings[0].venue.name} on ${contact.bookings[0].date.toISOString().split("T")[0]}` : null,
+    contact.bookings[0] ? `Latest Booking: ${contact.bookings[0].eventName} at ${contact.bookings[0].venue.name} on ${istDateKey(contact.bookings[0].date)}` : null,
     context ? `Additional context: ${context}` : null,
   ].filter(Boolean).join("\n");
 
@@ -940,7 +941,7 @@ async function getEntityDetail(
         aiScore: l.aiScore,
         estimatedValue: l.estimatedValue ? Number(l.estimatedValue) : null,
         eventType: l.eventType,
-        eventDate: l.eventDate ? l.eventDate.toISOString().split("T")[0] : null,
+        eventDate: l.eventDate ? istDateKey(l.eventDate) : null,
         guestCount: l.guestCount,
         slot: l.slot,
         vegNonVeg: l.vegNonVeg,
@@ -950,7 +951,7 @@ async function getEntityDetail(
         contactEmail: l.contact.email,
         contactPhone: l.contact.phone,
         assignedTo: l.assignedTo?.name ?? "Unassigned",
-        followUpDate: l.followUpDate ? l.followUpDate.toISOString().split("T")[0] : null,
+        followUpDate: l.followUpDate ? istDateKey(l.followUpDate) : null,
         description: l.description,
       });
     }
@@ -973,7 +974,7 @@ async function getEntityDetail(
         vip: c.vipCustomer,
         lifetimeBookings: c.lifetimeBookings,
         totalRevenue: c.totalRevenue ? Number(c.totalRevenue) : 0,
-        lastEventDate: c.lastEventDate ? c.lastEventDate.toISOString().split("T")[0] : null,
+        lastEventDate: c.lastEventDate ? istDateKey(c.lastEventDate) : null,
         leadCount: c._count.leads,
         bookingCount: c._count.bookings,
         recentLeads: c.leads.map((l) => `${l.title} (${l.status})`),
@@ -1012,7 +1013,7 @@ async function getEntityDetail(
         type: "booking",
         eventName: b.eventName,
         eventType: b.eventType,
-        date: b.date.toISOString().split("T")[0],
+        date: istDateKey(b.date),
         timeSlot: b.timeSlot,
         status: b.status,
         venue: b.venue.name,

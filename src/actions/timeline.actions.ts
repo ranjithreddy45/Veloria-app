@@ -2,6 +2,7 @@
 
 import { auth } from "@/../auth";
 import { prisma } from "@/lib/prisma";
+import { formatIndiaTime } from "@/lib/india-time";
 import { serialize } from "@/lib/utils";
 import { hasPermission } from "@/lib/permissions";
 import type { Prisma } from "@prisma/client";
@@ -442,7 +443,7 @@ export async function getContact360Timeline(
         const parts = [
           `Sent ${TRIGGER[j.trigger] ?? j.trigger}`,
           j.attempts > 1 ? `${j.attempts} attempts` : null,
-          j.status === "RETRY" ? `next try ${j.nextRunAt.toISOString().slice(11, 16)} UTC` : null,
+          j.status === "RETRY" ? `next try ${formatIndiaTime(j.nextRunAt)}` : null,
           j.lastError,
         ].filter(Boolean);
         items.push({
